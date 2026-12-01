@@ -106,6 +106,57 @@ export class VerletEngine {
     return this.alpha <= 0;
   }
 
+  /**
+   * "Snow globe" shake: reset alpha to 1.0 and apply a zero-mean random velocity
+   * impulse to unlocked nodes so trapped clusters can pop out of local minima and
+   * re-settle cleanly. Returns the number of unlocked nodes jostled.
+   */
+  shake(magnitude = null) {
+    const n = this.n;
+    if (n === 0) return 0;
+
+    const freeIndices = [];
+    for (let i = 0; i < n; i++) {
+      if (!this.locked[i]) freeIndices.push(i);
+    }
+    if (freeIndices.length === 0) return 0;
+
+    const strength = magnitude ?? Math.min(55, Math.max(16, this.maxLen * 0.08));
+    const kx = new Float32Array(freeIndices.length);
+    const ky = new Float32Array(freeIndices.length);
+    let meanX = 0;
+    let meanY = 0;
+
+    for (let m = 0; m < freeIndices.length; m++) {
+      const angle = Math.random() * Math.PI * 2;
+      const r = (0.4 + Math.random() * 0.6) * strength;
+      const vx = Math.cos(angle) * r;
+      const vy = Math.sin(angle) * r;
+      kx[m] = vx;
+      ky[m] = vy;
+      meanX += vx;
+      meanY += vy;
+    }
+
+    // Subtract mean impulse when >1 node is free so the cluster stays centered
+    if (freeIndices.length > 1) {
+      meanX /= freeIndices.length;
+      meanY /= freeIndices.length;
+    } else {
+      meanX = 0;
+      meanY = 0;
+    }
+
+    for (let m = 0; m < freeIndices.length; m++) {
+      const idx = freeIndices[m];
+      this.px[idx] = this.x[idx] - (kx[m] - meanX);
+      this.py[idx] = this.y[idx] - (ky[m] - meanY);
+    }
+
+    this.alpha = 1.0;
+    return freeIndices.length;
+  }
+
   setNodeLock(index, isLocked) {
     if (index < 0 || index >= this.n) return;
     this.locked[index] = isLocked ? 1 : 0;
@@ -295,5 +346,83 @@ export class VerletEngine {
       nodes[i].x = Math.round(this.x[i] * 100) / 100;
       nodes[i].y = Math.round(this.y[i] * 100) / 100;
     }
+  }
+}
+
+/**
+ * Detects a quick left-right or up-down camera shake during mouse-down panning
+ * while ignoring smooth panning and small hand tremors.
+ */
+export class ShakeDetector {
+  constructor(options = {}) {
+    this.minSwingPx = options.minSwingPx ?? 24;
+    this.windowMs = options.windowMs ?? 450;
+    this.requiredReversals = options.requiredReversals ?? 2;
+    this.cooldownMs = options.cooldownMs ?? 220;
+    this.reset(0, 0, 0);
+  }
+
+  reset(x = 0, y = 0, t = 0) {
+    this.lastX = x;
+    this.lastY = y;
+    this.lastTriggerMs = -Infinity;
+    this.axisX = { committedDir: 0, travel: 0, reversals: [] };
+    this.axisY = { committedDir: 0, travel: 0, reversals: [] };
+  }
+
+  _updateAxis(axis, delta, t) {
+    if (delta === 0) return false;
+    const dir = delta > 0 ? 1 : -1;
+
+    if (axis.committedDir === 0) {
+      if (axis.travel !== 0 && Math.sign(axis.travel) !== dir) {
+        axis.travel = delta;
+      } else {
+        axis.travel += delta;
+      }
+      if (Math.abs(axis.travel) >= this.minSwingPx) {
+        axis.committedDir = dir;
+        axis.travel = 0;
+      }
+    } else if (dir === axis.committedDir) {
+      // Continuing in same direction cancels any small opposite tremor
+      axis.travel = 0;
+    } else {
+      // Moving opposite to committed direction: require full swing to confirm reversal
+      axis.travel += delta;
+      if (Math.abs(axis.travel) >= this.minSwingPx) {
+        axis.committedDir = dir;
+        axis.travel = 0;
+        axis.reversals.push(t);
+      }
+    }
+
+    const cutoff = t - this.windowMs;
+    while (axis.reversals.length > 0 && axis.reversals[0] < cutoff) {
+      axis.reversals.shift();
+    }
+    return axis.reversals.length >= this.requiredReversals;
+  }
+
+  /**
+   * Feed a pointer sample during camera pan. Returns true when a shake gesture fires.
+   */
+  update(x, y, t) {
+    const dx = x - this.lastX;
+    const dy = y - this.lastY;
+    this.lastX = x;
+    this.lastY = y;
+
+    const shookX = this._updateAxis(this.axisX, dx, t);
+    const shookY = this._updateAxis(this.axisY, dy, t);
+
+    if ((shookX || shookY) && t - this.lastTriggerMs >= this.cooldownMs) {
+      this.lastTriggerMs = t;
+      // Keep the most recent reversal so continuous shaking can re-trigger smoothly
+      if (this.axisX.reversals.length > 1) this.axisX.reversals = [this.axisX.reversals[this.axisX.reversals.length - 1]];
+      if (this.axisY.reversals.length > 1) this.axisY.reversals = [this.axisY.reversals[this.axisY.reversals.length - 1]];
+      return true;
+    }
+    return false;
   }
 }

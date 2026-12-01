@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseMatrixText, serializeMatrixToCsv } from '../src/csv.js';
-import { VerletEngine } from '../src/physics.js';
+import { VerletEngine, ShakeDetector } from '../src/physics.js';
 import {
   createDocumentFromMatrixText,
   createBlankDocument,
@@ -276,6 +276,57 @@ test('VerletEngine alpha cooling settles large graphs to a stationary sleep and 
   physics.updateEdgeScore(0, 1, 0.9);
   assert.equal(physics.isSleeping(), false);
   assert.ok(physics.step() > 0);
+});
+
+test('ShakeDetector triggers on quick left-right or up-down shakes and ignores smooth pans', () => {
+  const det = new ShakeDetector();
+
+  // Smooth pan with tiny jitter should never trigger
+  det.reset(0, 0, 0);
+  const smoothPath = [
+    [30, 0, 40], [60, 2, 80], [56, 1, 100], [90, 3, 140], [130, 5, 180], [180, 4, 220],
+  ];
+  for (const [x, y, t] of smoothPath) {
+    assert.equal(det.update(x, y, t), false, 'smooth pan should not trigger shake');
+  }
+
+  // Quick left-right-left shake should trigger
+  det.reset(100, 100, 1000);
+  assert.equal(det.update(140, 100, 1040), false); // swing right (+40)
+  assert.equal(det.update(95, 100, 1090), false);  // reversal 1: swing left (-45)
+  assert.equal(det.update(145, 100, 1140), true);  // reversal 2: swing right (+50) -> shake!
+
+  // Quick up-down-up shake should trigger
+  det.reset(100, 100, 2000);
+  assert.equal(det.update(100, 60, 2040), false);  // swing up (-40)
+  assert.equal(det.update(100, 110, 2090), false); // reversal 1: swing down (+50)
+  assert.equal(det.update(100, 65, 2140), true);   // reversal 2: swing up (-45) -> shake!
+});
+
+test('VerletEngine.shake wakes sleeping graph, respects locked nodes, and jostles unlocked nodes', () => {
+  const doc = createBlankDocument('globe', ['A', 'B', 'C', 'D']);
+  setEdgeScore(doc, 0, 1, 0.8);
+  setEdgeScore(doc, 2, 3, 0.8);
+  const physics = new VerletEngine();
+  physics.load(doc.nodes, doc.edges);
+  physics.setNodeLock(0, true);
+  const lockX = physics.x[0];
+  const lockY = physics.y[0];
+
+  // Cool down to full sleep
+  for (let s = 0; s < 350; s++) physics.step();
+  assert.equal(physics.isSleeping(), true);
+
+  // Snow-globe shake resets alpha to 1.0 and jostles the 3 unlocked nodes
+  const jostled = physics.shake(25);
+  assert.equal(jostled, 3);
+  assert.equal(physics.alpha, 1.0);
+  assert.equal(physics.isSleeping(), false);
+
+  const energy = physics.step();
+  assert.ok(energy > 1, `Expected shake to impart movement, got energy=${energy}`);
+  assert.equal(physics.x[0], lockX, 'locked node X must not move on shake');
+  assert.equal(physics.y[0], lockY, 'locked node Y must not move on shake');
 });
 
 test('sanitizeMatrixScoreInput constrains spreadsheet cell values to [0, 1]', () => {

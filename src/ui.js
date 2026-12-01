@@ -2,7 +2,7 @@
 // Keeps Canvas2D/Verlet running at 60fps with minimal DOM updates.
 
 import { APP_CONFIG, NODE_COLOR_SWATCHES } from './config.js';
-import { VerletEngine } from './physics.js';
+import { VerletEngine, ShakeDetector } from './physics.js';
 import {
   createDocumentFromMatrixText,
   createBlankDocument,
@@ -32,6 +32,7 @@ export function bootApp() {
   const canvas = document.getElementById('graph-canvas');
   const renderer = new CanvasRenderer(canvas);
   const physics = new VerletEngine();
+  const shakeDetector = new ShakeDetector();
 
   // DOM references
   const els = {
@@ -116,6 +117,7 @@ export function bootApp() {
     hoveredIndex: -1,
     inspectorHoverIndex: -1,
     panning: false,
+    shookDuringPan: false,
     panStartX: 0,
     panStartY: 0,
     panOriginX: 0,
@@ -755,10 +757,12 @@ export function bootApp() {
 
     if (runtime.spaceDown || e.button === 1) {
       runtime.panning = true;
+      runtime.shookDuringPan = false;
       runtime.panStartX = e.clientX;
       runtime.panStartY = e.clientY;
       runtime.panOriginX = doc.view.xpan;
       runtime.panOriginY = doc.view.ypan;
+      shakeDetector.reset(e.clientX, e.clientY, performance.now());
       canvas.classList.add('cursor-grabbing');
       canvas.setPointerCapture(e.pointerId);
       return;
@@ -776,12 +780,14 @@ export function bootApp() {
       canvas.classList.add('cursor-grabbing');
       canvas.setPointerCapture(e.pointerId);
     } else {
-      // Dragging empty background pans smoothly
+      // Dragging empty background pans smoothly (quick shake re-settles the graph)
       runtime.panning = true;
+      runtime.shookDuringPan = false;
       runtime.panStartX = e.clientX;
       runtime.panStartY = e.clientY;
       runtime.panOriginX = doc.view.xpan;
       runtime.panOriginY = doc.view.ypan;
+      shakeDetector.reset(e.clientX, e.clientY, performance.now());
       canvas.classList.add('cursor-grabbing');
       canvas.setPointerCapture(e.pointerId);
     }
@@ -796,6 +802,16 @@ export function bootApp() {
     if (runtime.panning) {
       doc.view.xpan = runtime.panOriginX + (e.clientX - runtime.panStartX);
       doc.view.ypan = runtime.panOriginY + (e.clientY - runtime.panStartY);
+      if (shakeDetector.update(e.clientX, e.clientY, performance.now())) {
+        const jostled = physics.shake();
+        if (jostled > 0) {
+          if (!runtime.shookDuringPan) {
+            runtime.shookDuringPan = true;
+            showToast('Shook graph — re-settling…', 1800);
+          }
+          markDirty();
+        }
+      }
       return;
     }
 
@@ -821,6 +837,7 @@ export function bootApp() {
 
     if (runtime.panning) {
       runtime.panning = false;
+      runtime.shookDuringPan = false;
       return;
     }
 
@@ -1154,7 +1171,8 @@ export function bootApp() {
 
   function frame() {
     if (doc) {
-      physics.step({ cool: runtime.draggingIndex === -1 });
+      const holdEnergy = runtime.draggingIndex !== -1 || (runtime.panning && runtime.shookDuringPan);
+      physics.step({ cool: !holdEnergy });
 
       if (runtime.animating && doc.nodes.length > 0) {
         runtime.animateTick++;
