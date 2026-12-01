@@ -1,0 +1,228 @@
+// HiDPI HTML5 2D Canvas renderer for Network Explorer.
+// Renders O(E) flat edges, translucent nodes with glowing locked halos,
+// zoom-compensated labels, Light & Twilight modes, and exact radius hit-testing.
+
+import { PALETTE, PHYSICS_DEFAULTS } from './config.js';
+import { hexToRgb } from './document.js';
+
+export class CanvasRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.width = 800;
+    this.height = 600;
+    this.dpr = 1;
+  }
+
+  resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    this.width = Math.max(1, Math.floor(rect.width));
+    this.height = Math.max(1, Math.floor(rect.height));
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.canvas.width = Math.floor(this.width * this.dpr);
+    this.canvas.height = Math.floor(this.height * this.dpr);
+  }
+
+  screenToWorld(sx, sy, view) {
+    return {
+      x: (sx - this.width * 0.5 - view.xpan) / view.zoom,
+      y: (sy - this.height * 0.5 - view.ypan) / view.zoom,
+    };
+  }
+
+  worldToScreen(wx, wy, view) {
+    return {
+      x: wx * view.zoom + this.width * 0.5 + view.xpan,
+      y: wy * view.zoom + this.height * 0.5 + view.ypan,
+    };
+  }
+
+  getNodeDiameter(node, view) {
+    if (view.uniformSize) {
+      const base = PHYSICS_DEFAULTS.minNodeSize;
+      return view.zoom < 0.55 ? base / view.zoom : base;
+    }
+    return node.autoDiameter;
+  }
+
+  getNodeHex(node, view, isActive) {
+    if (view.uniformSize && !isActive && !node.customColor) return PALETTE.uniformNode;
+    if (node.customColor) return node.customColor;
+    if (view.showColors || isActive) return node.autoColor;
+    return PALETTE.neutralNode;
+  }
+
+  /**
+   * Exact radius hit-testing in reverse drawOrder (smaller front nodes win over large hubs).
+   */
+  hitTest(sx, sy, doc, physics) {
+    if (!doc) return -1;
+    const { x: wx, y: wy } = this.screenToWorld(sx, sy, doc.view);
+    const minTapWorld = 10 / Math.max(doc.view.zoom, 0.25);
+
+    for (let k = doc.drawOrder.length - 1; k >= 0; k--) {
+      const idx = doc.drawOrder[k];
+      const node = doc.nodes[idx];
+      const radius = Math.max(this.getNodeDiameter(node, doc.view) * 0.5, minTapWorld);
+      const dx = wx - physics.x[idx];
+      const dy = wy - physics.y[idx];
+      if (dx * dx + dy * dy <= radius * radius) {
+        return idx;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Fit the entire graph comfortably into the viewport with padding.
+   */
+  computeFitZoom(physics, padding = 150) {
+    const bounds = physics.getBounds();
+    const usableW = Math.max(120, this.width - padding);
+    const usableH = Math.max(120, this.height - padding);
+    const zx = usableW / Math.max(bounds.width + 120, 120);
+    const zy = usableH / Math.max(bounds.height + 120, 120);
+    return Math.max(0.12, Math.min(2.2, Math.min(zx, zy)));
+  }
+
+  draw(doc, physics, runtime) {
+    const ctx = this.ctx;
+    const { width, height, dpr } = this;
+    const view = doc.view;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Background
+    ctx.fillStyle = view.twilight ? PALETTE.twilightBg : PALETTE.lightBg;
+    ctx.fillRect(0, 0, width, height);
+
+    // World transform
+    ctx.translate(width * 0.5 + view.xpan, height * 0.5 + view.ypan);
+    ctx.scale(view.zoom, view.zoom);
+
+    const { edgeLower, edgeUpper, showEdges } = view;
+    const { minEdgeWeight, maxEdgeWeight } = PHYSICS_DEFAULTS;
+    const draggingIdx = runtime.draggingIndex;
+    const hoveredIdx = runtime.hoveredIndex;
+    const inspectorHoverIdx = runtime.inspectorHoverIndex;
+    const animateIdx = runtime.animateIndex;
+
+    const isHighlighted = idx =>
+      doc.nodes[idx].locked ||
+      idx === draggingIdx ||
+      idx === inspectorHoverIdx ||
+      idx === animateIdx;
+
+    // 1. Draw Edges (O(E) single pass over flat edges array)
+    const neutralRgb = view.twilight ? '150,146,138' : '168,165,158';
+    ctx.lineCap = 'round';
+
+    // First pass: background (unhighlighted) edges
+    if (showEdges) {
+      const baseAlpha = view.twilight ? 0.24 : 0.28;
+      ctx.strokeStyle = `rgba(${neutralRgb},${baseAlpha})`;
+      for (let k = 0; k < doc.edges.length; k++) {
+        const e = doc.edges[k];
+        if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+        if (isHighlighted(e.i) || isHighlighted(e.j)) continue;
+        ctx.lineWidth = minEdgeWeight + e.score * (maxEdgeWeight - minEdgeWeight);
+        ctx.beginPath();
+        ctx.moveTo(physics.x[e.i], physics.y[e.i]);
+        ctx.lineTo(physics.x[e.j], physics.y[e.j]);
+        ctx.stroke();
+      }
+    }
+
+    // Second pass: edges connected to locked/active/highlighted nodes (drawn even if showEdges === false!)
+    for (let k = 0; k < doc.edges.length; k++) {
+      const e = doc.edges[k];
+      if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+      const hiA = isHighlighted(e.i);
+      const hiB = isHighlighted(e.j);
+      if (!hiA && !hiB) continue;
+
+      let rgb;
+      if (hiA && hiB) {
+        const cA = hexToRgb(this.getNodeHex(doc.nodes[e.i], view, true));
+        const cB = hexToRgb(this.getNodeHex(doc.nodes[e.j], view, true));
+        rgb = `${(cA.r + cB.r) >> 1},${(cA.g + cB.g) >> 1},${(cA.b + cB.b) >> 1}`;
+      } else {
+        const srcIdx = hiA ? e.i : e.j;
+        const c = hexToRgb(this.getNodeHex(doc.nodes[srcIdx], view, true));
+        rgb = `${c.r},${c.g},${c.b}`;
+      }
+
+      ctx.strokeStyle = `rgba(${rgb},${view.twilight ? 0.78 : 0.68})`;
+      ctx.lineWidth = minEdgeWeight + e.score * (maxEdgeWeight - minEdgeWeight);
+      ctx.beginPath();
+      ctx.moveTo(physics.x[e.i], physics.y[e.i]);
+      ctx.lineTo(physics.x[e.j], physics.y[e.j]);
+      ctx.stroke();
+    }
+
+    // 2. Draw Nodes
+    if (view.showNodes) {
+      const borderWidth = (view.lockAll ? 1.2 : 1.8) / Math.max(view.zoom, 0.35);
+      for (let k = 0; k < doc.drawOrder.length; k++) {
+        const idx = doc.drawOrder[k];
+        const node = doc.nodes[idx];
+        const nx = physics.x[idx];
+        const ny = physics.y[idx];
+        const radius = this.getNodeDiameter(node, view) * 0.5;
+        const active = isHighlighted(idx);
+        const hex = this.getNodeHex(node, view, active);
+        const rgb = hexToRgb(hex);
+
+        // Glowing halo for locked / active nodes (smooth radial gradient instead of 30 concentric circles!)
+        if (active) {
+          const haloOuter = radius + 22 / Math.max(view.zoom, 0.4);
+          const grad = ctx.createRadialGradient(nx, ny, radius * 0.65, nx, ny, haloOuter);
+          grad.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${view.twilight ? 0.65 : 0.55})`);
+          grad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(nx, ny, haloOuter, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Inspector-hover emphasis ring
+        if (idx === inspectorHoverIdx || idx === hoveredIdx) {
+          ctx.strokeStyle = view.twilight ? 'rgba(255,255,255,0.75)' : 'rgba(41,39,38,0.6)';
+          ctx.lineWidth = 2.5 / Math.max(view.zoom, 0.35);
+          ctx.beginPath();
+          ctx.arc(nx, ny, radius + 4 / Math.max(view.zoom, 0.4), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Main circle
+        const fillAlpha = active ? 0.92 : (view.twilight ? 0.78 : 0.72);
+        ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha})`;
+        ctx.beginPath();
+        ctx.arc(nx, ny, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = view.lockAll ? 'rgba(215,215,215,0.85)' : 'rgba(255,255,255,0.92)';
+        ctx.lineWidth = borderWidth;
+        ctx.stroke();
+      }
+    }
+
+    // 3. Draw Labels on top (zoom-compensated so text stays crisp at all zoom levels)
+    if (view.showLabels) {
+      const fontSize = 11.5 / Math.max(view.zoom, 0.25);
+      ctx.font = `400 ${fontSize.toFixed(2)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = view.twilight ? '#F2EFE8' : '#1E1D1B';
+
+      for (let k = 0; k < doc.drawOrder.length; k++) {
+        const idx = doc.drawOrder[k];
+        const node = doc.nodes[idx];
+        ctx.fillText(node.label, physics.x[idx], physics.y[idx]);
+      }
+    }
+
+    ctx.restore();
+  }
+}

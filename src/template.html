@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none';" />
+  <title>Network Explorer</title>
+  <!-- INLINE_CSS -->
+</head>
+<body>
+  <canvas id="graph-canvas" aria-label="Interactive network graph"></canvas>
+
+  <!-- Top Status & File Bar -->
+  <header class="top-bar">
+    <div class="top-info">
+      <span id="dirty-dot" class="dirty-dot hidden" title="Unsaved changes"></span>
+      <span id="info-text" class="info-text">No data loaded — press F or click Open</span>
+      <select id="symmetry-select" class="symmetry-select hidden" title="Asymmetric matrix detected — choose how paired scores are combined">
+        <option value="average">Asymmetric: Average</option>
+        <option value="max">Asymmetric: Max</option>
+        <option value="upper">Asymmetric: Upper triangle</option>
+      </select>
+    </div>
+
+    <div class="top-actions">
+      <button id="btn-open" class="bar-btn" title="Open CSV/TSV matrix or saved project (F)">Open</button>
+      <button id="btn-save" class="bar-btn" disabled title="Save local project file (Cmd/Ctrl+S)">Save</button>
+      <div class="dropdown">
+        <button id="btn-export" class="bar-btn" disabled title="Export graph or data">Export ▾</button>
+        <div id="export-menu" class="dropdown-menu hidden">
+          <button id="exp-svg">Export SVG (Vector)</button>
+          <button id="exp-png">Export PNG Image</button>
+          <button id="exp-pdf">Print / Save PDF</button>
+          <button id="exp-csv">Export CSV Matrix</button>
+          <button id="exp-save-copy">Download Project Copy</button>
+        </div>
+      </div>
+      <span class="sep"></span>
+      <button id="btn-inspector" class="icon-btn" title="Toggle Inspector (I)">◧</button>
+      <button id="btn-controls" class="icon-btn active" title="Toggle Control Bar (B)">⬓</button>
+      <button id="btn-help" class="icon-btn help-btn" title="Toggle Shortcuts & Help (H)">?</button>
+    </div>
+  </header>
+
+  <!-- Left Inspector Drawer -->
+  <aside id="inspector" class="inspector" aria-label="Node Inspector">
+    <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
+    <div class="inspector-scroll">
+      <div class="inspector-section">
+        <div class="inspector-heading-row">
+          <span class="inspector-heading">Locked Items</span>
+          <button id="btn-unlock-all" class="inspector-mini-btn hidden">Unlock all</button>
+        </div>
+        <ul id="locked-list" class="inspector-list"></ul>
+      </div>
+
+      <div id="linked-section" class="inspector-section hidden">
+        <div class="inspector-heading-row">
+          <span id="linked-heading" class="inspector-heading clickable" title="Click to toggle All Linked vs Only Items in Common">All Linked Items</span>
+        </div>
+        <ul id="linked-list" class="inspector-list"></ul>
+      </div>
+
+      <div class="inspector-section">
+        <div class="inspector-heading-row">
+          <span class="inspector-heading">Find Other Items</span>
+        </div>
+        <ul id="all-items-list" class="inspector-list"></ul>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Help Cheatsheet Overlay -->
+  <section id="help-overlay" class="help-overlay hidden" aria-label="Keyboard Shortcuts">
+    <div class="help-grid">
+      <div><kbd>F</kbd> Open CSV / Project</div>
+      <div><kbd>N</kbd> Toggle nodes</div>
+      <div><kbd>E</kbd> Toggle edges</div>
+      <div><kbd>T</kbd> Toggle labels</div>
+      <div><kbd>L</kbd> Lock / unlock all</div>
+      <div><kbd>C</kbd> Toggle colors</div>
+      <div><kbd>M</kbd> Toggle uniform size</div>
+      <div><kbd>V</kbd> Twilight dark mode</div>
+      <div><kbd>I</kbd> Toggle inspector</div>
+      <div><kbd>B</kbd> Toggle control bar</div>
+      <div><kbd>=</kbd> Fit to window</div>
+      <div><kbd>A</kbd> Animate tour</div>
+      <div><kbd>Shift</kbd>+Click Lock node</div>
+      <div><kbd>Right</kbd>-Click Edit node</div>
+      <div><kbd>Drag</kbd> Canvas / Space pan</div>
+      <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
+    </div>
+  </section>
+
+  <!-- Bottom Control Bar -->
+  <footer id="bottom-bar" class="bottom-bar">
+    <div class="toggle-group">
+      <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Nodes</label>
+      <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Edges</label>
+      <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
+    </div>
+
+    <div class="scrubber-wrap" title="Filter visible edges by relationship strength (0.000 – 1.000)">
+      <span id="scrubber-low-val" class="scrubber-val low">0.000</span>
+      <div id="scrubber-track" class="scrubber-track">
+        <div class="scrubber-rail"></div>
+        <div class="scrubber-ticks">
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div id="scrubber-band" class="scrubber-band"></div>
+        <div id="scrubber-low-handle" class="scrubber-handle" role="slider" aria-label="Minimum edge strength"></div>
+        <div id="scrubber-high-handle" class="scrubber-handle" role="slider" aria-label="Maximum edge strength"></div>
+      </div>
+      <span id="scrubber-high-val" class="scrubber-val high">1.000</span>
+    </div>
+
+    <div class="pill-group">
+      <button id="btn-lock-all" class="pill-btn" title="Freeze / unfreeze all nodes (L)">Lock All</button>
+      <button id="btn-fit" class="pill-btn" title="Fit graph to window (=)">Fit</button>
+      <button id="btn-twilight" class="pill-btn" title="Toggle Twilight dark mode (V)">Twilight</button>
+      <button id="btn-animate" class="pill-btn" title="Cycle through nodes (A)">Animate</button>
+    </div>
+  </footer>
+
+  <!-- Welcome / Empty Screen -->
+  <div id="welcome-overlay" class="welcome-overlay">
+    <div class="welcome-card">
+      <h1 id="welcome-title">Network Explorer</h1>
+      <p class="welcome-subtitle">Explore relationships between items using live spring physics.</p>
+      <div class="welcome-actions">
+        <button id="btn-load-sample" class="primary-btn">Load Example (Shop — 32 items)</button>
+        <button id="btn-welcome-open" class="secondary-btn">Open CSV / Project</button>
+      </div>
+      <div class="welcome-hints">
+        Drop any <strong>.csv</strong>, <strong>.tsv</strong>, or saved project file onto this window,<br />
+        or press <strong>Cmd/Ctrl+V</strong> to paste a matrix straight from Excel.<br />
+        <em>Shift+Click</em> (or double-click) nodes to lock and stretch the graph. <em>Right-click</em> a node to rename or recolor.
+      </div>
+    </div>
+  </div>
+
+  <!-- Inline Node Edit Popover -->
+  <div id="node-popover" class="node-popover hidden">
+    <div class="popover-row">
+      <label class="popover-label" for="popover-name">Label</label>
+      <input id="popover-name" class="popover-input" type="text" />
+    </div>
+    <div class="popover-row">
+      <span class="popover-label">Color</span>
+      <div id="popover-swatches" class="swatch-grid"></div>
+    </div>
+    <div class="popover-footer">
+      <button id="popover-lock" class="pill-btn">Lock Node</button>
+      <button id="popover-close" class="pill-btn">Done</button>
+    </div>
+  </div>
+
+  <!-- Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden">
+    <span>Drop CSV, TSV, or Project JSON to open</span>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- INLINE_JS -->
+</body>
+</html>

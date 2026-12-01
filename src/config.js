@@ -1,0 +1,54 @@
+// Centralized branding, format constants, visual palette, and physics defaults.
+// App name and file extension remain undecided — change them here once finalized.
+
+export const APP_CONFIG = {
+  name: 'Network Explorer',
+  version: '0.1.0-proto',
+  fileExtension: '.netexp.json',
+  fileDescription: 'Network Explorer Project',
+  schemaVersion: 1,
+  storageKeyPrefix: 'netexp',
+  maxInlineEditorItems: 20,
+};
+
+// Warm studio UI palette carried forward from Network_Explorer_1_0.java
+export const PALETTE = {
+  satinLinen: '#E8E3D8',
+  westar: '#D4CFC5',
+  grayNickel: '#BCB8AF',
+  darkGray: '#565655',
+  bokraaGray: '#292726',
+  tiara: '#BAC1BE',
+  lightBg: '#FFFFFF',
+  twilightBg: '#242221',
+  neutralNode: '#DCDCDC',
+  uniformNode: '#464646',
+};
+
+// Custom color swatches for manual node tagging (2016 next-iteration wishlist)
+export const NODE_COLOR_SWATCHES = [
+  '#E07A38', // warm amber
+  '#D94F4F', // coral red
+  '#C49A2B', // ochre gold
+  '#5BA352', // leaf green
+  '#2E9E8B', // teal
+  '#3B82C4', // cobalt blue
+  '#7D5EC6', // violet
+  '#C45C9B', // magenta
+  '#6E6A63', // warm slate
+];
+
+// Physics & visual encoding constants matching Toxiclibs Verlet defaults
+export const PHYSICS_DEFAULTS = {
+  drag: 0.5,
+  minLen: 65,
+  baseMaxLen: 240,
+  lenPerNode: 14,
+  activeStiffness: 0.01,
+  zeroStiffness: 0.001,
+  zeroLenMultiplier: 1.5,
+  minNodeSize: 12,
+  maxNodeSize: 120,
+  minEdgeWeight: 0.8,
+  maxEdgeWeight: 10,
+};
