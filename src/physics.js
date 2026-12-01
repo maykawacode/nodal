@@ -6,6 +6,8 @@ import { PHYSICS_DEFAULTS } from './config.js';
 export class VerletEngine {
   constructor(options = {}) {
     this.drag = options.drag ?? PHYSICS_DEFAULTS.drag;
+    this.alphaDecay = options.alphaDecay ?? PHYSICS_DEFAULTS.alphaDecay;
+    this.alphaMin = options.alphaMin ?? PHYSICS_DEFAULTS.alphaMin;
     this.minLen = options.minLen ?? PHYSICS_DEFAULTS.minLen;
     this.baseMaxLen = options.baseMaxLen ?? PHYSICS_DEFAULTS.baseMaxLen;
     this.lenPerNode = options.lenPerNode ?? PHYSICS_DEFAULTS.lenPerNode;
@@ -14,6 +16,7 @@ export class VerletEngine {
     this.zeroLenMultiplier = options.zeroLenMultiplier ?? PHYSICS_DEFAULTS.zeroLenMultiplier;
 
     this.n = 0;
+    this.alpha = 0;
     this.maxLen = this.baseMaxLen;
     this.x = new Float32Array(0);
     this.y = new Float32Array(0);
@@ -88,6 +91,19 @@ export class VerletEngine {
         this.sStr[k] = this.zeroStiffness;
       }
     }
+
+    this.alpha = 1.0;
+  }
+
+  /**
+   * Wake the simulation back up to full (or given) cooling energy.
+   */
+  wake(targetAlpha = 1.0) {
+    this.alpha = Math.max(this.alpha, Math.max(0, Math.min(1, targetAlpha)));
+  }
+
+  isSleeping() {
+    return this.alpha <= 0;
   }
 
   setNodeLock(index, isLocked) {
@@ -108,18 +124,56 @@ export class VerletEngine {
   }
 
   /**
-   * Perform one Verlet integration + spring relaxation tick.
+   * Update a single spring's target rest length & stiffness in place so
+   * interactive score sliders move the live graph smoothly without resetting positions.
+   */
+  updateEdgeScore(i, j, score) {
+    if (i === j || i < 0 || j < 0 || i >= this.n || j >= this.n) return false;
+    const a = Math.min(i, j);
+    const b = Math.max(i, j);
+    const s = Math.max(0, Math.min(1, Number(score) || 0));
+
+    // Try canonical upper-triangle index first (O(1)), fall back to linear scan
+    let k = a * this.n - (a * (a + 1)) / 2 + (b - a - 1);
+    if (k < 0 || k >= this.springCount || this.sA[k] !== a || this.sB[k] !== b) {
+      k = -1;
+      for (let idx = 0; idx < this.springCount; idx++) {
+        if (this.sA[idx] === a && this.sB[idx] === b) {
+          k = idx;
+          break;
+        }
+      }
+    }
+    if (k === -1) return false;
+
+    const baseLen = this.scoreToLength(s);
+    if (s > 0) {
+      this.sLen[k] = baseLen;
+      this.sStr[k] = this.activeStiffness;
+    } else {
+      this.sLen[k] = baseLen * this.zeroLenMultiplier;
+      this.sStr[k] = this.zeroStiffness;
+    }
+    this.wake(1.0);
+    return true;
+  }
+
+  /**
+   * Perform one Verlet integration + spring relaxation tick with alpha cooling.
+   * Automatically enters sleep (0 movement, 0 CPU) once alpha drops below alphaMin.
+   * Pass { cool: false } while dragging or warm-starting to hold energy steady.
    * Returns total kinetic movement (sum of |dx| + |dy|) for convergence checks.
    */
-  step() {
+  step({ cool = true } = {}) {
     const n = this.n;
-    if (n === 0) return 0;
+    if (n === 0 || this.alpha <= 0) return 0;
 
     const x = this.x;
     const y = this.y;
     const px = this.px;
     const py = this.py;
     const locked = this.locked;
+    const alpha = this.alpha;
     const keep = 1 - this.drag;
 
     // 1. Verlet velocity integration with global drag
@@ -137,7 +191,7 @@ export class VerletEngine {
       y[i] += vy;
     }
 
-    // 2. All-pairs VerletSpring2D relaxation (exact Toxiclibs invWeight behavior)
+    // 2. All-pairs VerletSpring2D relaxation scaled by alpha cooling
     const count = this.springCount;
     const sA = this.sA;
     const sB = this.sB;
@@ -156,7 +210,7 @@ export class VerletEngine {
       const dy = y[b] - y[a];
       const dist = Math.hypot(dx, dy) + EPS;
       const invSum = (lockA ? 0 : 1) + (lockB ? 0 : 1);
-      const normDist = ((dist - sLen[k]) / (dist * invSum)) * sStr[k];
+      const normDist = ((dist - sLen[k]) / (dist * invSum)) * sStr[k] * alpha;
       const ox = dx * normDist;
       const oy = dy * normDist;
 
@@ -176,6 +230,19 @@ export class VerletEngine {
         energy += Math.abs(x[i] - px[i]) + Math.abs(y[i] - py[i]);
       }
     }
+
+    // 3. Cool alpha smoothly and snap to a clean rest when below alphaMin
+    if (cool) {
+      this.alpha *= this.alphaDecay;
+      if (this.alpha < this.alphaMin) {
+        this.alpha = 0;
+        for (let i = 0; i < n; i++) {
+          px[i] = x[i];
+          py[i] = y[i];
+        }
+      }
+    }
+
     return energy;
   }
 

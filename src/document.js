@@ -303,3 +303,217 @@ export function queryInspectorNeighbors(doc, lockedIndices) {
     .map(([index, score]) => ({ index, score }))
     .sort((a, b) => b.score - a.score);
 }
+
+/**
+ * Return true when a document is within the inline score editor's item cap (<=20).
+ */
+export function canUseInlineEditor(doc) {
+  return Boolean(doc && doc.nodes.length <= APP_CONFIG.maxInlineEditorItems);
+}
+
+/**
+ * Create a brand-new blank editable document (<=20 items) ready for live authoring.
+ */
+export function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item 2', 'Item 3']) {
+  const labels = Array.isArray(initialLabels) && initialLabels.length >= 2
+    ? initialLabels.slice(0, APP_CONFIG.maxInlineEditorItems).map((l, idx) => String(l || `Item ${idx + 1}`).trim() || `Item ${idx + 1}`)
+    : ['Item 1', 'Item 2', 'Item 3'];
+
+  const n = labels.length;
+  const nodes = labels.map((label, idx) => ({
+    id: `n${idx}`,
+    label,
+    x: NaN,
+    y: NaN,
+    locked: false,
+    customColor: null,
+  }));
+
+  const edges = [];
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = i + 1; j < n; j++) {
+      edges.push({ i, j, score: 0 });
+    }
+  }
+
+  const doc = {
+    schemaVersion: APP_CONFIG.schemaVersion,
+    title: String(title || '').trim(),
+    sourceFileName: 'Untitled',
+    symmetryMode: 'average',
+    isAsymmetric: false,
+    rawMatrix: null,
+    nodes,
+    edges,
+    view: defaultViewState(),
+  };
+
+  return computeGraphMetrics(doc);
+}
+
+/**
+ * Look up the relationship score between node indices i and j (0 if invalid or same).
+ */
+export function getEdgeScore(doc, i, j) {
+  if (!doc || i === j) return 0;
+  const n = doc.nodes.length;
+  if (i < 0 || j < 0 || i >= n || j >= n) return 0;
+  const a = Math.min(i, j);
+  const b = Math.max(i, j);
+  const idx = a * n - (a * (a + 1)) / 2 + (b - a - 1);
+  const candidate = doc.edges[idx];
+  if (candidate && candidate.i === a && candidate.j === b) {
+    return candidate.score;
+  }
+  const found = doc.edges.find(e => e.i === a && e.j === b);
+  return found ? found.score : 0;
+}
+
+/**
+ * Set the symmetric relationship score (clamped to [0, 1]) between nodes i and j,
+ * then recompute graph metrics (node sizes, colors, adjacency lists, draw order).
+ */
+export function setEdgeScore(doc, i, j, score) {
+  if (!doc || i === j) return 0;
+  const n = doc.nodes.length;
+  if (i < 0 || j < 0 || i >= n || j >= n) return 0;
+
+  const a = Math.min(i, j);
+  const b = Math.max(i, j);
+  const clamped = Number.isFinite(Number(score))
+    ? Math.max(0, Math.min(1, Math.round(Number(score) * 1000) / 1000))
+    : 0;
+
+  const idx = a * n - (a * (a + 1)) / 2 + (b - a - 1);
+  let edge = doc.edges[idx];
+  if (!edge || edge.i !== a || edge.j !== b) {
+    edge = doc.edges.find(e => e.i === a && e.j === b);
+  }
+  if (edge) {
+    edge.score = clamped;
+  } else {
+    doc.edges.push({ i: a, j: b, score: clamped });
+  }
+
+  doc.rawMatrix = null;
+  doc.isAsymmetric = false;
+  computeGraphMetrics(doc);
+  return clamped;
+}
+
+/**
+ * Generate the next unused node id (n0, n1, ...) so deletions never cause id collisions.
+ */
+function nextNodeId(nodes) {
+  let maxNum = -1;
+  for (const node of nodes) {
+    const m = /^n(\d+)$/.exec(node.id || '');
+    if (m) maxNum = Math.max(maxNum, Number(m[1]));
+  }
+  return `n${Math.max(maxNum + 1, nodes.length)}`;
+}
+
+/**
+ * Append a new item to a document (enforcing maxInlineEditorItems cap),
+ * rebuild canonical upper-triangle edges preserving all existing scores,
+ * and recompute metrics. Returns the new node index.
+ */
+export function addNode(doc, label, position = null) {
+  if (!doc) throw new Error('No document loaded.');
+  const maxItems = APP_CONFIG.maxInlineEditorItems;
+  if (doc.nodes.length >= maxItems) {
+    throw new Error(`Built-in editor is capped at ${maxItems} items.`);
+  }
+  const cleanLabel = String(label || '').trim();
+  if (!cleanLabel) {
+    throw new Error('Item label cannot be empty.');
+  }
+
+  const prevN = doc.nodes.length;
+  const scoreMap = new Float64Array(prevN * prevN);
+  for (const e of doc.edges) {
+    scoreMap[e.i * prevN + e.j] = e.score;
+  }
+
+  const newIdx = prevN;
+  const x = position && Number.isFinite(position.x) ? position.x : NaN;
+  const y = position && Number.isFinite(position.y) ? position.y : NaN;
+
+  doc.nodes.push({
+    id: nextNodeId(doc.nodes),
+    label: cleanLabel,
+    x,
+    y,
+    locked: false,
+    customColor: null,
+  });
+
+  const nextN = doc.nodes.length;
+  const edges = [];
+  for (let i = 0; i < nextN - 1; i++) {
+    for (let j = i + 1; j < nextN; j++) {
+      const s = j < prevN ? scoreMap[i * prevN + j] : 0;
+      edges.push({ i, j, score: s });
+    }
+  }
+
+  doc.edges = edges;
+  doc.rawMatrix = null;
+  doc.isAsymmetric = false;
+  computeGraphMetrics(doc);
+  return newIdx;
+}
+
+/**
+ * Remove an item by index (keeping at least 2 items), re-index all remaining
+ * edges cleanly in canonical upper-triangle order, and recompute metrics.
+ */
+export function removeNode(doc, index) {
+  if (!doc) throw new Error('No document loaded.');
+  const prevN = doc.nodes.length;
+  if (prevN <= 2) {
+    throw new Error('A network must keep at least 2 items.');
+  }
+  if (!Number.isInteger(index) || index < 0 || index >= prevN) {
+    throw new Error('Invalid item index.');
+  }
+
+  const scoreMap = new Float64Array(prevN * prevN);
+  for (const e of doc.edges) {
+    scoreMap[e.i * prevN + e.j] = e.score;
+  }
+
+  const keptOldIndices = [];
+  for (let i = 0; i < prevN; i++) {
+    if (i !== index) keptOldIndices.push(i);
+  }
+
+  doc.nodes.splice(index, 1);
+
+  const nextN = doc.nodes.length;
+  const edges = [];
+  for (let i = 0; i < nextN - 1; i++) {
+    const oldI = keptOldIndices[i];
+    for (let j = i + 1; j < nextN; j++) {
+      const oldJ = keptOldIndices[j];
+      edges.push({ i, j, score: scoreMap[oldI * prevN + oldJ] });
+    }
+  }
+
+  doc.edges = edges;
+  doc.rawMatrix = null;
+  doc.isAsymmetric = false;
+  computeGraphMetrics(doc);
+  return doc;
+}
+
+/**
+ * Rename a node in place. Returns true if updated.
+ */
+export function renameNode(doc, index, label) {
+  if (!doc || index < 0 || index >= doc.nodes.length) return false;
+  const clean = String(label || '').trim();
+  if (!clean) return false;
+  doc.nodes[index].label = clean;
+  return true;
+}

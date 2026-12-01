@@ -23,7 +23,9 @@
     </div>
 
     <div class="top-actions">
+      <button id="btn-new" class="bar-btn" title="Start a new small editable network (≤20 items)">New</button>
       <button id="btn-open" class="bar-btn" title="Open CSV/TSV matrix or saved project (F)">Open</button>
+      <button id="btn-edit" class="bar-btn" disabled title="Edit items and relationship scores (D)">Edit</button>
       <button id="btn-save" class="bar-btn" disabled title="Save local project file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
         <button id="btn-export" class="bar-btn" disabled title="Export graph or data">Export ▾</button>
@@ -74,6 +76,7 @@
   <section id="help-overlay" class="help-overlay hidden" aria-label="Keyboard Shortcuts">
     <div class="help-grid">
       <div><kbd>F</kbd> Open CSV / Project</div>
+      <div><kbd>D</kbd> Edit items &amp; scores</div>
       <div><kbd>N</kbd> Toggle nodes</div>
       <div><kbd>E</kbd> Toggle edges</div>
       <div><kbd>T</kbd> Toggle labels</div>
@@ -129,7 +132,8 @@
       <h1 id="welcome-title">Network Explorer</h1>
       <p class="welcome-subtitle">Explore relationships between items using live spring physics.</p>
       <div class="welcome-actions">
-        <button id="btn-load-sample" class="primary-btn">Load Example (Shop — 32 items)</button>
+        <button id="btn-welcome-new" class="primary-btn">New Network</button>
+        <button id="btn-load-sample" class="secondary-btn">Load Example (Shop — 32)</button>
         <button id="btn-welcome-open" class="secondary-btn">Open CSV / Project</button>
       </div>
       <div class="welcome-hints">
@@ -153,6 +157,59 @@
     <div class="popover-footer">
       <button id="popover-lock" class="pill-btn">Lock Node</button>
       <button id="popover-close" class="pill-btn">Done</button>
+    </div>
+  </div>
+
+  <!-- In-App Spreadsheet Matrix Editor Dialog (<=20 items) -->
+  <section id="editor-dialog" class="editor-dialog hidden" role="dialog" aria-label="Edit Relationship Matrix">
+    <div id="editor-header" class="editor-header" title="Drag to move dialog">
+      <div class="editor-header-left">
+        <span class="editor-title">Matrix Editor</span>
+        <span id="editor-count-badge" class="editor-count-badge">0 / 20</span>
+      </div>
+      <div class="editor-header-right">
+        <button id="editor-close" class="editor-close-btn" type="button" title="Close editor (Esc)" aria-label="Close editor">×</button>
+      </div>
+    </div>
+
+    <div id="editor-prompt-row" class="editor-prompt-row">
+      <label class="popover-label" for="editor-prompt-input">Relationship Prompt</label>
+      <input id="editor-prompt-input" class="popover-input" type="text" placeholder="e.g. How closely related are these items?" />
+    </div>
+
+    <!-- Spreadsheet Matrix Grid -->
+    <div id="editor-matrix-body" class="editor-matrix-body">
+      <div id="editor-matrix-container" class="editor-matrix-container"></div>
+      <div class="editor-matrix-hint">Scores must be between <strong>0</strong> and <strong>1</strong> · Click any item name to rename · Add items in the bottom row</div>
+    </div>
+
+    <!-- Over-Cap (>20 items) Guidance View -->
+    <div id="editor-overcap-body" class="editor-overcap hidden">
+      <p id="editor-overcap-text" class="editor-overcap-text"></p>
+      <div class="editor-overcap-actions">
+        <button id="editor-overcap-export" class="primary-btn" type="button">Export CSV Matrix</button>
+        <button id="editor-overcap-new" class="secondary-btn" type="button">Start New Network (≤20)</button>
+      </div>
+    </div>
+
+    <div class="popover-footer editor-footer">
+      <span id="editor-summary" class="editor-summary"></span>
+      <div class="editor-footer-actions">
+        <button id="editor-fit" class="pill-btn" type="button" title="Center and fit graph (=)">Fit</button>
+        <button id="editor-done" class="pill-btn" type="button">Done</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Studio Confirm Dialog (Unsaved Changes Guard) -->
+  <div id="confirm-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="confirm-card">
+      <h2 id="confirm-title" class="confirm-title">Start a new network?</h2>
+      <p id="confirm-message" class="confirm-message"></p>
+      <div class="popover-footer confirm-footer">
+        <button id="confirm-cancel" class="pill-btn" type="button">Cancel</button>
+        <button id="confirm-ok" class="primary-btn confirm-ok-btn" type="button">Start New</button>
+      </div>
     </div>
   </div>
 

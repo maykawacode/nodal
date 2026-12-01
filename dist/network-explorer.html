@@ -145,6 +145,7 @@ html, body {
 }
 
 .bar-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.bar-btn.active { background: var(--nickel); color: var(--bokraa); border-color: var(--linen); }
 .bar-btn:disabled { opacity: 0.42; cursor: default; }
 
 .icon-btn {
@@ -559,7 +560,7 @@ body.twilight .inspector-item:hover {
 .welcome-overlay.hidden { display: none; }
 
 .welcome-card {
-  max-width: 440px;
+  max-width: 470px;
   padding: 28px 30px;
   background: rgba(255, 255, 255, 0.95);
   border: 1px solid var(--westar);
@@ -589,7 +590,8 @@ body.twilight .welcome-subtitle { color: var(--nickel); }
 
 .welcome-actions {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: center;
   margin-bottom: 16px;
 }
@@ -696,9 +698,506 @@ body.twilight .welcome-hints { color: var(--nickel); }
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-top: 4px;
+  gap: 8px;
+  padding-top: 6px;
   border-top: 1px solid var(--westar);
 }
+
+body.twilight .node-popover {
+  background: rgba(48, 45, 43, 0.96);
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.18);
+}
+body.twilight .node-popover .popover-label { color: var(--nickel); }
+body.twilight .node-popover .popover-input {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.22);
+}
+body.twilight .node-popover .popover-footer { border-top-color: rgba(232, 227, 216, 0.14); }
+body.twilight .node-popover .pill-btn {
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.24);
+}
+body.twilight .node-popover .pill-btn:hover { background: rgba(255, 255, 255, 0.1); }
+body.twilight .node-popover .swatch-auto {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.24);
+}
+body.twilight .node-popover .swatch-btn.selected { border-color: var(--linen); }
+
+/* In-App Spreadsheet Matrix Editor Dialog (Warm Studio Style) */
+.editor-dialog {
+  position: fixed;
+  top: 48px;
+  right: 14px;
+  width: min(640px, calc(100vw - 28px));
+  max-height: calc(100vh - 98px);
+  background: var(--linen);
+  color: var(--bokraa);
+  border: 1px solid var(--nickel);
+  border-radius: 8px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 8px;
+  z-index: 45;
+}
+.editor-dialog.hidden { display: none; }
+
+.editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--westar);
+  cursor: grab;
+  flex-shrink: 0;
+}
+.editor-header.dragging { cursor: grabbing; }
+
+.editor-header-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.editor-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.editor-count-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--westar);
+  color: var(--dark-gray);
+}
+.editor-count-badge.over-cap {
+  background: rgba(217, 79, 79, 0.16);
+  color: #A53535;
+}
+
+.editor-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.editor-close-btn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dark-gray);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.editor-close-btn:hover { background: var(--westar); color: var(--bokraa); }
+
+.editor-prompt-row {
+  flex-shrink: 0;
+}
+.editor-prompt-row.hidden { display: none; }
+
+/* Spreadsheet Matrix Grid */
+.editor-matrix-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 160px;
+  max-height: calc(100vh - 255px);
+  overflow: hidden;
+  flex: 1;
+}
+.editor-matrix-body.hidden { display: none; }
+
+.editor-matrix-container {
+  flex: 1;
+  overflow: auto;
+  background: #FFFFFF;
+  border: 1px solid var(--nickel);
+  border-radius: 6px;
+}
+
+.editor-matrix-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 11px;
+  width: max-content;
+  min-width: 100%;
+}
+
+.editor-matrix-table th,
+.editor-matrix-table td {
+  border-right: 1px solid var(--westar);
+  border-bottom: 1px solid var(--westar);
+  padding: 0;
+  text-align: center;
+}
+
+.matrix-corner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  background: var(--linen);
+  color: var(--dark-gray);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 5px 8px !important;
+  text-align: left !important;
+  min-width: 146px;
+}
+
+.matrix-col-hdr {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--linen);
+  min-width: 52px;
+  max-width: 78px;
+  padding: 5px 5px !important;
+  font-weight: 600;
+  color: var(--bokraa);
+}
+
+.matrix-col-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 68px;
+  font-size: 10.5px;
+}
+
+.matrix-row-hdr {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--linen);
+  padding: 0 4px 0 7px !important;
+  text-align: left !important;
+  min-width: 146px;
+  max-width: 170px;
+  font-weight: 500;
+}
+
+.matrix-row-inner {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+}
+
+.matrix-name-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--bokraa);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 0 3px;
+  outline: none;
+  user-select: text;
+}
+.matrix-name-input:focus {
+  background: #FFFFFF;
+  box-shadow: inset 0 0 0 1.5px var(--dark-gray);
+  border-radius: 2px;
+}
+
+.matrix-del-btn {
+  background: none;
+  border: none;
+  color: var(--dark-gray);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 1px 3px;
+  border-radius: 3px;
+  opacity: 0;
+  flex-shrink: 0;
+}
+.matrix-row-hdr:hover .matrix-del-btn,
+.matrix-row-hdr:focus-within .matrix-del-btn { opacity: 0.72; }
+.matrix-del-btn:hover { opacity: 1 !important; background: rgba(217, 79, 79, 0.16); color: #A53535; }
+
+.matrix-cell {
+  width: 52px;
+  height: 27px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.matrix-diag {
+  background: rgba(188, 184, 175, 0.24);
+  color: var(--nickel);
+  font-size: 10.5px;
+}
+
+.matrix-lower .matrix-input {
+  opacity: 0.76;
+}
+.matrix-lower .matrix-input:focus {
+  opacity: 1;
+}
+
+.matrix-input {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--bokraa);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+  padding: 0 3px;
+  outline: none;
+  user-select: text;
+  transition: box-shadow 0.1s ease;
+}
+.matrix-input::placeholder { color: var(--nickel); }
+.matrix-input:focus {
+  background: #FFFFFF;
+  box-shadow: inset 0 0 0 1.5px var(--dark-gray);
+}
+.matrix-input.invalid-flash {
+  box-shadow: inset 0 0 0 1.5px #D94F4F;
+}
+
+/* Inline Spreadsheet Add-Row */
+.matrix-add-hdr {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--linen);
+  padding: 0 4px 0 7px !important;
+  text-align: left !important;
+}
+
+.matrix-add-input {
+  flex: 1;
+  min-width: 0;
+  height: 27px;
+  border: none;
+  background: transparent;
+  color: var(--bokraa);
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 0 3px;
+  outline: none;
+  user-select: text;
+}
+.matrix-add-input::placeholder { color: var(--dark-gray); opacity: 0.72; }
+.matrix-add-input:focus {
+  background: #FFFFFF;
+  box-shadow: inset 0 0 0 1.5px var(--dark-gray);
+  border-radius: 2px;
+}
+
+.matrix-add-btn {
+  padding: 1px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.matrix-add-blank {
+  background: rgba(232, 227, 216, 0.3);
+  color: var(--dark-gray);
+  font-size: 10.5px;
+  font-style: italic;
+  text-align: left !important;
+  padding: 0 8px !important;
+}
+
+.editor-matrix-hint {
+  font-size: 10.5px;
+  color: var(--dark-gray);
+  flex-shrink: 0;
+}
+
+/* Over-Cap (>20 items) State */
+.editor-overcap {
+  padding: 12px 6px;
+  text-align: center;
+}
+.editor-overcap.hidden { display: none; }
+
+.editor-overcap-text {
+  margin: 0 0 12px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dark-gray);
+}
+
+.editor-overcap-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.editor-footer {
+  flex-shrink: 0;
+}
+
+.editor-summary {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--dark-gray);
+}
+
+.editor-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Editor Dialog Twilight Mode */
+body.twilight .editor-dialog {
+  background: rgba(48, 45, 43, 0.96);
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.18);
+}
+body.twilight .editor-header { border-bottom-color: rgba(232, 227, 216, 0.14); }
+body.twilight .editor-footer { border-top-color: rgba(232, 227, 216, 0.14); }
+body.twilight .editor-dialog .popover-label,
+body.twilight .editor-summary,
+body.twilight .editor-matrix-hint,
+body.twilight .editor-overcap-text,
+body.twilight .editor-close-btn { color: var(--nickel); }
+body.twilight .editor-close-btn:hover { background: rgba(255, 255, 255, 0.1); color: var(--linen); }
+body.twilight .editor-count-badge {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--linen);
+}
+body.twilight .editor-count-badge.over-cap {
+  background: rgba(217, 79, 79, 0.25);
+  color: #F4A6A6;
+}
+body.twilight .editor-dialog .popover-input {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.22);
+}
+body.twilight .editor-dialog .pill-btn {
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.24);
+}
+body.twilight .editor-dialog .pill-btn:hover { background: rgba(255, 255, 255, 0.1); }
+body.twilight .editor-matrix-container {
+  background: rgba(24, 22, 21, 0.72);
+  border-color: rgba(232, 227, 216, 0.18);
+}
+body.twilight .editor-matrix-table th,
+body.twilight .editor-matrix-table td { border-color: rgba(232, 227, 216, 0.12); }
+body.twilight .matrix-corner,
+body.twilight .matrix-col-hdr,
+body.twilight .matrix-row-hdr,
+body.twilight .matrix-add-hdr {
+  background: #302D2B;
+  color: var(--linen);
+}
+body.twilight .matrix-name-input,
+body.twilight .matrix-add-input { color: var(--linen); }
+body.twilight .matrix-add-input::placeholder { color: var(--nickel); }
+body.twilight .matrix-name-input:focus,
+body.twilight .matrix-add-input:focus {
+  background: #242221;
+  box-shadow: inset 0 0 0 1.5px var(--linen);
+}
+body.twilight .matrix-del-btn { color: var(--nickel); }
+body.twilight .matrix-del-btn:hover { color: #F4A6A6; background: rgba(217, 79, 79, 0.22); }
+body.twilight .matrix-diag { background: rgba(255, 255, 255, 0.04); color: rgba(232, 227, 216, 0.25); }
+body.twilight .matrix-input { color: var(--linen); }
+body.twilight .matrix-input::placeholder { color: rgba(232, 227, 216, 0.28); }
+body.twilight .matrix-input:focus {
+  background: rgba(48, 45, 43, 0.98);
+  box-shadow: inset 0 0 0 1.5px var(--linen);
+}
+body.twilight .matrix-add-blank {
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--nickel);
+}
+
+/* Studio Confirm Dialog */
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(41, 39, 38, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 75;
+}
+.confirm-overlay.hidden { display: none; }
+
+.confirm-card {
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  background: var(--linen);
+  color: var(--bokraa);
+  border: 1px solid var(--nickel);
+  border-radius: 8px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
+  padding: 14px 16px;
+}
+
+.confirm-title {
+  margin: 0 0 6px 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.confirm-message {
+  margin: 0 0 12px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--dark-gray);
+}
+
+.confirm-footer {
+  justify-content: flex-end;
+}
+
+.confirm-ok-btn {
+  padding: 4px 11px;
+  font-size: 11.5px;
+  border-radius: 4px;
+}
+
+body.twilight .confirm-card {
+  background: rgba(48, 45, 43, 0.98);
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.18);
+}
+body.twilight .confirm-message { color: var(--nickel); }
+body.twilight .confirm-card .popover-footer { border-top-color: rgba(232, 227, 216, 0.14); }
+body.twilight .confirm-card .pill-btn {
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.24);
+}
+body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.1); }
 
 /* Drop target highlight */
 .drop-overlay {
@@ -747,7 +1246,7 @@ body.twilight .welcome-hints { color: var(--nickel); }
 /* Clean full-bleed vector-friendly print / PDF output */
 @media print {
   .top-bar, .bottom-bar, .inspector, .help-overlay, .welcome-overlay,
-  .node-popover, .drop-overlay, .toast {
+  .node-popover, .editor-dialog, .confirm-overlay, .drop-overlay, .toast {
     display: none !important;
   }
   #graph-canvas {
@@ -775,7 +1274,9 @@ body.twilight .welcome-hints { color: var(--nickel); }
     </div>
 
     <div class="top-actions">
+      <button id="btn-new" class="bar-btn" title="Start a new small editable network (≤20 items)">New</button>
       <button id="btn-open" class="bar-btn" title="Open CSV/TSV matrix or saved project (F)">Open</button>
+      <button id="btn-edit" class="bar-btn" disabled title="Edit items and relationship scores (D)">Edit</button>
       <button id="btn-save" class="bar-btn" disabled title="Save local project file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
         <button id="btn-export" class="bar-btn" disabled title="Export graph or data">Export ▾</button>
@@ -826,6 +1327,7 @@ body.twilight .welcome-hints { color: var(--nickel); }
   <section id="help-overlay" class="help-overlay hidden" aria-label="Keyboard Shortcuts">
     <div class="help-grid">
       <div><kbd>F</kbd> Open CSV / Project</div>
+      <div><kbd>D</kbd> Edit items &amp; scores</div>
       <div><kbd>N</kbd> Toggle nodes</div>
       <div><kbd>E</kbd> Toggle edges</div>
       <div><kbd>T</kbd> Toggle labels</div>
@@ -881,7 +1383,8 @@ body.twilight .welcome-hints { color: var(--nickel); }
       <h1 id="welcome-title">Network Explorer</h1>
       <p class="welcome-subtitle">Explore relationships between items using live spring physics.</p>
       <div class="welcome-actions">
-        <button id="btn-load-sample" class="primary-btn">Load Example (Shop — 32 items)</button>
+        <button id="btn-welcome-new" class="primary-btn">New Network</button>
+        <button id="btn-load-sample" class="secondary-btn">Load Example (Shop — 32)</button>
         <button id="btn-welcome-open" class="secondary-btn">Open CSV / Project</button>
       </div>
       <div class="welcome-hints">
@@ -905,6 +1408,59 @@ body.twilight .welcome-hints { color: var(--nickel); }
     <div class="popover-footer">
       <button id="popover-lock" class="pill-btn">Lock Node</button>
       <button id="popover-close" class="pill-btn">Done</button>
+    </div>
+  </div>
+
+  <!-- In-App Spreadsheet Matrix Editor Dialog (<=20 items) -->
+  <section id="editor-dialog" class="editor-dialog hidden" role="dialog" aria-label="Edit Relationship Matrix">
+    <div id="editor-header" class="editor-header" title="Drag to move dialog">
+      <div class="editor-header-left">
+        <span class="editor-title">Matrix Editor</span>
+        <span id="editor-count-badge" class="editor-count-badge">0 / 20</span>
+      </div>
+      <div class="editor-header-right">
+        <button id="editor-close" class="editor-close-btn" type="button" title="Close editor (Esc)" aria-label="Close editor">×</button>
+      </div>
+    </div>
+
+    <div id="editor-prompt-row" class="editor-prompt-row">
+      <label class="popover-label" for="editor-prompt-input">Relationship Prompt</label>
+      <input id="editor-prompt-input" class="popover-input" type="text" placeholder="e.g. How closely related are these items?" />
+    </div>
+
+    <!-- Spreadsheet Matrix Grid -->
+    <div id="editor-matrix-body" class="editor-matrix-body">
+      <div id="editor-matrix-container" class="editor-matrix-container"></div>
+      <div class="editor-matrix-hint">Scores must be between <strong>0</strong> and <strong>1</strong> · Click any item name to rename · Add items in the bottom row</div>
+    </div>
+
+    <!-- Over-Cap (>20 items) Guidance View -->
+    <div id="editor-overcap-body" class="editor-overcap hidden">
+      <p id="editor-overcap-text" class="editor-overcap-text"></p>
+      <div class="editor-overcap-actions">
+        <button id="editor-overcap-export" class="primary-btn" type="button">Export CSV Matrix</button>
+        <button id="editor-overcap-new" class="secondary-btn" type="button">Start New Network (≤20)</button>
+      </div>
+    </div>
+
+    <div class="popover-footer editor-footer">
+      <span id="editor-summary" class="editor-summary"></span>
+      <div class="editor-footer-actions">
+        <button id="editor-fit" class="pill-btn" type="button" title="Center and fit graph (=)">Fit</button>
+        <button id="editor-done" class="pill-btn" type="button">Done</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Studio Confirm Dialog (Unsaved Changes Guard) -->
+  <div id="confirm-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="confirm-card">
+      <h2 id="confirm-title" class="confirm-title">Start a new network?</h2>
+      <p id="confirm-message" class="confirm-message"></p>
+      <div class="popover-footer confirm-footer">
+        <button id="confirm-cancel" class="pill-btn" type="button">Cancel</button>
+        <button id="confirm-ok" class="primary-btn confirm-ok-btn" type="button">Start New</button>
+      </div>
     </div>
   </div>
 
@@ -964,6 +1520,8 @@ const NODE_COLOR_SWATCHES = [
 // Physics & visual encoding constants matching Toxiclibs Verlet defaults
 const PHYSICS_DEFAULTS = {
   drag: 0.5,
+  alphaDecay: 0.982,
+  alphaMin: 0.01,
   minLen: 65,
   baseMaxLen: 240,
   lenPerNode: 14,
@@ -1177,6 +1735,8 @@ function serializeMatrixToCsv(title, labels, edges) {
 class VerletEngine {
   constructor(options = {}) {
     this.drag = options.drag ?? PHYSICS_DEFAULTS.drag;
+    this.alphaDecay = options.alphaDecay ?? PHYSICS_DEFAULTS.alphaDecay;
+    this.alphaMin = options.alphaMin ?? PHYSICS_DEFAULTS.alphaMin;
     this.minLen = options.minLen ?? PHYSICS_DEFAULTS.minLen;
     this.baseMaxLen = options.baseMaxLen ?? PHYSICS_DEFAULTS.baseMaxLen;
     this.lenPerNode = options.lenPerNode ?? PHYSICS_DEFAULTS.lenPerNode;
@@ -1185,6 +1745,7 @@ class VerletEngine {
     this.zeroLenMultiplier = options.zeroLenMultiplier ?? PHYSICS_DEFAULTS.zeroLenMultiplier;
 
     this.n = 0;
+    this.alpha = 0;
     this.maxLen = this.baseMaxLen;
     this.x = new Float32Array(0);
     this.y = new Float32Array(0);
@@ -1259,6 +1820,19 @@ class VerletEngine {
         this.sStr[k] = this.zeroStiffness;
       }
     }
+
+    this.alpha = 1.0;
+  }
+
+  /**
+   * Wake the simulation back up to full (or given) cooling energy.
+   */
+  wake(targetAlpha = 1.0) {
+    this.alpha = Math.max(this.alpha, Math.max(0, Math.min(1, targetAlpha)));
+  }
+
+  isSleeping() {
+    return this.alpha <= 0;
   }
 
   setNodeLock(index, isLocked) {
@@ -1279,18 +1853,56 @@ class VerletEngine {
   }
 
   /**
-   * Perform one Verlet integration + spring relaxation tick.
+   * Update a single spring's target rest length & stiffness in place so
+   * interactive score sliders move the live graph smoothly without resetting positions.
+   */
+  updateEdgeScore(i, j, score) {
+    if (i === j || i < 0 || j < 0 || i >= this.n || j >= this.n) return false;
+    const a = Math.min(i, j);
+    const b = Math.max(i, j);
+    const s = Math.max(0, Math.min(1, Number(score) || 0));
+
+    // Try canonical upper-triangle index first (O(1)), fall back to linear scan
+    let k = a * this.n - (a * (a + 1)) / 2 + (b - a - 1);
+    if (k < 0 || k >= this.springCount || this.sA[k] !== a || this.sB[k] !== b) {
+      k = -1;
+      for (let idx = 0; idx < this.springCount; idx++) {
+        if (this.sA[idx] === a && this.sB[idx] === b) {
+          k = idx;
+          break;
+        }
+      }
+    }
+    if (k === -1) return false;
+
+    const baseLen = this.scoreToLength(s);
+    if (s > 0) {
+      this.sLen[k] = baseLen;
+      this.sStr[k] = this.activeStiffness;
+    } else {
+      this.sLen[k] = baseLen * this.zeroLenMultiplier;
+      this.sStr[k] = this.zeroStiffness;
+    }
+    this.wake(1.0);
+    return true;
+  }
+
+  /**
+   * Perform one Verlet integration + spring relaxation tick with alpha cooling.
+   * Automatically enters sleep (0 movement, 0 CPU) once alpha drops below alphaMin.
+   * Pass { cool: false } while dragging or warm-starting to hold energy steady.
    * Returns total kinetic movement (sum of |dx| + |dy|) for convergence checks.
    */
-  step() {
+  step({ cool = true } = {}) {
     const n = this.n;
-    if (n === 0) return 0;
+    if (n === 0 || this.alpha <= 0) return 0;
 
     const x = this.x;
     const y = this.y;
     const px = this.px;
     const py = this.py;
     const locked = this.locked;
+    const alpha = this.alpha;
     const keep = 1 - this.drag;
 
     // 1. Verlet velocity integration with global drag
@@ -1308,7 +1920,7 @@ class VerletEngine {
       y[i] += vy;
     }
 
-    // 2. All-pairs VerletSpring2D relaxation (exact Toxiclibs invWeight behavior)
+    // 2. All-pairs VerletSpring2D relaxation scaled by alpha cooling
     const count = this.springCount;
     const sA = this.sA;
     const sB = this.sB;
@@ -1327,7 +1939,7 @@ class VerletEngine {
       const dy = y[b] - y[a];
       const dist = Math.hypot(dx, dy) + EPS;
       const invSum = (lockA ? 0 : 1) + (lockB ? 0 : 1);
-      const normDist = ((dist - sLen[k]) / (dist * invSum)) * sStr[k];
+      const normDist = ((dist - sLen[k]) / (dist * invSum)) * sStr[k] * alpha;
       const ox = dx * normDist;
       const oy = dy * normDist;
 
@@ -1347,6 +1959,19 @@ class VerletEngine {
         energy += Math.abs(x[i] - px[i]) + Math.abs(y[i] - py[i]);
       }
     }
+
+    // 3. Cool alpha smoothly and snap to a clean rest when below alphaMin
+    if (cool) {
+      this.alpha *= this.alphaDecay;
+      if (this.alpha < this.alphaMin) {
+        this.alpha = 0;
+        for (let i = 0; i < n; i++) {
+          px[i] = x[i];
+          py[i] = y[i];
+        }
+      }
+    }
+
     return energy;
   }
 
@@ -1705,6 +2330,220 @@ function queryInspectorNeighbors(doc, lockedIndices) {
   return Array.from(combined.entries())
     .map(([index, score]) => ({ index, score }))
     .sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Return true when a document is within the inline score editor's item cap (<=20).
+ */
+function canUseInlineEditor(doc) {
+  return Boolean(doc && doc.nodes.length <= APP_CONFIG.maxInlineEditorItems);
+}
+
+/**
+ * Create a brand-new blank editable document (<=20 items) ready for live authoring.
+ */
+function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item 2', 'Item 3']) {
+  const labels = Array.isArray(initialLabels) && initialLabels.length >= 2
+    ? initialLabels.slice(0, APP_CONFIG.maxInlineEditorItems).map((l, idx) => String(l || `Item ${idx + 1}`).trim() || `Item ${idx + 1}`)
+    : ['Item 1', 'Item 2', 'Item 3'];
+
+  const n = labels.length;
+  const nodes = labels.map((label, idx) => ({
+    id: `n${idx}`,
+    label,
+    x: NaN,
+    y: NaN,
+    locked: false,
+    customColor: null,
+  }));
+
+  const edges = [];
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = i + 1; j < n; j++) {
+      edges.push({ i, j, score: 0 });
+    }
+  }
+
+  const doc = {
+    schemaVersion: APP_CONFIG.schemaVersion,
+    title: String(title || '').trim(),
+    sourceFileName: 'Untitled',
+    symmetryMode: 'average',
+    isAsymmetric: false,
+    rawMatrix: null,
+    nodes,
+    edges,
+    view: defaultViewState(),
+  };
+
+  return computeGraphMetrics(doc);
+}
+
+/**
+ * Look up the relationship score between node indices i and j (0 if invalid or same).
+ */
+function getEdgeScore(doc, i, j) {
+  if (!doc || i === j) return 0;
+  const n = doc.nodes.length;
+  if (i < 0 || j < 0 || i >= n || j >= n) return 0;
+  const a = Math.min(i, j);
+  const b = Math.max(i, j);
+  const idx = a * n - (a * (a + 1)) / 2 + (b - a - 1);
+  const candidate = doc.edges[idx];
+  if (candidate && candidate.i === a && candidate.j === b) {
+    return candidate.score;
+  }
+  const found = doc.edges.find(e => e.i === a && e.j === b);
+  return found ? found.score : 0;
+}
+
+/**
+ * Set the symmetric relationship score (clamped to [0, 1]) between nodes i and j,
+ * then recompute graph metrics (node sizes, colors, adjacency lists, draw order).
+ */
+function setEdgeScore(doc, i, j, score) {
+  if (!doc || i === j) return 0;
+  const n = doc.nodes.length;
+  if (i < 0 || j < 0 || i >= n || j >= n) return 0;
+
+  const a = Math.min(i, j);
+  const b = Math.max(i, j);
+  const clamped = Number.isFinite(Number(score))
+    ? Math.max(0, Math.min(1, Math.round(Number(score) * 1000) / 1000))
+    : 0;
+
+  const idx = a * n - (a * (a + 1)) / 2 + (b - a - 1);
+  let edge = doc.edges[idx];
+  if (!edge || edge.i !== a || edge.j !== b) {
+    edge = doc.edges.find(e => e.i === a && e.j === b);
+  }
+  if (edge) {
+    edge.score = clamped;
+  } else {
+    doc.edges.push({ i: a, j: b, score: clamped });
+  }
+
+  doc.rawMatrix = null;
+  doc.isAsymmetric = false;
+  computeGraphMetrics(doc);
+  return clamped;
+}
+
+/**
+ * Generate the next unused node id (n0, n1, ...) so deletions never cause id collisions.
+ */
+function nextNodeId(nodes) {
+  let maxNum = -1;
+  for (const node of nodes) {
+    const m = /^n(\d+)$/.exec(node.id || '');
+    if (m) maxNum = Math.max(maxNum, Number(m[1]));
+  }
+  return `n${Math.max(maxNum + 1, nodes.length)}`;
+}
+
+/**
+ * Append a new item to a document (enforcing maxInlineEditorItems cap),
+ * rebuild canonical upper-triangle edges preserving all existing scores,
+ * and recompute metrics. Returns the new node index.
+ */
+function addNode(doc, label, position = null) {
+  if (!doc) throw new Error('No document loaded.');
+  const maxItems = APP_CONFIG.maxInlineEditorItems;
+  if (doc.nodes.length >= maxItems) {
+    throw new Error(`Built-in editor is capped at ${maxItems} items.`);
+  }
+  const cleanLabel = String(label || '').trim();
+  if (!cleanLabel) {
+    throw new Error('Item label cannot be empty.');
+  }
+
+  const prevN = doc.nodes.length;
+  const scoreMap = new Float64Array(prevN * prevN);
+  for (const e of doc.edges) {
+    scoreMap[e.i * prevN + e.j] = e.score;
+  }
+
+  const newIdx = prevN;
+  const x = position && Number.isFinite(position.x) ? position.x : NaN;
+  const y = position && Number.isFinite(position.y) ? position.y : NaN;
+
+  doc.nodes.push({
+    id: nextNodeId(doc.nodes),
+    label: cleanLabel,
+    x,
+    y,
+    locked: false,
+    customColor: null,
+  });
+
+  const nextN = doc.nodes.length;
+  const edges = [];
+  for (let i = 0; i < nextN - 1; i++) {
+    for (let j = i + 1; j < nextN; j++) {
+      const s = j < prevN ? scoreMap[i * prevN + j] : 0;
+      edges.push({ i, j, score: s });
+    }
+  }
+
+  doc.edges = edges;
+  doc.rawMatrix = null;
+  doc.isAsymmetric = false;
+  computeGraphMetrics(doc);
+  return newIdx;
+}
+
+/**
+ * Remove an item by index (keeping at least 2 items), re-index all remaining
+ * edges cleanly in canonical upper-triangle order, and recompute metrics.
+ */
+function removeNode(doc, index) {
+  if (!doc) throw new Error('No document loaded.');
+  const prevN = doc.nodes.length;
+  if (prevN <= 2) {
+    throw new Error('A network must keep at least 2 items.');
+  }
+  if (!Number.isInteger(index) || index < 0 || index >= prevN) {
+    throw new Error('Invalid item index.');
+  }
+
+  const scoreMap = new Float64Array(prevN * prevN);
+  for (const e of doc.edges) {
+    scoreMap[e.i * prevN + e.j] = e.score;
+  }
+
+  const keptOldIndices = [];
+  for (let i = 0; i < prevN; i++) {
+    if (i !== index) keptOldIndices.push(i);
+  }
+
+  doc.nodes.splice(index, 1);
+
+  const nextN = doc.nodes.length;
+  const edges = [];
+  for (let i = 0; i < nextN - 1; i++) {
+    const oldI = keptOldIndices[i];
+    for (let j = i + 1; j < nextN; j++) {
+      const oldJ = keptOldIndices[j];
+      edges.push({ i, j, score: scoreMap[oldI * prevN + oldJ] });
+    }
+  }
+
+  doc.edges = edges;
+  doc.rawMatrix = null;
+  doc.isAsymmetric = false;
+  computeGraphMetrics(doc);
+  return doc;
+}
+
+/**
+ * Rename a node in place. Returns true if updated.
+ */
+function renameNode(doc, index, label) {
+  if (!doc || index < 0 || index >= doc.nodes.length) return false;
+  const clean = String(label || '').trim();
+  if (!clean) return false;
+  doc.nodes[index].label = clean;
+  return true;
 }
 
 // === file-io.js ===
@@ -2162,12 +3001,16 @@ class CanvasRenderer {
     const hoveredIdx = runtime.hoveredIndex;
     const inspectorHoverIdx = runtime.inspectorHoverIndex;
     const animateIdx = runtime.animateIndex;
+    const editorFocusIdx = runtime.editorFocusIndex ?? -1;
+    const editorPairIdx = runtime.editorPairIndex ?? -1;
 
     const isHighlighted = idx =>
       doc.nodes[idx].locked ||
       idx === draggingIdx ||
       idx === inspectorHoverIdx ||
-      idx === animateIdx;
+      idx === animateIdx ||
+      idx === editorFocusIdx ||
+      idx === editorPairIdx;
 
     // 1. Draw Edges (O(E) single pass over flat edges array)
     const neutralRgb = view.twilight ? '150,146,138' : '168,165,158';
@@ -2241,8 +3084,13 @@ class CanvasRenderer {
           ctx.fill();
         }
 
-        // Inspector-hover emphasis ring
-        if (idx === inspectorHoverIdx || idx === hoveredIdx) {
+        // Inspector / editor focus emphasis ring
+        if (
+          idx === inspectorHoverIdx ||
+          idx === hoveredIdx ||
+          idx === editorFocusIdx ||
+          idx === editorPairIdx
+        ) {
           ctx.strokeStyle = view.twilight ? 'rgba(255,255,255,0.75)' : 'rgba(41,39,38,0.6)';
           ctx.lineWidth = 2.5 / Math.max(view.zoom, 0.35);
           ctx.beginPath();
@@ -2282,9 +3130,649 @@ class CanvasRenderer {
   }
 }
 
+// === editor.js ===
+// In-app spreadsheet matrix editor (<=20 items), live-linked to Verlet physics.
+// Warm Studio floating dialog with constrained [0, 1] score cells, editable item names,
+// inline bottom-row item creation, and symmetric mirroring.
+
+
+/**
+ * Constrain raw spreadsheet score text to valid numeric input in [0, 1] (up to 3 decimals).
+ * Returns { text, score, valid, clamped } where:
+ *   - text: cleaned string safe to place back into the <input>
+ *   - score: numeric score in [0, 1] when commitable, or null for incomplete prefixes like "."
+ *   - valid: false if disallowed characters were stripped
+ *   - clamped: true if a numeric value > 1 was clamped down to 1
+ */
+function sanitizeMatrixScoreInput(raw) {
+  const original = String(raw ?? '');
+  let cleaned = '';
+  let seenDot = false;
+  let valid = true;
+
+  for (let idx = 0; idx < original.length; idx++) {
+    const ch = original[idx];
+    if (ch >= '0' && ch <= '9') {
+      cleaned += ch;
+    } else if (ch === '.' && !seenDot) {
+      seenDot = true;
+      cleaned += '.';
+    } else {
+      valid = false;
+    }
+  }
+
+  if (cleaned === '') {
+    return { text: '', score: 0, valid, clamped: false };
+  }
+
+  // Collapse extra leading zeros before integer part ("00" -> "0", "05" -> "5")
+  if (cleaned.length > 1 && cleaned[0] === '0' && cleaned[1] !== '.') {
+    cleaned = cleaned.replace(/^0+/, '') || '0';
+  }
+
+  // Allow typing "." or "0." or "1." before the fractional digits arrive
+  if (cleaned === '.') {
+    return { text: '.', score: null, valid, clamped: false };
+  }
+
+  // Limit fractional precision to 3 decimal places
+  const dotIdx = cleaned.indexOf('.');
+  if (dotIdx !== -1 && cleaned.length - dotIdx - 1 > 3) {
+    cleaned = cleaned.slice(0, dotIdx + 4);
+    valid = false;
+  }
+
+  const num = Number(cleaned);
+  if (!Number.isFinite(num)) {
+    return { text: '', score: 0, valid: false, clamped: false };
+  }
+
+  if (num > 1) {
+    return { text: '1', score: 1, valid: false, clamped: true };
+  }
+
+  return {
+    text: cleaned,
+    score: Math.max(0, Math.min(1, Math.round(num * 1000) / 1000)),
+    valid,
+    clamped: false,
+  };
+}
+
+function formatMatrixScore(score) {
+  if (!score || score <= 0) return '';
+  if (score >= 1) return '1';
+  return Number(score.toFixed(3)).toString();
+}
+
+function scoreTintBackground(score, isTwilight) {
+  if (!score || score <= 0) return '';
+  const alpha = isTwilight
+    ? (0.12 + score * 0.44).toFixed(3)
+    : (0.08 + score * 0.36).toFixed(3);
+  return `rgba(224, 122, 56, ${alpha})`;
+}
+
+class ScoreEditor {
+  constructor(callbacks) {
+    this.cb = callbacks;
+    this.openState = false;
+    this.hasCustomPos = false;
+    this._addInputEl = null;
+    this._firstNameInputEl = null;
+
+    this.els = {
+      dialog: document.getElementById('editor-dialog'),
+      header: document.getElementById('editor-header'),
+      countBadge: document.getElementById('editor-count-badge'),
+      closeBtn: document.getElementById('editor-close'),
+      promptRow: document.getElementById('editor-prompt-row'),
+      promptInput: document.getElementById('editor-prompt-input'),
+      matrixBody: document.getElementById('editor-matrix-body'),
+      matrixContainer: document.getElementById('editor-matrix-container'),
+      overcapBody: document.getElementById('editor-overcap-body'),
+      overcapText: document.getElementById('editor-overcap-text'),
+      overcapExportBtn: document.getElementById('editor-overcap-export'),
+      overcapNewBtn: document.getElementById('editor-overcap-new'),
+      summary: document.getElementById('editor-summary'),
+      fitBtn: document.getElementById('editor-fit'),
+      doneBtn: document.getElementById('editor-done'),
+    };
+
+    this._bindEvents();
+    this._bindDrag();
+  }
+
+  isOpen() {
+    return this.openState;
+  }
+
+  open() {
+    const doc = this.cb.getDoc();
+    if (!doc) return;
+    this.openState = true;
+    this.els.dialog.classList.remove('hidden');
+    this.render();
+    this._clampToViewport();
+    this.cb.onOpenChange?.(true);
+  }
+
+  close() {
+    if (!this.openState) return;
+    this.openState = false;
+    this.els.dialog.classList.add('hidden');
+    this.cb.onFocusChange?.(-1, -1);
+    this.cb.onOpenChange?.(false);
+  }
+
+  toggle() {
+    if (this.openState) this.close();
+    else this.open();
+  }
+
+  focusFirstItem() {
+    if (this.openState && this._firstNameInputEl) {
+      this._firstNameInputEl.focus();
+      this._firstNameInputEl.select();
+    }
+  }
+
+  focusAddInput() {
+    if (this.openState && this._addInputEl) {
+      this._addInputEl.focus();
+      this._addInputEl.scrollIntoView?.({ block: 'nearest' });
+    }
+  }
+
+  refresh() {
+    if (!this.openState) return;
+    const doc = this.cb.getDoc();
+    if (!doc) {
+      this.close();
+      return;
+    }
+    this.render();
+  }
+
+  _bindEvents() {
+    const e = this.els;
+    e.closeBtn.addEventListener('click', () => this.close());
+    e.doneBtn.addEventListener('click', () => this.close());
+    e.fitBtn.addEventListener('click', () => this.cb.onFit?.());
+    e.overcapExportBtn.addEventListener('click', () => this.cb.onExportCsv?.());
+    e.overcapNewBtn.addEventListener('click', () => this.cb.onNewNetwork?.());
+
+    e.promptInput.addEventListener('input', () => {
+      const doc = this.cb.getDoc();
+      if (!doc) return;
+      doc.title = e.promptInput.value.trim();
+      this.cb.onMutateMeta?.();
+    });
+
+    window.addEventListener('resize', () => {
+      if (this.openState) this._clampToViewport();
+    });
+  }
+
+  _bindDrag() {
+    const header = this.els.header;
+    const dialog = this.els.dialog;
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let origLeft = 0;
+    let origTop = 0;
+
+    header.addEventListener('pointerdown', ev => {
+      if (ev.target.closest('button')) return;
+      dragging = true;
+      const rect = dialog.getBoundingClientRect();
+      startX = ev.clientX;
+      startY = ev.clientY;
+      origLeft = rect.left;
+      origTop = rect.top;
+      this.hasCustomPos = true;
+      dialog.style.right = 'auto';
+      dialog.style.left = `${origLeft}px`;
+      dialog.style.top = `${origTop}px`;
+      header.classList.add('dragging');
+      header.setPointerCapture(ev.pointerId);
+    });
+
+    header.addEventListener('pointermove', ev => {
+      if (!dragging) return;
+      const nextLeft = origLeft + (ev.clientX - startX);
+      const nextTop = origTop + (ev.clientY - startY);
+      const rect = dialog.getBoundingClientRect();
+      const clampedLeft = Math.max(8, Math.min(window.innerWidth - rect.width - 8, nextLeft));
+      const clampedTop = Math.max(42, Math.min(window.innerHeight - rect.height - 44, nextTop));
+      dialog.style.left = `${clampedLeft}px`;
+      dialog.style.top = `${clampedTop}px`;
+    });
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      header.classList.remove('dragging');
+    };
+    header.addEventListener('pointerup', endDrag);
+    header.addEventListener('pointercancel', endDrag);
+  }
+
+  _clampToViewport() {
+    if (!this.hasCustomPos) return;
+    const dialog = this.els.dialog;
+    const rect = dialog.getBoundingClientRect();
+    const clampedLeft = Math.max(8, Math.min(window.innerWidth - rect.width - 8, rect.left));
+    const clampedTop = Math.max(42, Math.min(window.innerHeight - rect.height - 44, rect.top));
+    dialog.style.left = `${clampedLeft}px`;
+    dialog.style.top = `${clampedTop}px`;
+  }
+
+  render() {
+    const doc = this.cb.getDoc();
+    if (!doc) return;
+    const e = this.els;
+    const n = doc.nodes.length;
+    const maxItems = APP_CONFIG.maxInlineEditorItems;
+    const editable = canUseInlineEditor(doc);
+
+    e.countBadge.textContent = `${n} / ${maxItems}`;
+    e.countBadge.classList.toggle('over-cap', !editable);
+
+    if (!editable) {
+      e.promptRow.classList.add('hidden');
+      e.matrixBody.classList.add('hidden');
+      e.overcapBody.classList.remove('hidden');
+      e.overcapText.textContent =
+        `This network has ${n} items. The built-in matrix editor supports up to ${maxItems} items. ` +
+        `Export as CSV to edit in a spreadsheet, or start a new small network right here.`;
+      this._addInputEl = null;
+      this._syncSummary();
+      return;
+    }
+
+    e.overcapBody.classList.add('hidden');
+    e.promptRow.classList.remove('hidden');
+    e.matrixBody.classList.remove('hidden');
+
+    if (document.activeElement !== e.promptInput) {
+      e.promptInput.value = doc.title || '';
+    }
+
+    this._renderSpreadsheet();
+    this._syncSummary();
+  }
+
+  _syncSummary() {
+    const doc = this.cb.getDoc();
+    if (!doc) return;
+    let activeLinks = 0;
+    for (const edge of doc.edges) {
+      if (edge.score > 0) activeLinks++;
+    }
+    const n = doc.nodes.length;
+    this.els.summary.textContent =
+      `${n} ${n === 1 ? 'item' : 'items'} · ${activeLinks} ${activeLinks === 1 ? 'link' : 'links'}`;
+  }
+
+  _renderSpreadsheet() {
+    const doc = this.cb.getDoc();
+    const container = this.els.matrixContainer;
+    const n = doc.nodes.length;
+    const maxItems = APP_CONFIG.maxInlineEditorItems;
+    const canDelete = n > 2;
+    const isTwilight = Boolean(doc.view.twilight);
+
+    const prevScrollLeft = container.scrollLeft;
+    const prevScrollTop = container.scrollTop;
+
+    container.innerHTML = '';
+    this._addInputEl = null;
+    this._firstNameInputEl = null;
+
+    const table = document.createElement('table');
+    table.className = 'editor-matrix-table';
+
+    // Header row (Column headers mirroring item names)
+    const thead = document.createElement('thead');
+    const htr = document.createElement('tr');
+    const corner = document.createElement('th');
+    corner.className = 'matrix-corner';
+    corner.textContent = 'Item';
+    htr.appendChild(corner);
+
+    const colHeaderLabels = [];
+    for (let j = 0; j < n; j++) {
+      const th = document.createElement('th');
+      th.className = 'matrix-col-hdr';
+      th.title = doc.nodes[j].label;
+      const inner = document.createElement('div');
+      inner.className = 'matrix-col-label';
+      inner.textContent = doc.nodes[j].label;
+      th.appendChild(inner);
+      htr.appendChild(th);
+      colHeaderLabels.push({ th, inner });
+    }
+    thead.appendChild(htr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    const nameInputs = [];
+    const cellMap = new Map(); // "i:j" -> { inp, td }
+
+    const focusCell = (r, c) => {
+      if (c === -1) {
+        if (r >= 0 && r < nameInputs.length) nameInputs[r].focus();
+        else if (r === nameInputs.length && this._addInputEl) this._addInputEl.focus();
+        return;
+      }
+      const entry = cellMap.get(`${r}:${c}`);
+      if (entry) entry.inp.focus();
+    };
+
+    for (let i = 0; i < n; i++) {
+      const node = doc.nodes[i];
+      const tr = document.createElement('tr');
+
+      // Column A: editable item name cell + color dot + hover delete button
+      const rowTh = document.createElement('th');
+      rowTh.className = 'matrix-row-hdr';
+
+      const rowInner = document.createElement('div');
+      rowInner.className = 'matrix-row-inner';
+
+      const dot = document.createElement('span');
+      dot.className = 'swatch-dot';
+      dot.style.background = node.customColor || node.autoColor;
+      dot.dataset.nodeDot = String(i);
+
+      const nameInput = document.createElement('input');
+      nameInput.className = 'matrix-name-input';
+      nameInput.type = 'text';
+      nameInput.maxLength = 64;
+      nameInput.value = node.label;
+      nameInput.setAttribute('aria-label', `Item ${i + 1} name`);
+      nameInputs.push(nameInput);
+      if (i === 0) this._firstNameInputEl = nameInput;
+
+      nameInput.addEventListener('input', () => {
+        if (renameNode(doc, i, nameInput.value)) {
+          colHeaderLabels[i].inner.textContent = doc.nodes[i].label;
+          colHeaderLabels[i].th.title = doc.nodes[i].label;
+          this.cb.onMutateMeta?.();
+        }
+      });
+
+      nameInput.addEventListener('blur', () => {
+        if (!nameInput.value.trim()) {
+          nameInput.value = doc.nodes[i].label;
+        }
+      });
+
+      nameInput.addEventListener('focus', () => {
+        nameInput.select();
+        this.cb.onFocusChange?.(i, -1);
+      });
+
+      nameInput.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter' || ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          focusCell(i + 1, -1);
+        } else if (ev.key === 'ArrowUp' && i > 0) {
+          ev.preventDefault();
+          focusCell(i - 1, -1);
+        } else if (ev.key === 'ArrowRight' && nameInput.selectionStart === nameInput.value.length) {
+          ev.preventDefault();
+          const firstCol = i === 0 ? 1 : 0;
+          focusCell(i, firstCol);
+        }
+      });
+
+      rowInner.appendChild(dot);
+      rowInner.appendChild(nameInput);
+
+      if (canDelete) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'matrix-del-btn';
+        delBtn.textContent = '×';
+        delBtn.title = `Remove "${node.label}"`;
+        delBtn.addEventListener('click', ev => {
+          ev.stopPropagation();
+          this.cb.onBeforeMutateStructure?.();
+          removeNode(doc, i);
+          this.cb.onMutateStructure?.();
+          this.render();
+          this.cb.onFocusChange?.(-1, -1);
+        });
+        rowInner.appendChild(delBtn);
+      }
+
+      rowTh.appendChild(rowInner);
+      rowTh.addEventListener('mouseenter', () => this.cb.onFocusChange?.(i, -1));
+      rowTh.addEventListener('mouseleave', () => this.cb.onFocusChange?.(-1, -1));
+      tr.appendChild(rowTh);
+
+      // Score cells (all off-diagonal cells editable, symmetrically mirrored live)
+      for (let j = 0; j < n; j++) {
+        const td = document.createElement('td');
+        if (i === j) {
+          td.className = 'matrix-cell matrix-diag';
+          td.textContent = '—';
+        } else {
+          const score = getEdgeScore(doc, i, j);
+          const isLower = i > j;
+          td.className = 'matrix-cell' + (isLower ? ' matrix-lower' : '');
+          td.style.background = scoreTintBackground(score, isTwilight);
+
+          const inp = document.createElement('input');
+          inp.className = 'matrix-input';
+          inp.type = 'text';
+          inp.inputMode = 'decimal';
+          inp.placeholder = '·';
+          inp.maxLength = 6;
+          inp.value = formatMatrixScore(score);
+          inp.setAttribute('aria-label', `${doc.nodes[i].label} to ${doc.nodes[j].label} score (0 to 1)`);
+          cellMap.set(`${i}:${j}`, { inp, td });
+
+          const flashInvalid = () => {
+            inp.classList.add('invalid-flash');
+            clearTimeout(inp._flashTimer);
+            inp._flashTimer = setTimeout(() => inp.classList.remove('invalid-flash'), 260);
+          };
+
+          const applyScoreToPair = (nextScore, formatSelf) => {
+            const clamped = setEdgeScore(doc, i, j, nextScore);
+            this.cb.onMutateScore?.(i, j, clamped);
+            const bg = scoreTintBackground(clamped, Boolean(doc.view.twilight));
+            td.style.background = bg;
+            if (formatSelf) inp.value = formatMatrixScore(clamped);
+
+            const twin = cellMap.get(`${j}:${i}`);
+            if (twin) {
+              twin.td.style.background = bg;
+              if (document.activeElement !== twin.inp) {
+                twin.inp.value = formatMatrixScore(clamped);
+              }
+            }
+            this._syncMatrixDots();
+            this._syncSummary();
+          };
+
+          // Strictly constrain typed keys to digits, one decimal point, and navigation/editing keys
+          inp.addEventListener('keydown', ev => {
+            if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+
+            // Spreadsheet arrow & Enter navigation
+            if (ev.key === 'ArrowRight') {
+              ev.preventDefault();
+              let nextC = j + 1;
+              if (nextC === i) nextC++;
+              if (nextC < n) focusCell(i, nextC);
+              return;
+            }
+            if (ev.key === 'ArrowLeft') {
+              ev.preventDefault();
+              let prevC = j - 1;
+              if (prevC === i) prevC--;
+              if (prevC >= 0) focusCell(i, prevC);
+              else focusCell(i, -1);
+              return;
+            }
+            if (ev.key === 'ArrowDown' || (ev.key === 'Enter' && !ev.shiftKey)) {
+              ev.preventDefault();
+              let nextR = i + 1;
+              if (nextR === j) nextR++;
+              if (nextR < n) focusCell(nextR, j);
+              else if (this._addInputEl) this._addInputEl.focus();
+              return;
+            }
+            if (ev.key === 'ArrowUp' || (ev.key === 'Enter' && ev.shiftKey)) {
+              ev.preventDefault();
+              let prevR = i - 1;
+              if (prevR === j) prevR--;
+              if (prevR >= 0) focusCell(prevR, j);
+              return;
+            }
+
+            if (ev.key.length === 1) {
+              const isDigit = ev.key >= '0' && ev.key <= '9';
+              const isDot = ev.key === '.';
+              if (!isDigit && !isDot) {
+                ev.preventDefault();
+                flashInvalid();
+                return;
+              }
+              if (isDot && inp.value.includes('.') && inp.selectionStart === inp.selectionEnd) {
+                ev.preventDefault();
+                flashInvalid();
+              }
+            }
+          });
+
+          inp.addEventListener('input', () => {
+            const res = sanitizeMatrixScoreInput(inp.value);
+            if (inp.value !== res.text) {
+              inp.value = res.text;
+            }
+            if (!res.valid || res.clamped) {
+              flashInvalid();
+            }
+            if (res.score !== null) {
+              applyScoreToPair(res.score, false);
+            }
+          });
+
+          inp.addEventListener('blur', () => {
+            const res = sanitizeMatrixScoreInput(inp.value);
+            applyScoreToPair(res.score ?? 0, true);
+          });
+
+          inp.addEventListener('focus', () => {
+            inp.select();
+            this.cb.onFocusChange?.(i, j);
+          });
+
+          td.addEventListener('mouseenter', () => this.cb.onFocusChange?.(i, j));
+          td.addEventListener('mouseleave', () => this.cb.onFocusChange?.(-1, -1));
+          td.appendChild(inp);
+        }
+        tr.appendChild(td);
+      }
+
+      tbody.appendChild(tr);
+    }
+
+    // Bottom inline "+ Add item…" spreadsheet row (hidden once at 20 items)
+    const addTr = document.createElement('tr');
+    const addTh = document.createElement('th');
+    addTh.className = 'matrix-add-hdr';
+
+    if (n < maxItems) {
+      const addWrap = document.createElement('div');
+      addWrap.className = 'matrix-row-inner';
+
+      const addInput = document.createElement('input');
+      addInput.className = 'matrix-add-input';
+      addInput.type = 'text';
+      addInput.maxLength = 64;
+      addInput.placeholder = '+ Add item…';
+      addInput.setAttribute('aria-label', 'Add new item');
+      this._addInputEl = addInput;
+
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'pill-btn matrix-add-btn';
+      addBtn.textContent = '+';
+      addBtn.title = 'Add item';
+
+      const commitAdd = () => {
+        const label = addInput.value.trim();
+        if (!label) return;
+        if (doc.nodes.length >= maxItems) return;
+        this.cb.onBeforeMutateStructure?.();
+        const pos = this.cb.getSpawnPosition?.(doc.nodes.length) || null;
+        addNode(doc, label, pos);
+        this.cb.onMutateStructure?.();
+        this.render();
+        this.focusAddInput();
+      };
+
+      addBtn.addEventListener('click', commitAdd);
+      addInput.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          commitAdd();
+        } else if (ev.key === 'ArrowUp' && nameInputs.length > 0) {
+          ev.preventDefault();
+          nameInputs[nameInputs.length - 1].focus();
+        }
+      });
+
+      addWrap.appendChild(addInput);
+      addWrap.appendChild(addBtn);
+      addTh.appendChild(addWrap);
+
+      const blankTd = document.createElement('td');
+      blankTd.className = 'matrix-add-blank';
+      blankTd.colSpan = n;
+      blankTd.textContent = 'Type a name and press Enter to add a row & column';
+      addTr.appendChild(addTh);
+      addTr.appendChild(blankTd);
+    } else {
+      const capTd = document.createElement('td');
+      capTd.className = 'matrix-add-blank';
+      capTd.colSpan = n + 1;
+      capTd.textContent = `Maximum of ${maxItems} items reached`;
+      addTr.appendChild(capTd);
+    }
+
+    tbody.appendChild(addTr);
+    table.appendChild(tbody);
+    container.appendChild(table);
+
+    container.scrollLeft = prevScrollLeft;
+    container.scrollTop = prevScrollTop;
+  }
+
+  _syncMatrixDots() {
+    const doc = this.cb.getDoc();
+    if (!doc) return;
+    const dots = this.els.matrixContainer.querySelectorAll('[data-node-dot]');
+    for (const dot of dots) {
+      const idx = Number(dot.dataset.nodeDot);
+      const node = doc.nodes[idx];
+      if (node) dot.style.background = node.customColor || node.autoColor;
+    }
+  }
+}
+
 // === ui.js ===
 // Main UI & interaction controller for Network Explorer prototype.
 // Keeps Canvas2D/Verlet running at 60fps with minimal DOM updates.
+
 
 
 
@@ -2304,7 +3792,9 @@ function bootApp() {
     dirtyDot: document.getElementById('dirty-dot'),
     infoText: document.getElementById('info-text'),
     symmetrySelect: document.getElementById('symmetry-select'),
+    btnNew: document.getElementById('btn-new'),
     btnOpen: document.getElementById('btn-open'),
+    btnEdit: document.getElementById('btn-edit'),
     btnSave: document.getElementById('btn-save'),
     btnExport: document.getElementById('btn-export'),
     exportMenu: document.getElementById('export-menu'),
@@ -2341,6 +3831,7 @@ function bootApp() {
     btnAnimate: document.getElementById('btn-animate'),
     welcomeOverlay: document.getElementById('welcome-overlay'),
     welcomeTitle: document.getElementById('welcome-title'),
+    btnWelcomeNew: document.getElementById('btn-welcome-new'),
     btnLoadSample: document.getElementById('btn-load-sample'),
     btnWelcomeOpen: document.getElementById('btn-welcome-open'),
     nodePopover: document.getElementById('node-popover'),
@@ -2348,6 +3839,11 @@ function bootApp() {
     popoverSwatches: document.getElementById('popover-swatches'),
     popoverLock: document.getElementById('popover-lock'),
     popoverClose: document.getElementById('popover-close'),
+    confirmOverlay: document.getElementById('confirm-overlay'),
+    confirmTitle: document.getElementById('confirm-title'),
+    confirmMessage: document.getElementById('confirm-message'),
+    confirmCancel: document.getElementById('confirm-cancel'),
+    confirmOk: document.getElementById('confirm-ok'),
     dropOverlay: document.getElementById('drop-overlay'),
     toast: document.getElementById('toast'),
   };
@@ -2383,7 +3879,95 @@ function bootApp() {
     animateIndex: -1,
     animateTick: 0,
     popoverNodeIndex: -1,
+    editorFocusIndex: -1,
+    editorPairIndex: -1,
   };
+
+  // --- Studio Confirm Dialog ---
+  let pendingConfirmAction = null;
+
+  function openConfirmDialog({ title, message, okLabel = 'Continue', onConfirm }) {
+    els.confirmTitle.textContent = title;
+    els.confirmMessage.textContent = message;
+    els.confirmOk.textContent = okLabel;
+    pendingConfirmAction = onConfirm;
+    els.confirmOverlay.classList.remove('hidden');
+    els.confirmOk.focus();
+  }
+
+  function closeConfirmDialog() {
+    pendingConfirmAction = null;
+    els.confirmOverlay.classList.add('hidden');
+  }
+
+  els.confirmCancel.addEventListener('click', closeConfirmDialog);
+  els.confirmOverlay.addEventListener('click', e => {
+    if (e.target === els.confirmOverlay) closeConfirmDialog();
+  });
+  els.confirmOk.addEventListener('click', () => {
+    const action = pendingConfirmAction;
+    closeConfirmDialog();
+    action?.();
+  });
+
+  // --- In-App Score Editor (<=20 items, live-linked to Verlet physics) ---
+  const scoreEditor = new ScoreEditor({
+    getDoc: () => doc,
+    getSpawnPosition: nextIndex => {
+      const b = physics.getBounds();
+      const angle = nextIndex * 2.399963229728653;
+      const dist = Math.max(90, Math.min(200, b.diameter * 0.45 + 60));
+      return {
+        x: b.cx + Math.cos(angle) * dist,
+        y: b.cy + Math.sin(angle) * dist,
+      };
+    },
+    onBeforeMutateStructure: () => {
+      if (!doc) return;
+      physics.syncToNodes(doc.nodes);
+    },
+    onMutateStructure: () => {
+      if (!doc) return;
+      runtime.draggingIndex = -1;
+      runtime.hoveredIndex = -1;
+      runtime.inspectorHoverIndex = -1;
+      if (runtime.animateIndex >= doc.nodes.length) runtime.animateIndex = -1;
+      closePopover();
+      physics.load(doc.nodes, doc.edges);
+      syncPhysicsLocks();
+      syncChromeFromDoc();
+      renderInspector();
+      markDirty();
+    },
+    onMutateScore: (i, j, score) => {
+      if (!doc) return;
+      physics.updateEdgeScore(i, j, score);
+      syncChromeFromDoc();
+      renderInspector();
+      markDirty();
+    },
+    onMutateMeta: () => {
+      if (!doc) return;
+      syncChromeFromDoc();
+      renderInspector();
+      markDirty();
+    },
+    onFocusChange: (focusIdx, pairIdx) => {
+      runtime.editorFocusIndex = focusIdx;
+      runtime.editorPairIndex = pairIdx;
+    },
+    onOpenChange: isOpen => {
+      els.btnEdit.classList.toggle('active', isOpen);
+    },
+    onFit: () => fitToWindow(),
+    onExportCsv: () => {
+      if (!doc) return;
+      exportCsv(doc, displayFileName);
+      showToast('Exported CSV matrix');
+    },
+    onNewNetwork: () => requestNewNetwork(),
+    onToast: msg => showToast(msg),
+  });
 
   // --- Toast helper ---
   function showToast(msg, ms = 2600) {
@@ -2458,7 +4042,7 @@ function bootApp() {
     // Pre-settle freshly imported CSV graphs so the user immediately sees clusters forming
     if (!hadPositions && warmStart) {
       const steps = doc.nodes.length <= 60 ? 55 : 25;
-      for (let s = 0; s < steps; s++) physics.step();
+      for (let s = 0; s < steps; s++) physics.step({ cool: false });
       physics.recenter();
       doc.view.zoom = renderer.computeFitZoom(physics, 150);
       doc.view.xpan = 0;
@@ -2467,11 +4051,13 @@ function bootApp() {
 
     dirty = isDirty;
     els.welcomeOverlay.classList.add('hidden');
+    els.btnEdit.disabled = false;
     els.btnSave.disabled = false;
     els.btnExport.disabled = false;
 
     syncChromeFromDoc();
     renderInspector();
+    scoreEditor.refresh();
     scheduleRecoverySave();
   }
 
@@ -2625,8 +4211,10 @@ function bootApp() {
     const node = doc.nodes[idx];
     node.locked = forceState !== null ? forceState : !node.locked;
     syncPhysicsLocks();
+    physics.wake(1.0);
     markDirty();
     renderInspector();
+    scoreEditor.refresh();
   }
 
   // --- Inline Node Popover (Rename + Custom Color) ---
@@ -2647,6 +4235,7 @@ function bootApp() {
         node.customColor = color;
         markDirty();
         renderInspector();
+        scoreEditor.refresh();
         openPopover(idx, sx, sy);
       });
       els.popoverSwatches.appendChild(b);
@@ -2660,6 +4249,7 @@ function bootApp() {
       node.customColor = null;
       markDirty();
       renderInspector();
+      scoreEditor.refresh();
       openPopover(idx, sx, sy);
     });
     els.popoverSwatches.appendChild(autoBtn);
@@ -2687,6 +4277,7 @@ function bootApp() {
       doc.nodes[runtime.popoverNodeIndex].label = val;
       markDirty();
       renderInspector();
+      scoreEditor.refresh();
     }
   });
 
@@ -2751,6 +4342,28 @@ function bootApp() {
     showToast(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
   }
 
+  function startNewNetwork() {
+    clearActiveHandle();
+    const blank = createBlankDocument('');
+    loadDocument(blank, 'Untitled', { warmStart: true, isDirty: false });
+    scoreEditor.open();
+    scoreEditor.focusFirstItem();
+    showToast('Started new network — edit names and scores in the matrix');
+  }
+
+  function requestNewNetwork() {
+    if (doc && dirty) {
+      openConfirmDialog({
+        title: 'Start a new network?',
+        message: `Unsaved changes to "${displayFileName}" will be replaced with a blank editable network.`,
+        okLabel: 'Start New',
+        onConfirm: startNewNetwork,
+      });
+    } else {
+      startNewNetwork();
+    }
+  }
+
   // --- Viewport Controls ---
   function fitToWindow() {
     if (!doc) return;
@@ -2774,6 +4387,7 @@ function bootApp() {
     if (!doc) return;
     doc.view.lockAll = !doc.view.lockAll;
     syncPhysicsLocks();
+    if (!doc.view.lockAll) physics.wake(1.0);
     syncChromeFromDoc();
     markDirty();
   }
@@ -2912,6 +4526,7 @@ function bootApp() {
       runtime.dragStartY = e.clientY;
       runtime.dragWasLocked = doc.nodes[hit].locked;
       physics.setNodeLock(hit, true);
+      physics.wake(1.0);
       canvas.classList.add('cursor-grabbing');
       canvas.setPointerCapture(e.pointerId);
     } else {
@@ -2944,6 +4559,7 @@ function bootApp() {
       }
       const w = renderer.screenToWorld(sx, sy, doc.view);
       physics.setNodePosition(runtime.draggingIndex, w.x, w.y);
+      physics.wake(1.0);
       return;
     }
 
@@ -2971,6 +4587,7 @@ function bootApp() {
         doc.nodes[idx].locked = runtime.dragMoved ? true : !runtime.dragWasLocked;
         markDirty();
         renderInspector();
+        scoreEditor.refresh();
       } else if (runtime.dragMoved) {
         markDirty();
       }
@@ -3011,6 +4628,9 @@ function bootApp() {
   }, { passive: false });
 
   // --- Wire Toolbar & Inspector Controls ---
+  els.btnNew.addEventListener('click', requestNewNetwork);
+  els.btnWelcomeNew.addEventListener('click', startNewNetwork);
+  els.btnEdit.addEventListener('click', () => scoreEditor.toggle());
   els.btnOpen.addEventListener('click', handleOpenFile);
   els.btnWelcomeOpen.addEventListener('click', handleOpenFile);
   els.btnLoadSample.addEventListener('click', handleLoadSample);
@@ -3060,6 +4680,7 @@ function bootApp() {
     syncPhysicsLocks();
     markDirty();
     renderInspector();
+    scoreEditor.refresh();
     showToast(`Symmetry mode: ${els.symmetrySelect.value}`);
   });
 
@@ -3085,6 +4706,7 @@ function bootApp() {
     if (!doc) return;
     doc.view.twilight = !doc.view.twilight;
     syncChromeFromDoc();
+    scoreEditor.refresh();
     markDirty();
   });
   els.btnAnimate.addEventListener('click', toggleAnimate);
@@ -3100,8 +4722,10 @@ function bootApp() {
     if (!doc) return;
     for (const n of doc.nodes) n.locked = false;
     syncPhysicsLocks();
+    physics.wake(1.0);
     markDirty();
     renderInspector();
+    scoreEditor.refresh();
   });
 
   // --- Drag & Drop files onto window ---
@@ -3171,8 +4795,10 @@ function bootApp() {
     }
 
     if (e.key === 'Escape') {
+      if (!els.confirmOverlay.classList.contains('hidden')) { closeConfirmDialog(); return; }
       if (runtime.popoverNodeIndex !== -1) { closePopover(); return; }
       if (!els.exportMenu.classList.contains('hidden')) { els.exportMenu.classList.add('hidden'); return; }
+      if (scoreEditor.isOpen()) { scoreEditor.close(); return; }
       if (showHelp) { toggleHelpOverlay(); return; }
       return;
     }
@@ -3192,6 +4818,9 @@ function bootApp() {
     if (!doc) return;
 
     switch (k) {
+      case 'd':
+        scoreEditor.toggle();
+        break;
       case 'n':
         doc.view.showNodes = !doc.view.showNodes;
         syncChromeFromDoc();
@@ -3218,6 +4847,7 @@ function bootApp() {
       case 'v':
         doc.view.twilight = !doc.view.twilight;
         syncChromeFromDoc();
+        scoreEditor.refresh();
         markDirty();
         break;
       case 'l':
@@ -3278,7 +4908,7 @@ function bootApp() {
 
   function frame() {
     if (doc) {
-      physics.step();
+      physics.step({ cool: runtime.draggingIndex === -1 });
 
       if (runtime.animating && doc.nodes.length > 0) {
         runtime.animateTick++;

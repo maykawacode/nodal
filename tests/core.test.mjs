@@ -8,12 +8,20 @@ import { parseMatrixText, serializeMatrixToCsv } from '../src/csv.js';
 import { VerletEngine } from '../src/physics.js';
 import {
   createDocumentFromMatrixText,
+  createBlankDocument,
+  canUseInlineEditor,
+  getEdgeScore,
+  setEdgeScore,
+  addNode,
+  removeNode,
+  renameNode,
   applySymmetryMode,
   serializeDocument,
   deserializeDocument,
   queryInspectorNeighbors,
 } from '../src/document.js';
 import { buildSvgString } from '../src/exporter.js';
+import { sanitizeMatrixScoreInput } from '../src/editor.js';
 import { SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME } from '../src/sample-data.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -161,6 +169,126 @@ test('CSV export and vector SVG export produce valid output', () => {
   assert.ok(svg.includes('<circle '));
   assert.ok(svg.includes('<line '));
   assert.ok(svg.includes('lay out plans'));
+});
+
+test('inline editor document APIs enforce <=20 item cap, min 2 items, and re-index edges accurately', () => {
+  const doc = createBlankDocument('How related?', ['Alpha', 'Beta', 'Gamma']);
+  assert.equal(doc.nodes.length, 3);
+  assert.equal(doc.edges.length, 3);
+  assert.equal(canUseInlineEditor(doc), true);
+
+  // Set scores and verify symmetric lookup
+  assert.equal(setEdgeScore(doc, 0, 2, 0.85), 0.85);
+  assert.equal(getEdgeScore(doc, 2, 0), 0.85);
+  assert.equal(setEdgeScore(doc, 1, 2, 1.4), 1); // clamped
+  assert.equal(setEdgeScore(doc, 0, 1, -0.5), 0); // clamped
+
+  // Add a 4th item and verify existing scores survive intact
+  const idxDelta = addNode(doc, 'Delta', { x: 40, y: -25 });
+  assert.equal(idxDelta, 3);
+  assert.equal(doc.nodes.length, 4);
+  assert.equal(doc.edges.length, 6);
+  assert.equal(getEdgeScore(doc, 0, 2), 0.85);
+  assert.equal(getEdgeScore(doc, 1, 2), 1);
+  assert.equal(getEdgeScore(doc, 0, 3), 0);
+  setEdgeScore(doc, 0, 3, 0.5);
+
+  // Rename an item
+  assert.equal(renameNode(doc, 1, 'Beta Renamed'), true);
+  assert.equal(doc.nodes[1].label, 'Beta Renamed');
+
+  // Remove middle item (index 1: Beta Renamed) -> remaining: [Alpha(0), Gamma(1), Delta(2)]
+  removeNode(doc, 1);
+  assert.equal(doc.nodes.length, 3);
+  assert.deepEqual(doc.nodes.map(n => n.label), ['Alpha', 'Gamma', 'Delta']);
+  assert.equal(doc.edges.length, 3);
+  assert.equal(getEdgeScore(doc, 0, 1), 0.85); // Alpha - Gamma preserved
+  assert.equal(getEdgeScore(doc, 0, 2), 0.5);  // Alpha - Delta preserved
+  assert.equal(getEdgeScore(doc, 1, 2), 0);    // Gamma - Delta preserved
+
+  // Fill up to 20 items, verify 21st throws
+  while (doc.nodes.length < 20) {
+    addNode(doc, `Extra ${doc.nodes.length + 1}`);
+  }
+  assert.equal(doc.nodes.length, 20);
+  assert.equal(doc.edges.length, (20 * 19) / 2);
+  assert.throws(() => addNode(doc, 'Overflow'), /capped at 20/);
+
+  // Removing down to 2 items works; removing below 2 throws
+  while (doc.nodes.length > 2) removeNode(doc, doc.nodes.length - 1);
+  assert.throws(() => removeNode(doc, 0), /at least 2/);
+
+  // Over-cap check on Shop (32 items)
+  const shop = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
+  assert.equal(canUseInlineEditor(shop), false);
+});
+
+test('VerletEngine.updateEdgeScore updates spring rest length live without resetting node positions', () => {
+  const doc = createBlankDocument('live', ['A', 'B', 'C']);
+  const physics = new VerletEngine();
+  physics.load(doc.nodes, doc.edges);
+  physics.setNodePosition(0, -150, 0);
+  physics.setNodePosition(1, 150, 0);
+  physics.setNodePosition(2, 0, 180);
+  physics.setNodeLock(0, true);
+
+  // Initially A-B has score 0 -> weakly repelled / long rest length
+  for (let i = 0; i < 40; i++) physics.step();
+  const distBefore = Math.hypot(physics.x[1] - physics.x[0], physics.y[1] - physics.y[0]);
+  const posCX = physics.x[2];
+
+  // Raise A-B score to 1.0 live in place
+  setEdgeScore(doc, 0, 1, 1.0);
+  assert.equal(physics.updateEdgeScore(0, 1, 1.0), true);
+  // Node C position was not reset immediately
+  assert.equal(physics.x[2], posCX);
+
+  for (let i = 0; i < 120; i++) physics.step();
+  const distAfter = Math.hypot(physics.x[1] - physics.x[0], physics.y[1] - physics.y[0]);
+  assert.ok(distAfter < distBefore * 0.6, `Expected live score increase to pull B closer (${distAfter.toFixed(1)} vs ${distBefore.toFixed(1)})`);
+});
+
+test('VerletEngine alpha cooling settles large graphs to a stationary sleep and wakes on edit', () => {
+  const text = fs.readFileSync(path.join(DATA_COPY, 'firstTry.csv'), 'utf8');
+  const doc = createDocumentFromMatrixText(text, 'firstTry.csv');
+  const physics = new VerletEngine();
+  physics.load(doc.nodes, doc.edges);
+
+  assert.equal(physics.isSleeping(), false);
+  let settledStep = -1;
+  for (let s = 1; s <= 400; s++) {
+    physics.step();
+    if (physics.isSleeping()) {
+      settledStep = s;
+      break;
+    }
+  }
+  assert.ok(settledStep > 0 && settledStep <= 300, `Expected 190-node graph to settle within 300 steps, got ${settledStep}`);
+
+  // Once asleep, subsequent steps produce exact zero movement
+  const snapX = physics.x[0];
+  const snapY = physics.y[0];
+  assert.equal(physics.step(), 0);
+  assert.equal(physics.x[0], snapX);
+  assert.equal(physics.y[0], snapY);
+
+  // Editing an edge score wakes the simulation back up
+  physics.updateEdgeScore(0, 1, 0.9);
+  assert.equal(physics.isSleeping(), false);
+  assert.ok(physics.step() > 0);
+});
+
+test('sanitizeMatrixScoreInput constrains spreadsheet cell values to [0, 1]', () => {
+  assert.deepEqual(sanitizeMatrixScoreInput(''), { text: '', score: 0, valid: true, clamped: false });
+  assert.deepEqual(sanitizeMatrixScoreInput('.'), { text: '.', score: null, valid: true, clamped: false });
+  assert.deepEqual(sanitizeMatrixScoreInput('.5'), { text: '.5', score: 0.5, valid: true, clamped: false });
+  assert.deepEqual(sanitizeMatrixScoreInput('0.75'), { text: '0.75', score: 0.75, valid: true, clamped: false });
+  assert.deepEqual(sanitizeMatrixScoreInput('1'), { text: '1', score: 1, valid: true, clamped: false });
+  assert.deepEqual(sanitizeMatrixScoreInput('1.5'), { text: '1', score: 1, valid: false, clamped: true });
+  assert.deepEqual(sanitizeMatrixScoreInput('9'), { text: '1', score: 1, valid: false, clamped: true });
+  assert.deepEqual(sanitizeMatrixScoreInput('-0.4'), { text: '0.4', score: 0.4, valid: false, clamped: false });
+  assert.deepEqual(sanitizeMatrixScoreInput('0.12345'), { text: '0.123', score: 0.123, valid: false, clamped: false });
+  assert.deepEqual(sanitizeMatrixScoreInput('abc'), { text: '', score: 0, valid: false, clamped: false });
 });
 
 test('assembled single-file HTML contains valid inline JS with zero placeholders', () => {

@@ -41,6 +41,8 @@ export const NODE_COLOR_SWATCHES = [
 // Physics & visual encoding constants matching Toxiclibs Verlet defaults
 export const PHYSICS_DEFAULTS = {
   drag: 0.5,
+  alphaDecay: 0.982,
+  alphaMin: 0.01,
   minLen: 65,
   baseMaxLen: 240,
   lenPerNode: 14,

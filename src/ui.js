@@ -5,6 +5,7 @@ import { APP_CONFIG, NODE_COLOR_SWATCHES } from './config.js';
 import { VerletEngine } from './physics.js';
 import {
   createDocumentFromMatrixText,
+  createBlankDocument,
   applySymmetryMode,
   serializeDocument,
   deserializeDocument,
@@ -23,6 +24,7 @@ import {
 import { CanvasRenderer } from './renderer.js';
 import { exportSvg, exportPng, exportCsv } from './exporter.js';
 import { SAMPLE_DATASET_NAME, SAMPLE_DATASET_CSV } from './sample-data.js';
+import { ScoreEditor } from './editor.js';
 
 export function bootApp() {
   document.title = APP_CONFIG.name;
@@ -36,7 +38,9 @@ export function bootApp() {
     dirtyDot: document.getElementById('dirty-dot'),
     infoText: document.getElementById('info-text'),
     symmetrySelect: document.getElementById('symmetry-select'),
+    btnNew: document.getElementById('btn-new'),
     btnOpen: document.getElementById('btn-open'),
+    btnEdit: document.getElementById('btn-edit'),
     btnSave: document.getElementById('btn-save'),
     btnExport: document.getElementById('btn-export'),
     exportMenu: document.getElementById('export-menu'),
@@ -73,6 +77,7 @@ export function bootApp() {
     btnAnimate: document.getElementById('btn-animate'),
     welcomeOverlay: document.getElementById('welcome-overlay'),
     welcomeTitle: document.getElementById('welcome-title'),
+    btnWelcomeNew: document.getElementById('btn-welcome-new'),
     btnLoadSample: document.getElementById('btn-load-sample'),
     btnWelcomeOpen: document.getElementById('btn-welcome-open'),
     nodePopover: document.getElementById('node-popover'),
@@ -80,6 +85,11 @@ export function bootApp() {
     popoverSwatches: document.getElementById('popover-swatches'),
     popoverLock: document.getElementById('popover-lock'),
     popoverClose: document.getElementById('popover-close'),
+    confirmOverlay: document.getElementById('confirm-overlay'),
+    confirmTitle: document.getElementById('confirm-title'),
+    confirmMessage: document.getElementById('confirm-message'),
+    confirmCancel: document.getElementById('confirm-cancel'),
+    confirmOk: document.getElementById('confirm-ok'),
     dropOverlay: document.getElementById('drop-overlay'),
     toast: document.getElementById('toast'),
   };
@@ -115,7 +125,95 @@ export function bootApp() {
     animateIndex: -1,
     animateTick: 0,
     popoverNodeIndex: -1,
+    editorFocusIndex: -1,
+    editorPairIndex: -1,
   };
+
+  // --- Studio Confirm Dialog ---
+  let pendingConfirmAction = null;
+
+  function openConfirmDialog({ title, message, okLabel = 'Continue', onConfirm }) {
+    els.confirmTitle.textContent = title;
+    els.confirmMessage.textContent = message;
+    els.confirmOk.textContent = okLabel;
+    pendingConfirmAction = onConfirm;
+    els.confirmOverlay.classList.remove('hidden');
+    els.confirmOk.focus();
+  }
+
+  function closeConfirmDialog() {
+    pendingConfirmAction = null;
+    els.confirmOverlay.classList.add('hidden');
+  }
+
+  els.confirmCancel.addEventListener('click', closeConfirmDialog);
+  els.confirmOverlay.addEventListener('click', e => {
+    if (e.target === els.confirmOverlay) closeConfirmDialog();
+  });
+  els.confirmOk.addEventListener('click', () => {
+    const action = pendingConfirmAction;
+    closeConfirmDialog();
+    action?.();
+  });
+
+  // --- In-App Score Editor (<=20 items, live-linked to Verlet physics) ---
+  const scoreEditor = new ScoreEditor({
+    getDoc: () => doc,
+    getSpawnPosition: nextIndex => {
+      const b = physics.getBounds();
+      const angle = nextIndex * 2.399963229728653;
+      const dist = Math.max(90, Math.min(200, b.diameter * 0.45 + 60));
+      return {
+        x: b.cx + Math.cos(angle) * dist,
+        y: b.cy + Math.sin(angle) * dist,
+      };
+    },
+    onBeforeMutateStructure: () => {
+      if (!doc) return;
+      physics.syncToNodes(doc.nodes);
+    },
+    onMutateStructure: () => {
+      if (!doc) return;
+      runtime.draggingIndex = -1;
+      runtime.hoveredIndex = -1;
+      runtime.inspectorHoverIndex = -1;
+      if (runtime.animateIndex >= doc.nodes.length) runtime.animateIndex = -1;
+      closePopover();
+      physics.load(doc.nodes, doc.edges);
+      syncPhysicsLocks();
+      syncChromeFromDoc();
+      renderInspector();
+      markDirty();
+    },
+    onMutateScore: (i, j, score) => {
+      if (!doc) return;
+      physics.updateEdgeScore(i, j, score);
+      syncChromeFromDoc();
+      renderInspector();
+      markDirty();
+    },
+    onMutateMeta: () => {
+      if (!doc) return;
+      syncChromeFromDoc();
+      renderInspector();
+      markDirty();
+    },
+    onFocusChange: (focusIdx, pairIdx) => {
+      runtime.editorFocusIndex = focusIdx;
+      runtime.editorPairIndex = pairIdx;
+    },
+    onOpenChange: isOpen => {
+      els.btnEdit.classList.toggle('active', isOpen);
+    },
+    onFit: () => fitToWindow(),
+    onExportCsv: () => {
+      if (!doc) return;
+      exportCsv(doc, displayFileName);
+      showToast('Exported CSV matrix');
+    },
+    onNewNetwork: () => requestNewNetwork(),
+    onToast: msg => showToast(msg),
+  });
 
   // --- Toast helper ---
   function showToast(msg, ms = 2600) {
@@ -190,7 +288,7 @@ export function bootApp() {
     // Pre-settle freshly imported CSV graphs so the user immediately sees clusters forming
     if (!hadPositions && warmStart) {
       const steps = doc.nodes.length <= 60 ? 55 : 25;
-      for (let s = 0; s < steps; s++) physics.step();
+      for (let s = 0; s < steps; s++) physics.step({ cool: false });
       physics.recenter();
       doc.view.zoom = renderer.computeFitZoom(physics, 150);
       doc.view.xpan = 0;
@@ -199,11 +297,13 @@ export function bootApp() {
 
     dirty = isDirty;
     els.welcomeOverlay.classList.add('hidden');
+    els.btnEdit.disabled = false;
     els.btnSave.disabled = false;
     els.btnExport.disabled = false;
 
     syncChromeFromDoc();
     renderInspector();
+    scoreEditor.refresh();
     scheduleRecoverySave();
   }
 
@@ -357,8 +457,10 @@ export function bootApp() {
     const node = doc.nodes[idx];
     node.locked = forceState !== null ? forceState : !node.locked;
     syncPhysicsLocks();
+    physics.wake(1.0);
     markDirty();
     renderInspector();
+    scoreEditor.refresh();
   }
 
   // --- Inline Node Popover (Rename + Custom Color) ---
@@ -379,6 +481,7 @@ export function bootApp() {
         node.customColor = color;
         markDirty();
         renderInspector();
+        scoreEditor.refresh();
         openPopover(idx, sx, sy);
       });
       els.popoverSwatches.appendChild(b);
@@ -392,6 +495,7 @@ export function bootApp() {
       node.customColor = null;
       markDirty();
       renderInspector();
+      scoreEditor.refresh();
       openPopover(idx, sx, sy);
     });
     els.popoverSwatches.appendChild(autoBtn);
@@ -419,6 +523,7 @@ export function bootApp() {
       doc.nodes[runtime.popoverNodeIndex].label = val;
       markDirty();
       renderInspector();
+      scoreEditor.refresh();
     }
   });
 
@@ -483,6 +588,28 @@ export function bootApp() {
     showToast(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
   }
 
+  function startNewNetwork() {
+    clearActiveHandle();
+    const blank = createBlankDocument('');
+    loadDocument(blank, 'Untitled', { warmStart: true, isDirty: false });
+    scoreEditor.open();
+    scoreEditor.focusFirstItem();
+    showToast('Started new network — edit names and scores in the matrix');
+  }
+
+  function requestNewNetwork() {
+    if (doc && dirty) {
+      openConfirmDialog({
+        title: 'Start a new network?',
+        message: `Unsaved changes to "${displayFileName}" will be replaced with a blank editable network.`,
+        okLabel: 'Start New',
+        onConfirm: startNewNetwork,
+      });
+    } else {
+      startNewNetwork();
+    }
+  }
+
   // --- Viewport Controls ---
   function fitToWindow() {
     if (!doc) return;
@@ -506,6 +633,7 @@ export function bootApp() {
     if (!doc) return;
     doc.view.lockAll = !doc.view.lockAll;
     syncPhysicsLocks();
+    if (!doc.view.lockAll) physics.wake(1.0);
     syncChromeFromDoc();
     markDirty();
   }
@@ -644,6 +772,7 @@ export function bootApp() {
       runtime.dragStartY = e.clientY;
       runtime.dragWasLocked = doc.nodes[hit].locked;
       physics.setNodeLock(hit, true);
+      physics.wake(1.0);
       canvas.classList.add('cursor-grabbing');
       canvas.setPointerCapture(e.pointerId);
     } else {
@@ -676,6 +805,7 @@ export function bootApp() {
       }
       const w = renderer.screenToWorld(sx, sy, doc.view);
       physics.setNodePosition(runtime.draggingIndex, w.x, w.y);
+      physics.wake(1.0);
       return;
     }
 
@@ -703,6 +833,7 @@ export function bootApp() {
         doc.nodes[idx].locked = runtime.dragMoved ? true : !runtime.dragWasLocked;
         markDirty();
         renderInspector();
+        scoreEditor.refresh();
       } else if (runtime.dragMoved) {
         markDirty();
       }
@@ -743,6 +874,9 @@ export function bootApp() {
   }, { passive: false });
 
   // --- Wire Toolbar & Inspector Controls ---
+  els.btnNew.addEventListener('click', requestNewNetwork);
+  els.btnWelcomeNew.addEventListener('click', startNewNetwork);
+  els.btnEdit.addEventListener('click', () => scoreEditor.toggle());
   els.btnOpen.addEventListener('click', handleOpenFile);
   els.btnWelcomeOpen.addEventListener('click', handleOpenFile);
   els.btnLoadSample.addEventListener('click', handleLoadSample);
@@ -792,6 +926,7 @@ export function bootApp() {
     syncPhysicsLocks();
     markDirty();
     renderInspector();
+    scoreEditor.refresh();
     showToast(`Symmetry mode: ${els.symmetrySelect.value}`);
   });
 
@@ -817,6 +952,7 @@ export function bootApp() {
     if (!doc) return;
     doc.view.twilight = !doc.view.twilight;
     syncChromeFromDoc();
+    scoreEditor.refresh();
     markDirty();
   });
   els.btnAnimate.addEventListener('click', toggleAnimate);
@@ -832,8 +968,10 @@ export function bootApp() {
     if (!doc) return;
     for (const n of doc.nodes) n.locked = false;
     syncPhysicsLocks();
+    physics.wake(1.0);
     markDirty();
     renderInspector();
+    scoreEditor.refresh();
   });
 
   // --- Drag & Drop files onto window ---
@@ -903,8 +1041,10 @@ export function bootApp() {
     }
 
     if (e.key === 'Escape') {
+      if (!els.confirmOverlay.classList.contains('hidden')) { closeConfirmDialog(); return; }
       if (runtime.popoverNodeIndex !== -1) { closePopover(); return; }
       if (!els.exportMenu.classList.contains('hidden')) { els.exportMenu.classList.add('hidden'); return; }
+      if (scoreEditor.isOpen()) { scoreEditor.close(); return; }
       if (showHelp) { toggleHelpOverlay(); return; }
       return;
     }
@@ -924,6 +1064,9 @@ export function bootApp() {
     if (!doc) return;
 
     switch (k) {
+      case 'd':
+        scoreEditor.toggle();
+        break;
       case 'n':
         doc.view.showNodes = !doc.view.showNodes;
         syncChromeFromDoc();
@@ -950,6 +1093,7 @@ export function bootApp() {
       case 'v':
         doc.view.twilight = !doc.view.twilight;
         syncChromeFromDoc();
+        scoreEditor.refresh();
         markDirty();
         break;
       case 'l':
@@ -1010,7 +1154,7 @@ export function bootApp() {
 
   function frame() {
     if (doc) {
-      physics.step();
+      physics.step({ cool: runtime.draggingIndex === -1 });
 
       if (runtime.animating && doc.nodes.length > 0) {
         runtime.animateTick++;

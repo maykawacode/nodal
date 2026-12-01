@@ -107,12 +107,16 @@ export class CanvasRenderer {
     const hoveredIdx = runtime.hoveredIndex;
     const inspectorHoverIdx = runtime.inspectorHoverIndex;
     const animateIdx = runtime.animateIndex;
+    const editorFocusIdx = runtime.editorFocusIndex ?? -1;
+    const editorPairIdx = runtime.editorPairIndex ?? -1;
 
     const isHighlighted = idx =>
       doc.nodes[idx].locked ||
       idx === draggingIdx ||
       idx === inspectorHoverIdx ||
-      idx === animateIdx;
+      idx === animateIdx ||
+      idx === editorFocusIdx ||
+      idx === editorPairIdx;
 
     // 1. Draw Edges (O(E) single pass over flat edges array)
     const neutralRgb = view.twilight ? '150,146,138' : '168,165,158';
@@ -186,8 +190,13 @@ export class CanvasRenderer {
           ctx.fill();
         }
 
-        // Inspector-hover emphasis ring
-        if (idx === inspectorHoverIdx || idx === hoveredIdx) {
+        // Inspector / editor focus emphasis ring
+        if (
+          idx === inspectorHoverIdx ||
+          idx === hoveredIdx ||
+          idx === editorFocusIdx ||
+          idx === editorPairIdx
+        ) {
           ctx.strokeStyle = view.twilight ? 'rgba(255,255,255,0.75)' : 'rgba(41,39,38,0.6)';
           ctx.lineWidth = 2.5 / Math.max(view.zoom, 0.35);
           ctx.beginPath();
