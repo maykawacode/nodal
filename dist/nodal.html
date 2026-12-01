@@ -257,13 +257,19 @@ html, body {
 .scrubber-wrap {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+}
+
+.scrubber-caption {
+  font-size: 11px;
+  color: var(--dark-gray);
+  margin-right: 2px;
 }
 
 .scrubber-val {
   font-family: var(--font-mono);
   font-size: 11px;
-  width: 36px;
+  width: 30px;
   color: var(--bokraa);
 }
 .scrubber-val.low { text-align: right; }
@@ -347,6 +353,8 @@ html, body {
   cursor: pointer;
 }
 .pill-btn:hover { background: var(--westar); }
+.pill-btn:disabled { opacity: 0.4; cursor: default; }
+.pill-btn:disabled:hover { background: transparent; }
 .pill-btn.active { background: var(--dark-gray); color: var(--linen); border-color: var(--dark-gray); }
 
 /* Left Inspector Drawer */
@@ -509,16 +517,17 @@ body.twilight .inspector-item:hover {
   font-style: italic;
 }
 
-/* Help Cheatsheet Overlay */
+/* Quick-Start & Shortcuts Help Overlay */
 .help-overlay {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 38px;
-  background: rgba(232, 227, 216, 0.94);
-  border-top: 1px solid var(--westar);
+  background: rgba(232, 227, 216, 0.96);
+  border-top: 1px solid var(--nickel);
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.1);
   color: var(--bokraa);
-  padding: 12px 24px;
+  padding: 14px 24px 16px;
   z-index: 24;
   display: flex;
   justify-content: center;
@@ -526,26 +535,131 @@ body.twilight .inspector-item:hover {
 .help-overlay.hidden { display: none; }
 .help-overlay.bar-hidden { bottom: 0; }
 
+.help-inner {
+  width: 100%;
+  max-width: 840px;
+}
+
+.help-section-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--dark-gray);
+  margin-bottom: 7px;
+}
+
+.help-beats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(150px, 1fr));
+  gap: 10px 16px;
+  padding-bottom: 11px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid var(--westar);
+}
+
+.help-beat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.help-beat strong {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.help-beat span {
+  color: var(--dark-gray);
+}
+
 .help-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(155px, 1fr));
-  gap: 5px 20px;
-  max-width: 820px;
+  gap: 5px 18px;
   font-size: 11px;
 }
 
-.help-grid kbd {
+.help-overlay kbd {
   display: inline-block;
   min-width: 18px;
   padding: 1px 4px;
-  margin-right: 4px;
+  margin-right: 3px;
   font-family: var(--font-mono);
   font-size: 10px;
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.78);
   border: 1px solid var(--nickel);
   border-radius: 3px;
   text-align: center;
+  color: var(--bokraa);
 }
+
+body.twilight .help-overlay {
+  background: rgba(48, 45, 43, 0.96);
+  color: var(--linen);
+  border-top-color: rgba(232, 227, 216, 0.18);
+}
+body.twilight .help-section-title,
+body.twilight .help-beat span { color: var(--nickel); }
+body.twilight .help-beats { border-bottom-color: rgba(232, 227, 216, 0.14); }
+body.twilight .help-overlay kbd {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(232, 227, 216, 0.24);
+  color: var(--linen);
+}
+
+/* Quiet Onboarding Whisper Strip */
+.onboarding-strip {
+  position: fixed;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 28px);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px 5px 12px;
+  background: rgba(232, 227, 216, 0.94);
+  color: var(--bokraa);
+  border: 1px solid var(--nickel);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  font-size: 11px;
+  z-index: 22;
+}
+.onboarding-strip.hidden { display: none; }
+body.twilight .onboarding-strip {
+  background: rgba(48, 45, 43, 0.94);
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.2);
+}
+
+.onboarding-action {
+  background: var(--dark-gray);
+  color: var(--linen);
+  border: none;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.onboarding-action:hover { background: var(--bokraa); }
+.onboarding-action.hidden { display: none; }
+body.twilight .onboarding-action { background: var(--linen); color: var(--bokraa); }
+
+.onboarding-close {
+  background: none;
+  border: none;
+  color: var(--dark-gray);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.onboarding-close:hover { color: var(--bokraa); }
+body.twilight .onboarding-close { color: var(--nickel); }
 
 /* Welcome Empty State */
 .welcome-overlay {
@@ -560,8 +674,8 @@ body.twilight .inspector-item:hover {
 .welcome-overlay.hidden { display: none; }
 
 .welcome-card {
-  max-width: 470px;
-  padding: 28px 30px;
+  max-width: 490px;
+  padding: 28px 32px;
   background: rgba(255, 255, 255, 0.95);
   border: 1px solid var(--westar);
   border-radius: 10px;
@@ -574,16 +688,27 @@ body.twilight .welcome-card {
   border-color: rgba(232, 227, 216, 0.16);
 }
 
+.welcome-eyebrow {
+  margin: 0 0 6px 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dark-gray);
+}
+body.twilight .welcome-eyebrow { color: var(--nickel); }
+
 .welcome-card h1 {
-  margin: 0 0 4px 0;
-  font-size: 20px;
+  margin: 0 0 8px 0;
+  font-size: 24px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .welcome-subtitle {
   margin: 0 0 18px 0;
   font-size: 12.5px;
+  line-height: 1.5;
   color: var(--dark-gray);
 }
 body.twilight .welcome-subtitle { color: var(--nickel); }
@@ -593,8 +718,42 @@ body.twilight .welcome-subtitle { color: var(--nickel); }
   flex-wrap: wrap;
   gap: 8px;
   justify-content: center;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
+
+.welcome-secondary-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 11.5px;
+}
+
+.welcome-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--dark-gray);
+  font-family: inherit;
+  font-size: 11.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.welcome-link-btn:hover { color: var(--bokraa); }
+body.twilight .welcome-link-btn { color: var(--linen); }
+
+.welcome-dot { color: var(--nickel); }
+
+.welcome-privacy {
+  margin: 0 0 10px 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--bokraa);
+}
+body.twilight .welcome-privacy { color: var(--linen); }
 
 .primary-btn, .secondary-btn {
   padding: 8px 14px;
@@ -1245,7 +1404,7 @@ body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.
 
 /* Clean full-bleed vector-friendly print / PDF output */
 @media print {
-  .top-bar, .bottom-bar, .inspector, .help-overlay, .welcome-overlay,
+  .top-bar, .bottom-bar, .inspector, .help-overlay, .onboarding-strip, .welcome-overlay,
   .node-popover, .editor-dialog, .confirm-overlay, .drop-overlay, .toast {
     display: none !important;
   }
@@ -1265,98 +1424,121 @@ body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.
   <header class="top-bar">
     <div class="top-info">
       <span id="dirty-dot" class="dirty-dot hidden" title="Unsaved changes"></span>
-      <span id="info-text" class="info-text">No data loaded — press F or click Open</span>
-      <select id="symmetry-select" class="symmetry-select hidden" title="Asymmetric matrix detected — choose how paired scores are combined">
-        <option value="average">Asymmetric: Average</option>
-        <option value="max">Asymmetric: Max</option>
-        <option value="upper">Asymmetric: Upper triangle</option>
+      <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
+      <select id="symmetry-select" class="symmetry-select hidden" title="This table has different A→B and B→A scores — choose how to combine them">
+        <option value="average">Paired scores: Average</option>
+        <option value="max">Paired scores: Higher</option>
+        <option value="upper">Paired scores: Upper half</option>
       </select>
     </div>
 
     <div class="top-actions">
-      <button id="btn-new" class="bar-btn" title="Start a new small editable network (≤20 items)">New</button>
-      <button id="btn-open" class="bar-btn" title="Open CSV/TSV matrix or saved project (F)">Open</button>
-      <button id="btn-edit" class="bar-btn" disabled title="Edit items and relationship scores (D)">Edit</button>
-      <button id="btn-save" class="bar-btn" disabled title="Save local project file (Cmd/Ctrl+S)">Save</button>
+      <button id="btn-new" class="bar-btn" title="Start a new editable map (≤20 items)">New</button>
+      <button id="btn-open" class="bar-btn" title="Open a CSV/TSV table or saved Nodal file (F)">Open</button>
+      <button id="btn-edit" class="bar-btn" disabled title="Edit items and link scores in the matrix (D)">Edit</button>
+      <button id="btn-save" class="bar-btn" disabled title="Save local Nodal file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
-        <button id="btn-export" class="bar-btn" disabled title="Export graph or data">Export ▾</button>
+        <button id="btn-export" class="bar-btn" disabled title="Export map or table">Export ▾</button>
         <div id="export-menu" class="dropdown-menu hidden">
           <button id="exp-svg">Export SVG (Vector)</button>
           <button id="exp-png">Export PNG Image</button>
           <button id="exp-pdf">Print / Save PDF</button>
-          <button id="exp-csv">Export CSV Matrix</button>
-          <button id="exp-save-copy">Download Project Copy</button>
+          <button id="exp-csv">Export CSV Table</button>
+          <button id="exp-template">Blank CSV Template</button>
+          <button id="exp-save-copy">Download Nodal Copy</button>
         </div>
       </div>
       <span class="sep"></span>
       <button id="btn-inspector" class="icon-btn" title="Toggle Inspector (I)">◧</button>
       <button id="btn-controls" class="icon-btn active" title="Toggle Control Bar (B)">⬓</button>
-      <button id="btn-help" class="icon-btn help-btn" title="Toggle Shortcuts & Help (H)">?</button>
+      <button id="btn-help" class="icon-btn help-btn" title="Quick Start &amp; Shortcuts (H)">?</button>
     </div>
   </header>
 
   <!-- Left Inspector Drawer -->
-  <aside id="inspector" class="inspector" aria-label="Node Inspector">
+  <aside id="inspector" class="inspector" aria-label="Item Inspector">
     <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
     <div class="inspector-scroll">
       <div class="inspector-section">
         <div class="inspector-heading-row">
-          <span class="inspector-heading">Locked Items</span>
-          <button id="btn-unlock-all" class="inspector-mini-btn hidden">Unlock all</button>
+          <span class="inspector-heading">Pinned Items</span>
+          <button id="btn-unlock-all" class="inspector-mini-btn hidden">Unpin all</button>
         </div>
         <ul id="locked-list" class="inspector-list"></ul>
       </div>
 
       <div id="linked-section" class="inspector-section hidden">
         <div class="inspector-heading-row">
-          <span id="linked-heading" class="inspector-heading clickable" title="Click to toggle All Linked vs Only Items in Common">All Linked Items</span>
+          <span id="linked-heading" class="inspector-heading clickable" title="Click to switch between items linked to any pinned item vs. shared by all pinned items">Linked to Any Pinned</span>
         </div>
         <ul id="linked-list" class="inspector-list"></ul>
       </div>
 
       <div class="inspector-section">
         <div class="inspector-heading-row">
-          <span class="inspector-heading">Find Other Items</span>
+          <span class="inspector-heading">Other Items</span>
         </div>
         <ul id="all-items-list" class="inspector-list"></ul>
       </div>
     </div>
   </aside>
 
-  <!-- Help Cheatsheet Overlay -->
-  <section id="help-overlay" class="help-overlay hidden" aria-label="Keyboard Shortcuts">
-    <div class="help-grid">
-      <div><kbd>F</kbd> Open CSV / Project</div>
-      <div><kbd>D</kbd> Edit items &amp; scores</div>
-      <div><kbd>N</kbd> Toggle nodes</div>
-      <div><kbd>E</kbd> Toggle edges</div>
-      <div><kbd>T</kbd> Toggle labels</div>
-      <div><kbd>L</kbd> Lock / unlock all</div>
-      <div><kbd>C</kbd> Toggle colors</div>
-      <div><kbd>M</kbd> Toggle uniform size</div>
-      <div><kbd>V</kbd> Twilight dark mode</div>
-      <div><kbd>I</kbd> Toggle inspector</div>
-      <div><kbd>B</kbd> Toggle control bar</div>
-      <div><kbd>=</kbd> Fit to window</div>
-      <div><kbd>A</kbd> Animate tour</div>
-      <div><kbd>Shift</kbd>+Click Lock node</div>
-      <div><kbd>Right</kbd>-Click Edit node</div>
-      <div><kbd>Drag</kbd> Canvas / Space pan</div>
-      <div><kbd>Shake</kbd> Pan quickly to re-settle</div>
-      <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
+  <!-- Quick-Start & Shortcuts Help Overlay -->
+  <section id="help-overlay" class="help-overlay hidden" aria-label="Quick Start and Keyboard Shortcuts">
+    <div class="help-inner">
+      <div class="help-section-title">How Nodal works</div>
+      <div class="help-beats">
+        <div class="help-beat">
+          <strong>1. Score pairs (0–1)</strong>
+          <span>Edit up to 20 items in the Matrix (<kbd>D</kbd>), or paste any table from Excel/Sheets (<kbd>Cmd/Ctrl+V</kbd>).</span>
+        </div>
+        <div class="help-beat">
+          <strong>2. Pin &amp; stretch</strong>
+          <span>Double-click (or <kbd>Shift</kbd>+Click) items to pin them in place and pull overlapping clusters apart.</span>
+        </div>
+        <div class="help-beat">
+          <strong>3. Reveal the core</strong>
+          <span>Slide <em>Link strength</em> below to hide weak ties, or open the Inspector (<kbd>I</kbd>) to see shared links.</span>
+        </div>
+        <div class="help-beat">
+          <strong>4. Shake to re-settle</strong>
+          <span>Drag the empty canvas quickly left-right or up-down like a snow globe to let settled items re-arrange.</span>
+        </div>
+      </div>
+
+      <div class="help-section-title help-shortcuts-title">Shortcuts &amp; gestures</div>
+      <div class="help-grid">
+        <div><kbd>F</kbd> Open file</div>
+        <div><kbd>D</kbd> Matrix editor</div>
+        <div><kbd>Cmd+Z</kbd> Undo edit</div>
+        <div><kbd>N</kbd> Toggle items</div>
+        <div><kbd>E</kbd> Toggle links</div>
+        <div><kbd>T</kbd> Toggle labels</div>
+        <div><kbd>L</kbd> Pin / unpin all</div>
+        <div><kbd>C</kbd> Toggle colors</div>
+        <div><kbd>M</kbd> Uniform size</div>
+        <div><kbd>V</kbd> Twilight mode</div>
+        <div><kbd>I</kbd> Toggle inspector</div>
+        <div><kbd>B</kbd> Control bar</div>
+        <div><kbd>=</kbd> Fit to window</div>
+        <div><kbd>A</kbd> Spotlight tour</div>
+        <div><kbd>Right</kbd>-Click Style item</div>
+        <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
+      </div>
     </div>
   </section>
 
   <!-- Bottom Control Bar -->
   <footer id="bottom-bar" class="bottom-bar">
     <div class="toggle-group">
-      <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Nodes</label>
-      <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Edges</label>
+      <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Items</label>
+      <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
       <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
     </div>
 
-    <div class="scrubber-wrap" title="Filter visible edges by relationship strength (0.000 – 1.000)">
-      <span id="scrubber-low-val" class="scrubber-val low">0.000</span>
+    <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">
+      <span class="scrubber-caption">Link strength</span>
+      <span id="scrubber-low-val" class="scrubber-val low">0.00</span>
       <div id="scrubber-track" class="scrubber-track">
         <div class="scrubber-rail"></div>
         <div class="scrubber-ticks">
@@ -1364,34 +1546,47 @@ body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.
           <span></span><span></span><span></span><span></span>
         </div>
         <div id="scrubber-band" class="scrubber-band"></div>
-        <div id="scrubber-low-handle" class="scrubber-handle" role="slider" aria-label="Minimum edge strength"></div>
-        <div id="scrubber-high-handle" class="scrubber-handle" role="slider" aria-label="Maximum edge strength"></div>
+        <div id="scrubber-low-handle" class="scrubber-handle" role="slider" aria-label="Minimum link strength"></div>
+        <div id="scrubber-high-handle" class="scrubber-handle" role="slider" aria-label="Maximum link strength"></div>
       </div>
-      <span id="scrubber-high-val" class="scrubber-val high">1.000</span>
+      <span id="scrubber-high-val" class="scrubber-val high">1.00</span>
     </div>
 
     <div class="pill-group">
-      <button id="btn-lock-all" class="pill-btn" title="Freeze / unfreeze all nodes (L)">Lock All</button>
-      <button id="btn-fit" class="pill-btn" title="Fit graph to window (=)">Fit</button>
+      <button id="btn-lock-all" class="pill-btn" title="Pin or unpin all items in place (L)">Pin All</button>
+      <button id="btn-fit" class="pill-btn" title="Center and fit map to window (=)">Fit</button>
       <button id="btn-twilight" class="pill-btn" title="Toggle Twilight dark mode (V)">Twilight</button>
-      <button id="btn-animate" class="pill-btn" title="Cycle through nodes (A)">Animate</button>
+      <button id="btn-animate" class="pill-btn" title="Step through items one by one (A)">Spotlight</button>
     </div>
   </footer>
+
+  <!-- Quiet Onboarding Whisper Strip (shown on examples, dismissible) -->
+  <div id="onboarding-strip" class="onboarding-strip hidden" role="note">
+    <span id="onboarding-text">Drag any item · Double-click two items to pin and stretch · Shake the canvas to re-settle</span>
+    <button id="onboarding-edit" class="onboarding-action hidden" type="button">Edit Matrix</button>
+    <button id="onboarding-dismiss" class="onboarding-close" type="button" aria-label="Dismiss tip">×</button>
+  </div>
 
   <!-- Welcome / Empty Screen -->
   <div id="welcome-overlay" class="welcome-overlay">
     <div class="welcome-card">
+      <p class="welcome-eyebrow">For ideas, groups, and hidden clusters</p>
       <h1 id="welcome-title">Nodal</h1>
-      <p class="welcome-subtitle">Explore relationships between items using live spring physics.</p>
+      <p class="welcome-subtitle">Explore how a set of items relates. Score how closely pairs connect — or paste a table from a spreadsheet — and pull the map apart by hand.</p>
       <div class="welcome-actions">
-        <button id="btn-welcome-new" class="primary-btn">New Network</button>
-        <button id="btn-load-sample" class="secondary-btn">Load Example (Shop — 32)</button>
-        <button id="btn-welcome-open" class="secondary-btn">Open CSV / Project</button>
+        <button id="btn-load-starter" class="primary-btn">Try Starter Example (8 items)</button>
+        <button id="btn-welcome-new" class="secondary-btn">Start Blank Matrix</button>
       </div>
+      <div class="welcome-secondary-row">
+        <button id="btn-load-sample" class="welcome-link-btn" type="button">Explore Shop (32 items)</button>
+        <span class="welcome-dot">·</span>
+        <button id="btn-welcome-open" class="welcome-link-btn" type="button">Open CSV / Nodal file</button>
+        <span class="welcome-dot">·</span>
+        <button id="btn-welcome-template" class="welcome-link-btn" type="button">Blank CSV template</button>
+      </div>
+      <p class="welcome-privacy">Runs locally in your browser. No account needed. Your work never leaves your computer.</p>
       <div class="welcome-hints">
-        Drop any <strong>.csv</strong>, <strong>.tsv</strong>, or saved project file onto this window,<br />
-        or press <strong>Cmd/Ctrl+V</strong> to paste a matrix straight from Excel.<br />
-        <em>Shift+Click</em> (or double-click) nodes to lock and stretch the graph. <em>Right-click</em> a node to rename or recolor.
+        Drop any <strong>.csv</strong>, <strong>.tsv</strong>, or <strong>.nodal.json</strong> file onto this window, or press <strong>Cmd/Ctrl+V</strong> to paste from Excel or Sheets.
       </div>
     </div>
   </div>
@@ -1407,7 +1602,7 @@ body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.
       <div id="popover-swatches" class="swatch-grid"></div>
     </div>
     <div class="popover-footer">
-      <button id="popover-lock" class="pill-btn">Lock Node</button>
+      <button id="popover-lock" class="pill-btn">Pin Item</button>
       <button id="popover-close" class="pill-btn">Done</button>
     </div>
   </div>
@@ -1432,22 +1627,24 @@ body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.
     <!-- Spreadsheet Matrix Grid -->
     <div id="editor-matrix-body" class="editor-matrix-body">
       <div id="editor-matrix-container" class="editor-matrix-container"></div>
-      <div class="editor-matrix-hint">Scores must be between <strong>0</strong> and <strong>1</strong> · Click any item name to rename · Add items in the bottom row</div>
+      <div class="editor-matrix-hint"><strong>0</strong> = unrelated · <strong>0.5</strong> = moderate · <strong>1</strong> = closely linked · Click any name to rename</div>
     </div>
 
     <!-- Over-Cap (>20 items) Guidance View -->
     <div id="editor-overcap-body" class="editor-overcap hidden">
       <p id="editor-overcap-text" class="editor-overcap-text"></p>
       <div class="editor-overcap-actions">
-        <button id="editor-overcap-export" class="primary-btn" type="button">Export CSV Matrix</button>
-        <button id="editor-overcap-new" class="secondary-btn" type="button">Start New Network (≤20)</button>
+        <button id="editor-overcap-export" class="primary-btn" type="button">Export CSV Table</button>
+        <button id="editor-overcap-template" class="secondary-btn" type="button">Blank CSV Template</button>
+        <button id="editor-overcap-new" class="secondary-btn" type="button">Start Blank Matrix (≤20)</button>
       </div>
     </div>
 
     <div class="popover-footer editor-footer">
       <span id="editor-summary" class="editor-summary"></span>
       <div class="editor-footer-actions">
-        <button id="editor-fit" class="pill-btn" type="button" title="Center and fit graph (=)">Fit</button>
+        <button id="editor-undo" class="pill-btn" type="button" disabled title="Undo last edit (Cmd/Ctrl+Z)">Undo</button>
+        <button id="editor-fit" class="pill-btn" type="button" title="Center and fit map (=)">Fit</button>
         <button id="editor-done" class="pill-btn" type="button">Done</button>
       </div>
     </div>
@@ -1535,7 +1732,30 @@ const PHYSICS_DEFAULTS = {
 };
 
 // === sample-data.js ===
-// Bundled example extracted from Project Demo/Shop.xlsx (32 workshop activities)
+// Bundled editable starter example (8 items — fits inside the <=20 Matrix Editor)
+const STARTER_DATASET_NAME = "Kitchen Staples.csv";
+const STARTER_DATASET_CSV = [
+  "How often do these pair together?,Espresso,Milk,Oats,Honey,Olive Oil,Garlic,Tomatoes,Basil",
+  "Espresso,1,0.9,0.2,0.25,0,0,0,0",
+  "Milk,0.9,1,0.85,0.45,0,0,0,0",
+  "Oats,0.2,0.85,1,0.8,0,0,0,0",
+  "Honey,0.25,0.45,0.8,1,0.2,0.25,0,0",
+  "Olive Oil,0,0,0,0.2,1,0.9,0.8,0.75",
+  "Garlic,0,0,0,0.25,0.9,1,0.85,0.65",
+  "Tomatoes,0,0,0,0,0.8,0.85,1,0.95",
+  "Basil,0,0,0,0,0.75,0.65,0.95,1",
+].join("\n") + "\n";
+
+// Clean blank CSV template showing the exact symmetric 0-1 table shape for Excel/Sheets
+const BLANK_TEMPLATE_CSV = [
+  "How closely related are these items?,Item A,Item B,Item C,Item D",
+  "Item A,1,0.8,0.2,0",
+  "Item B,0.8,1,0.5,0",
+  "Item C,0.2,0.5,1,0.7",
+  "Item D,0,0,0.7,1",
+].join("\n") + "\n";
+
+// Bundled larger example extracted from Project Demo/Shop.xlsx (32 workshop activities)
 const SAMPLE_DATASET_NAME = "Shop.csv";
 const SAMPLE_DATASET_CSV = "to what degree are these activities similar?,lay out plans,modify plans,confirm plans,measure materials,identify materials,cut materials,assemble parts,confirm assembly,prototype parts,secure parts,clean tools,adjust tools,clean up debris,finish parts,recycle waste material,store materials,store finished pieces,store prototypes,store tools,train workers,manage workers,assign workers to projects,prototype projects,refine projects,confirm project completion,review projects,store volatiles,store fasteners,locate fasteners,replenish fasteners,replenish materials,test tools\nlay out plans,0.76,0.76,0.51,0.26,0.01,0.51,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nmodify plans,0.76,0.76,0.76,0.26,0.26,0.51,0.51,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.51,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nconfirm plans,0.51,0.76,0.76,0.51,0.51,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nmeasure materials,0.26,0.26,0.51,0.76,0.51,0.76,0.51,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nidentify materials,0.01,0.26,0.51,0.51,0.76,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01\ncut materials,0.51,0.51,0.01,0.76,0.26,0.76,0.26,0.01,0.26,0.01,0.01,0.01,0.26,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nassemble parts,0.01,0.51,0.01,0.51,0.01,0.26,0.76,0.76,0.51,0.51,0.01,0.01,0.01,0.51,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.51,0.01,0.01,0.01,0.26,0.01,0.01,0.01\nconfirm assembly,0.26,0.51,0.26,0.26,0.01,0.01,0.76,0.76,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01\nprototype parts,0.01,0.26,0.26,0.26,0.26,0.26,0.51,0.51,0.76,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nsecure parts,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.76,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.51,0.01,0.01,0.01\nclean tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.26,0.51,0.01,0.26,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26\nadjust tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76\nclean up debris,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.51,0.01,0.76,0.01,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01\nfinish parts,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.26,0.26,0.01,0.01,0.01,0.76,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nrecycle waste material,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.76,0.01,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01\nstore materials,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.26,0.76,0.76,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.01,0.51,0.01\nstore finished pieces,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.76,0.76,0.76,0.51,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.26,0.26,0.01,0.01,0.01,0.01\nstore prototypes,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.76,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.01,0.01,0.01,0.01\nstore tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.01,0.01,0.76,0.51,0.26,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.01,0.01,0.26\ntrain workers,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.26,0.01,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.76,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nmanage workers,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nassign workers to projects,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.76,0.26,0.01,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01\nprototype projects,0.51,0.26,0.26,0.01,0.01,0.01,0.26,0.01,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.51,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nrefine projects,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01\nconfirm project completion,0.01,0.01,0.26,0.01,0.01,0.01,0.51,0.51,0.01,0.26,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.26,0.51,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01\nreview projects,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.51,0.01,0.01,0.01,0.51,0.26,0.51,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01\nstore volatiles,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.51,0.01,0.01,0.01,0.01\nstore fasteners,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.51,0.01,0.01\nlocate fasteners,0.01,0.01,0.01,0.01,0.26,0.01,0.26,0.01,0.01,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.01,0.01\nreplenish fasteners,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.76,0.51,0.01\nreplenish materials,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.01\ntest tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76\n";
 
@@ -2675,6 +2895,90 @@ function renameNode(doc, index, label) {
   return true;
 }
 
+// === history.js ===
+// Bounded snapshot undo/redo stack for Nodal (zero DOM dependencies).
+// Stores canonical JSON snapshots so structural edits (add/remove/score/rename/color/pin)
+// can be undone and redone reliably without complex per-action inverse commands.
+
+class HistoryStack {
+  constructor(maxEntries = 40) {
+    this.maxEntries = Math.max(2, maxEntries);
+    this.entries = [];
+    this.cursor = -1;
+    this._lastCoalesceKey = null;
+    this._lastCoalesceMs = 0;
+  }
+
+  reset(initialSnapshot) {
+    this.entries = initialSnapshot ? [initialSnapshot] : [];
+    this.cursor = this.entries.length - 1;
+    this._lastCoalesceKey = null;
+    this._lastCoalesceMs = 0;
+  }
+
+  current() {
+    return this.cursor >= 0 ? this.entries[this.cursor] : null;
+  }
+
+  canUndo() {
+    return this.cursor > 0;
+  }
+
+  canRedo() {
+    return this.cursor >= 0 && this.cursor < this.entries.length - 1;
+  }
+
+  /**
+   * Push a new snapshot. If coalesceKey matches the previous push within coalesceMs,
+   * replaces the top entry instead of creating a noisy keystroke-by-keystroke history.
+   */
+  push(snapshot, { coalesceKey = null, coalesceMs = 700, now = Date.now() } = {}) {
+    if (!snapshot) return false;
+    if (this.cursor >= 0 && this.entries[this.cursor] === snapshot) return false;
+
+    const atTip = this.cursor === this.entries.length - 1;
+    if (
+      coalesceKey &&
+      atTip &&
+      this.cursor > 0 &&
+      coalesceKey === this._lastCoalesceKey &&
+      now - this._lastCoalesceMs <= coalesceMs
+    ) {
+      this.entries[this.cursor] = snapshot;
+      this._lastCoalesceMs = now;
+      return true;
+    }
+
+    // Drop any redo branch ahead of the cursor
+    if (this.cursor < this.entries.length - 1) {
+      this.entries.length = this.cursor + 1;
+    }
+
+    this.entries.push(snapshot);
+    if (this.entries.length > this.maxEntries) {
+      this.entries.shift();
+    }
+    this.cursor = this.entries.length - 1;
+    this._lastCoalesceKey = coalesceKey;
+    this._lastCoalesceMs = now;
+    return true;
+  }
+
+  undo() {
+    if (!this.canUndo()) return null;
+    this.cursor--;
+    this._lastCoalesceKey = null;
+    return this.entries[this.cursor];
+  }
+
+  redo() {
+    if (!this.canRedo()) return null;
+    this.cursor++;
+    this._lastCoalesceKey = null;
+    return this.entries[this.cursor];
+  }
+}
+
 // === file-io.js ===
 // Chora-inspired honest local-file I/O + 12-hour sessionStorage reload recovery.
 // Feature-detects File System Access API (only enabled in top-level secure contexts);
@@ -2887,6 +3191,7 @@ function clearRecoverySnapshot() {
 
 
 
+
 function xmlEscape(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -3020,6 +3325,10 @@ function exportCsv(doc, baseName) {
   const labels = doc.nodes.map(n => n.label);
   const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
   downloadBlob(`${stem}.csv`, csv, 'text/csv;charset=utf-8');
+}
+
+function exportBlankTemplateCsv() {
+  downloadBlob('nodal-template.csv', BLANK_TEMPLATE_CSV, 'text/csv;charset=utf-8');
 }
 
 // === renderer.js ===
@@ -3363,8 +3672,10 @@ class ScoreEditor {
       overcapBody: document.getElementById('editor-overcap-body'),
       overcapText: document.getElementById('editor-overcap-text'),
       overcapExportBtn: document.getElementById('editor-overcap-export'),
+      overcapTemplateBtn: document.getElementById('editor-overcap-template'),
       overcapNewBtn: document.getElementById('editor-overcap-new'),
       summary: document.getElementById('editor-summary'),
+      undoBtn: document.getElementById('editor-undo'),
       fitBtn: document.getElementById('editor-fit'),
       doneBtn: document.getElementById('editor-done'),
     };
@@ -3428,15 +3739,17 @@ class ScoreEditor {
     const e = this.els;
     e.closeBtn.addEventListener('click', () => this.close());
     e.doneBtn.addEventListener('click', () => this.close());
+    e.undoBtn.addEventListener('click', () => this.cb.onUndo?.());
     e.fitBtn.addEventListener('click', () => this.cb.onFit?.());
     e.overcapExportBtn.addEventListener('click', () => this.cb.onExportCsv?.());
+    e.overcapTemplateBtn.addEventListener('click', () => this.cb.onDownloadTemplate?.());
     e.overcapNewBtn.addEventListener('click', () => this.cb.onNewNetwork?.());
 
     e.promptInput.addEventListener('input', () => {
       const doc = this.cb.getDoc();
       if (!doc) return;
       doc.title = e.promptInput.value.trim();
-      this.cb.onMutateMeta?.();
+      this.cb.onMutateMeta?.('prompt');
     });
 
     window.addEventListener('resize', () => {
@@ -3534,6 +3847,10 @@ class ScoreEditor {
     this._syncSummary();
   }
 
+  setUndoEnabled(canUndo) {
+    if (this.els.undoBtn) this.els.undoBtn.disabled = !canUndo;
+  }
+
   _syncSummary() {
     const doc = this.cb.getDoc();
     if (!doc) return;
@@ -3544,6 +3861,9 @@ class ScoreEditor {
     const n = doc.nodes.length;
     this.els.summary.textContent =
       `${n} ${n === 1 ? 'item' : 'items'} · ${activeLinks} ${activeLinks === 1 ? 'link' : 'links'}`;
+    if (this.cb.canUndo) {
+      this.setUndoEnabled(Boolean(this.cb.canUndo()));
+    }
   }
 
   _renderSpreadsheet() {
@@ -3630,7 +3950,7 @@ class ScoreEditor {
         if (renameNode(doc, i, nameInput.value)) {
           colHeaderLabels[i].inner.textContent = doc.nodes[i].label;
           colHeaderLabels[i].th.title = doc.nodes[i].label;
-          this.cb.onMutateMeta?.();
+          this.cb.onMutateMeta?.(`rename:${i}`);
         }
       });
 
@@ -3909,6 +4229,7 @@ class ScoreEditor {
 
 
 
+
 function bootApp() {
   document.title = APP_CONFIG.name;
 
@@ -3916,6 +4237,7 @@ function bootApp() {
   const renderer = new CanvasRenderer(canvas);
   const physics = new VerletEngine();
   const shakeDetector = new ShakeDetector();
+  const history = new HistoryStack(40);
 
   // DOM references
   const els = {
@@ -3932,6 +4254,7 @@ function bootApp() {
     expPng: document.getElementById('exp-png'),
     expPdf: document.getElementById('exp-pdf'),
     expCsv: document.getElementById('exp-csv'),
+    expTemplate: document.getElementById('exp-template'),
     expSaveCopy: document.getElementById('exp-save-copy'),
     btnInspector: document.getElementById('btn-inspector'),
     btnControls: document.getElementById('btn-controls'),
@@ -3959,11 +4282,16 @@ function bootApp() {
     btnFit: document.getElementById('btn-fit'),
     btnTwilight: document.getElementById('btn-twilight'),
     btnAnimate: document.getElementById('btn-animate'),
+    onboardingStrip: document.getElementById('onboarding-strip'),
+    onboardingEdit: document.getElementById('onboarding-edit'),
+    onboardingDismiss: document.getElementById('onboarding-dismiss'),
     welcomeOverlay: document.getElementById('welcome-overlay'),
     welcomeTitle: document.getElementById('welcome-title'),
+    btnLoadStarter: document.getElementById('btn-load-starter'),
     btnWelcomeNew: document.getElementById('btn-welcome-new'),
     btnLoadSample: document.getElementById('btn-load-sample'),
     btnWelcomeOpen: document.getElementById('btn-welcome-open'),
+    btnWelcomeTemplate: document.getElementById('btn-welcome-template'),
     nodePopover: document.getElementById('node-popover'),
     popoverName: document.getElementById('popover-name'),
     popoverSwatches: document.getElementById('popover-swatches'),
@@ -4066,6 +4394,7 @@ function bootApp() {
       closePopover();
       physics.load(doc.nodes, doc.edges);
       syncPhysicsLocks();
+      recordHistory();
       syncChromeFromDoc();
       renderInspector();
       markDirty();
@@ -4073,12 +4402,15 @@ function bootApp() {
     onMutateScore: (i, j, score) => {
       if (!doc) return;
       physics.updateEdgeScore(i, j, score);
+      const pairKey = `score:${Math.min(i, j)}:${Math.max(i, j)}`;
+      recordHistory(pairKey);
       syncChromeFromDoc();
       renderInspector();
       markDirty();
     },
-    onMutateMeta: () => {
+    onMutateMeta: coalesceKey => {
       if (!doc) return;
+      recordHistory(coalesceKey || null);
       syncChromeFromDoc();
       renderInspector();
       markDirty();
@@ -4089,16 +4421,64 @@ function bootApp() {
     },
     onOpenChange: isOpen => {
       els.btnEdit.classList.toggle('active', isOpen);
+      scoreEditor.setUndoEnabled(history.canUndo());
     },
+    canUndo: () => history.canUndo(),
+    onUndo: () => handleUndo(),
     onFit: () => fitToWindow(),
     onExportCsv: () => {
       if (!doc) return;
       exportCsv(doc, displayFileName);
-      showToast('Exported CSV matrix');
+      showToast('Exported CSV table');
+    },
+    onDownloadTemplate: () => {
+      exportBlankTemplateCsv();
+      showToast('Downloaded blank CSV template (nodal-template.csv)');
     },
     onNewNetwork: () => requestNewNetwork(),
     onToast: msg => showToast(msg),
   });
+
+  // --- History (Undo / Redo) helpers ---
+  function recordHistory(coalesceKey = null) {
+    if (!doc) return;
+    physics.syncToNodes(doc.nodes);
+    history.push(serializeDocument(doc), { coalesceKey });
+    scoreEditor.setUndoEnabled(history.canUndo());
+  }
+
+  function applyHistorySnapshot(snapshot, label) {
+    if (!snapshot || !doc) return;
+    const prevCam = { zoom: doc.view.zoom, xpan: doc.view.xpan, ypan: doc.view.ypan };
+    const restored = deserializeDocument(snapshot, displayFileName);
+    restored.view.zoom = prevCam.zoom;
+    restored.view.xpan = prevCam.xpan;
+    restored.view.ypan = prevCam.ypan;
+    doc = restored;
+    runtime.draggingIndex = -1;
+    runtime.hoveredIndex = -1;
+    runtime.inspectorHoverIndex = -1;
+    if (runtime.animateIndex >= doc.nodes.length) runtime.animateIndex = -1;
+    closePopover();
+    physics.load(doc.nodes, doc.edges);
+    syncPhysicsLocks();
+    syncChromeFromDoc();
+    renderInspector();
+    scoreEditor.refresh();
+    scoreEditor.setUndoEnabled(history.canUndo());
+    markDirty();
+    showToast(label, 1600);
+  }
+
+  function handleUndo() {
+    const snap = history.undo();
+    if (snap) applyHistorySnapshot(snap, 'Undid last change');
+  }
+
+  function handleRedo() {
+    const snap = history.redo();
+    if (snap) applyHistorySnapshot(snap, 'Redid change');
+  }
 
   // --- Toast helper ---
   function showToast(msg, ms = 2600) {
@@ -4182,14 +4562,33 @@ function bootApp() {
 
     dirty = isDirty;
     els.welcomeOverlay.classList.add('hidden');
+    hideOnboardingStrip();
     els.btnEdit.disabled = false;
     els.btnSave.disabled = false;
     els.btnExport.disabled = false;
 
     syncChromeFromDoc();
     renderInspector();
+    physics.syncToNodes(doc.nodes);
+    history.reset(serializeDocument(doc));
     scoreEditor.refresh();
+    scoreEditor.setUndoEnabled(false);
     scheduleRecoverySave();
+  }
+
+  function updateTopInfoText() {
+    if (!doc) return;
+    const hoverIdx = runtime.hoveredIndex;
+    if (hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
+      const node = doc.nodes[hoverIdx];
+      const links = node.degree || 0;
+      const pinVerb = node.locked ? 'unpin' : 'pin';
+      els.infoText.textContent =
+        `${node.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  Double-click to ${pinVerb}  ·  Right-click to style`;
+      return;
+    }
+    const titlePart = doc.title ? `  —  ${doc.title}` : '';
+    els.infoText.textContent = `${displayFileName}  —  ${doc.nodes.length} items${titlePart}`;
   }
 
   function syncChromeFromDoc() {
@@ -4197,8 +4596,7 @@ function bootApp() {
     const v = doc.view;
 
     els.dirtyDot.classList.toggle('hidden', !dirty);
-    const titlePart = doc.title ? `  —  ${doc.title}` : '';
-    els.infoText.textContent = `${displayFileName}  —  ${doc.nodes.length} nodes${titlePart}`;
+    updateTopInfoText();
 
     // Show symmetry selector only when an asymmetric CSV with rawMatrix is active
     const canSwitchSym = Boolean(doc.isAsymmetric && doc.rawMatrix);
@@ -4221,8 +4619,8 @@ function bootApp() {
     if (!doc) return;
     const lo = doc.view.edgeLower;
     const hi = doc.view.edgeUpper;
-    els.scrubberLowVal.textContent = lo.toFixed(3);
-    els.scrubberHighVal.textContent = hi.toFixed(3);
+    els.scrubberLowVal.textContent = lo.toFixed(2);
+    els.scrubberHighVal.textContent = hi.toFixed(2);
     els.scrubberLowHandle.style.left = `${lo * 100}%`;
     els.scrubberHighHandle.style.left = `${hi * 100}%`;
     els.scrubberBand.style.left = `${lo * 100}%`;
@@ -4238,29 +4636,29 @@ function bootApp() {
       if (doc.nodes[i].locked) lockedIndices.push(i);
     }
 
-    // 1. Locked items
+    // 1. Pinned items
     els.btnUnlockAll.classList.toggle('hidden', lockedIndices.length === 0);
     els.lockedList.innerHTML = '';
     if (lockedIndices.length === 0) {
-      els.lockedList.innerHTML = '<li class="inspector-empty">Shift+click a node to lock it</li>';
+      els.lockedList.innerHTML = '<li class="inspector-empty">Double-click an item on the map to pin it and see its connections</li>';
     } else {
       for (const idx of lockedIndices) {
         els.lockedList.appendChild(makeInspectorRow(idx, null, true));
       }
     }
 
-    // 2. Linked neighbors of locked items (ALL LINKED vs ONLY IN COMMON)
+    // 2. Linked neighbors of pinned items (Linked to Any vs Shared by All)
     if (lockedIndices.length > 0) {
       els.linkedSection.classList.remove('hidden');
       els.linkedHeading.textContent = doc.view.commonOnly
-        ? 'Only Items in Common'
-        : 'All Linked Items';
+        ? 'Shared by All Pinned'
+        : 'Linked to Any Pinned';
       const neighbors = queryInspectorNeighbors(doc, lockedIndices)
         .filter(item => !query || doc.nodes[item.index].label.toLowerCase().includes(query));
 
       els.linkedList.innerHTML = '';
       if (neighbors.length === 0) {
-        els.linkedList.innerHTML = '<li class="inspector-empty">No linked items in range</li>';
+        els.linkedList.innerHTML = '<li class="inspector-empty">No linked items in this strength range</li>';
       } else {
         for (const item of neighbors) {
           els.linkedList.appendChild(makeInspectorRow(item.index, item.score, false));
@@ -4343,9 +4741,11 @@ function bootApp() {
     node.locked = forceState !== null ? forceState : !node.locked;
     syncPhysicsLocks();
     physics.wake(1.0);
+    recordHistory();
     markDirty();
     renderInspector();
     scoreEditor.refresh();
+    updateTopInfoText();
   }
 
   // --- Inline Node Popover (Rename + Custom Color) ---
@@ -4354,7 +4754,7 @@ function bootApp() {
     runtime.popoverNodeIndex = idx;
     const node = doc.nodes[idx];
     els.popoverName.value = node.label;
-    els.popoverLock.textContent = node.locked ? 'Unlock Node' : 'Lock Node';
+    els.popoverLock.textContent = node.locked ? 'Unpin Item' : 'Pin Item';
 
     els.popoverSwatches.innerHTML = '';
     for (const color of NODE_COLOR_SWATCHES) {
@@ -4364,6 +4764,7 @@ function bootApp() {
       b.title = color;
       b.addEventListener('click', () => {
         node.customColor = color;
+        recordHistory();
         markDirty();
         renderInspector();
         scoreEditor.refresh();
@@ -4378,6 +4779,7 @@ function bootApp() {
     autoBtn.title = 'Reset to automatic importance color';
     autoBtn.addEventListener('click', () => {
       node.customColor = null;
+      recordHistory();
       markDirty();
       renderInspector();
       scoreEditor.refresh();
@@ -4406,9 +4808,11 @@ function bootApp() {
     const val = els.popoverName.value.trim();
     if (val) {
       doc.nodes[runtime.popoverNodeIndex].label = val;
+      recordHistory(`popname:${runtime.popoverNodeIndex}`);
       markDirty();
       renderInspector();
       scoreEditor.refresh();
+      updateTopInfoText();
     }
   });
 
@@ -4420,8 +4824,8 @@ function bootApp() {
     if (!doc || runtime.popoverNodeIndex < 0) return;
     toggleSingleNodeLock(runtime.popoverNodeIndex);
     els.popoverLock.textContent = doc.nodes[runtime.popoverNodeIndex].locked
-      ? 'Unlock Node'
-      : 'Lock Node';
+      ? 'Unpin Item'
+      : 'Pin Item';
   });
 
   els.popoverClose.addEventListener('click', closePopover);
@@ -4441,8 +4845,8 @@ function bootApp() {
         loadDocument(loaded, picked.name, { warmStart: true, isDirty: true });
         showToast(
           loaded.isAsymmetric
-            ? `Imported ${picked.name} (${loaded.nodes.length} nodes, asymmetric — averaged)`
-            : `Imported ${picked.name} (${loaded.nodes.length} nodes)`
+            ? `Opened ${picked.name} (${loaded.nodes.length} items, paired scores averaged)`
+            : `Opened ${picked.name} (${loaded.nodes.length} items)`
         );
       }
     } catch (err) {
@@ -4466,20 +4870,39 @@ function bootApp() {
     }
   }
 
+  function showOnboardingStrip(canEditMatrix) {
+    els.onboardingEdit.classList.toggle('hidden', !canEditMatrix);
+    els.onboardingStrip.classList.remove('hidden');
+  }
+
+  function hideOnboardingStrip() {
+    els.onboardingStrip.classList.add('hidden');
+  }
+
+  function handleLoadStarter() {
+    clearActiveHandle();
+    const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
+    loadDocument(starterDoc, STARTER_DATASET_NAME, { warmStart: true, isDirty: false });
+    showOnboardingStrip(true);
+    showToast('Loaded Kitchen Staples (8 items) — click Edit to tweak any score');
+  }
+
   function handleLoadSample() {
     clearActiveHandle();
     const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
     loadDocument(sampleDoc, SAMPLE_DATASET_NAME, { warmStart: true, isDirty: false });
+    showOnboardingStrip(false);
     showToast(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
   }
 
   function startNewNetwork() {
     clearActiveHandle();
+    hideOnboardingStrip();
     const blank = createBlankDocument('');
     loadDocument(blank, 'Untitled', { warmStart: true, isDirty: false });
     scoreEditor.open();
     scoreEditor.focusFirstItem();
-    showToast('Started new network — edit names and scores in the matrix');
+    showToast('Started blank matrix — type item names and scores (0 to 1)');
   }
 
   function requestNewNetwork() {
@@ -4709,9 +5132,19 @@ function bootApp() {
     }
 
     const hit = renderer.hitTest(sx, sy, doc, physics);
-    runtime.hoveredIndex = hit;
+    if (hit !== runtime.hoveredIndex) {
+      runtime.hoveredIndex = hit;
+      updateTopInfoText();
+    }
     canvas.classList.toggle('cursor-pointer', hit !== -1 && !runtime.spaceDown);
     canvas.classList.toggle('cursor-grab', runtime.spaceDown);
+  });
+
+  canvas.addEventListener('pointerleave', () => {
+    if (runtime.hoveredIndex !== -1) {
+      runtime.hoveredIndex = -1;
+      updateTopInfoText();
+    }
   });
 
   canvas.addEventListener('pointerup', e => {
@@ -4729,11 +5162,13 @@ function bootApp() {
       runtime.draggingIndex = -1;
 
       if (e.shiftKey) {
-        // Shift+click or Shift+drag pins/toggles the node
+        // Shift+click or Shift+drag pins/toggles the item
         doc.nodes[idx].locked = runtime.dragMoved ? true : !runtime.dragWasLocked;
+        recordHistory();
         markDirty();
         renderInspector();
         scoreEditor.refresh();
+        updateTopInfoText();
       } else if (runtime.dragMoved) {
         markDirty();
       }
@@ -4776,9 +5211,22 @@ function bootApp() {
   // --- Wire Toolbar & Inspector Controls ---
   els.btnNew.addEventListener('click', requestNewNetwork);
   els.btnWelcomeNew.addEventListener('click', startNewNetwork);
-  els.btnEdit.addEventListener('click', () => scoreEditor.toggle());
+  els.btnLoadStarter.addEventListener('click', handleLoadStarter);
+  els.btnEdit.addEventListener('click', () => {
+    hideOnboardingStrip();
+    scoreEditor.toggle();
+  });
+  els.onboardingEdit.addEventListener('click', () => {
+    hideOnboardingStrip();
+    scoreEditor.open();
+  });
+  els.onboardingDismiss.addEventListener('click', hideOnboardingStrip);
   els.btnOpen.addEventListener('click', handleOpenFile);
   els.btnWelcomeOpen.addEventListener('click', handleOpenFile);
+  els.btnWelcomeTemplate.addEventListener('click', () => {
+    exportBlankTemplateCsv();
+    showToast('Downloaded blank CSV template (nodal-template.csv)');
+  });
   els.btnLoadSample.addEventListener('click', handleLoadSample);
   els.btnSave.addEventListener('click', () => handleSave());
   els.btnInspector.addEventListener('click', toggleInspectorPanel);
@@ -4808,7 +5256,11 @@ function bootApp() {
   els.expCsv.addEventListener('click', () => {
     if (!doc) return;
     exportCsv(doc, displayFileName);
-    showToast('Exported CSV matrix');
+    showToast('Exported CSV table');
+  });
+  els.expTemplate.addEventListener('click', () => {
+    exportBlankTemplateCsv();
+    showToast('Downloaded blank CSV template (nodal-template.csv)');
   });
   els.expSaveCopy.addEventListener('click', () => {
     if (!doc) return;
@@ -4827,7 +5279,7 @@ function bootApp() {
     markDirty();
     renderInspector();
     scoreEditor.refresh();
-    showToast(`Symmetry mode: ${els.symmetrySelect.value}`);
+    showToast(`Paired scores: ${els.symmetrySelect.options[els.symmetrySelect.selectedIndex].text.replace('Paired scores: ', '')}`);
   });
 
   els.chkNodes.addEventListener('change', () => {
@@ -4869,9 +5321,11 @@ function bootApp() {
     for (const n of doc.nodes) n.locked = false;
     syncPhysicsLocks();
     physics.wake(1.0);
+    recordHistory();
     markDirty();
     renderInspector();
     scoreEditor.refresh();
+    updateTopInfoText();
   });
 
   // --- Drag & Drop files onto window ---
@@ -4901,7 +5355,7 @@ function bootApp() {
       } else {
         const imported = createDocumentFromMatrixText(text, file.name, 'average');
         loadDocument(imported, file.name, { warmStart: true, isDirty: true });
-        showToast(`Imported ${file.name} (${imported.nodes.length} nodes)`);
+        showToast(`Opened ${file.name} (${imported.nodes.length} items)`);
       }
     } catch (err) {
       showToast(`Import failed: ${err.message}`, 4200);
@@ -4937,6 +5391,17 @@ function bootApp() {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
       e.preventDefault();
       handleOpenFile();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !inTextField) {
+      e.preventDefault();
+      if (e.shiftKey) handleRedo();
+      else handleUndo();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y' && !inTextField) {
+      e.preventDefault();
+      handleRedo();
       return;
     }
 

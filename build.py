@@ -18,6 +18,7 @@ MODULE_ORDER = [
     "csv.js",
     "physics.js",
     "document.js",
+    "history.js",
     "file-io.js",
     "exporter.js",
     "renderer.js",

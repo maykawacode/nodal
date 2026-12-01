@@ -110,8 +110,10 @@ export class ScoreEditor {
       overcapBody: document.getElementById('editor-overcap-body'),
       overcapText: document.getElementById('editor-overcap-text'),
       overcapExportBtn: document.getElementById('editor-overcap-export'),
+      overcapTemplateBtn: document.getElementById('editor-overcap-template'),
       overcapNewBtn: document.getElementById('editor-overcap-new'),
       summary: document.getElementById('editor-summary'),
+      undoBtn: document.getElementById('editor-undo'),
       fitBtn: document.getElementById('editor-fit'),
       doneBtn: document.getElementById('editor-done'),
     };
@@ -175,15 +177,17 @@ export class ScoreEditor {
     const e = this.els;
     e.closeBtn.addEventListener('click', () => this.close());
     e.doneBtn.addEventListener('click', () => this.close());
+    e.undoBtn.addEventListener('click', () => this.cb.onUndo?.());
     e.fitBtn.addEventListener('click', () => this.cb.onFit?.());
     e.overcapExportBtn.addEventListener('click', () => this.cb.onExportCsv?.());
+    e.overcapTemplateBtn.addEventListener('click', () => this.cb.onDownloadTemplate?.());
     e.overcapNewBtn.addEventListener('click', () => this.cb.onNewNetwork?.());
 
     e.promptInput.addEventListener('input', () => {
       const doc = this.cb.getDoc();
       if (!doc) return;
       doc.title = e.promptInput.value.trim();
-      this.cb.onMutateMeta?.();
+      this.cb.onMutateMeta?.('prompt');
     });
 
     window.addEventListener('resize', () => {
@@ -281,6 +285,10 @@ export class ScoreEditor {
     this._syncSummary();
   }
 
+  setUndoEnabled(canUndo) {
+    if (this.els.undoBtn) this.els.undoBtn.disabled = !canUndo;
+  }
+
   _syncSummary() {
     const doc = this.cb.getDoc();
     if (!doc) return;
@@ -291,6 +299,9 @@ export class ScoreEditor {
     const n = doc.nodes.length;
     this.els.summary.textContent =
       `${n} ${n === 1 ? 'item' : 'items'} · ${activeLinks} ${activeLinks === 1 ? 'link' : 'links'}`;
+    if (this.cb.canUndo) {
+      this.setUndoEnabled(Boolean(this.cb.canUndo()));
+    }
   }
 
   _renderSpreadsheet() {
@@ -377,7 +388,7 @@ export class ScoreEditor {
         if (renameNode(doc, i, nameInput.value)) {
           colHeaderLabels[i].inner.textContent = doc.nodes[i].label;
           colHeaderLabels[i].th.title = doc.nodes[i].label;
-          this.cb.onMutateMeta?.();
+          this.cb.onMutateMeta?.(`rename:${i}`);
         }
       });
 

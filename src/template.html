@@ -14,98 +14,121 @@
   <header class="top-bar">
     <div class="top-info">
       <span id="dirty-dot" class="dirty-dot hidden" title="Unsaved changes"></span>
-      <span id="info-text" class="info-text">No data loaded — press F or click Open</span>
-      <select id="symmetry-select" class="symmetry-select hidden" title="Asymmetric matrix detected — choose how paired scores are combined">
-        <option value="average">Asymmetric: Average</option>
-        <option value="max">Asymmetric: Max</option>
-        <option value="upper">Asymmetric: Upper triangle</option>
+      <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
+      <select id="symmetry-select" class="symmetry-select hidden" title="This table has different A→B and B→A scores — choose how to combine them">
+        <option value="average">Paired scores: Average</option>
+        <option value="max">Paired scores: Higher</option>
+        <option value="upper">Paired scores: Upper half</option>
       </select>
     </div>
 
     <div class="top-actions">
-      <button id="btn-new" class="bar-btn" title="Start a new small editable network (≤20 items)">New</button>
-      <button id="btn-open" class="bar-btn" title="Open CSV/TSV matrix or saved project (F)">Open</button>
-      <button id="btn-edit" class="bar-btn" disabled title="Edit items and relationship scores (D)">Edit</button>
-      <button id="btn-save" class="bar-btn" disabled title="Save local project file (Cmd/Ctrl+S)">Save</button>
+      <button id="btn-new" class="bar-btn" title="Start a new editable map (≤20 items)">New</button>
+      <button id="btn-open" class="bar-btn" title="Open a CSV/TSV table or saved Nodal file (F)">Open</button>
+      <button id="btn-edit" class="bar-btn" disabled title="Edit items and link scores in the matrix (D)">Edit</button>
+      <button id="btn-save" class="bar-btn" disabled title="Save local Nodal file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
-        <button id="btn-export" class="bar-btn" disabled title="Export graph or data">Export ▾</button>
+        <button id="btn-export" class="bar-btn" disabled title="Export map or table">Export ▾</button>
         <div id="export-menu" class="dropdown-menu hidden">
           <button id="exp-svg">Export SVG (Vector)</button>
           <button id="exp-png">Export PNG Image</button>
           <button id="exp-pdf">Print / Save PDF</button>
-          <button id="exp-csv">Export CSV Matrix</button>
-          <button id="exp-save-copy">Download Project Copy</button>
+          <button id="exp-csv">Export CSV Table</button>
+          <button id="exp-template">Blank CSV Template</button>
+          <button id="exp-save-copy">Download Nodal Copy</button>
         </div>
       </div>
       <span class="sep"></span>
       <button id="btn-inspector" class="icon-btn" title="Toggle Inspector (I)">◧</button>
       <button id="btn-controls" class="icon-btn active" title="Toggle Control Bar (B)">⬓</button>
-      <button id="btn-help" class="icon-btn help-btn" title="Toggle Shortcuts & Help (H)">?</button>
+      <button id="btn-help" class="icon-btn help-btn" title="Quick Start &amp; Shortcuts (H)">?</button>
     </div>
   </header>
 
   <!-- Left Inspector Drawer -->
-  <aside id="inspector" class="inspector" aria-label="Node Inspector">
+  <aside id="inspector" class="inspector" aria-label="Item Inspector">
     <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
     <div class="inspector-scroll">
       <div class="inspector-section">
         <div class="inspector-heading-row">
-          <span class="inspector-heading">Locked Items</span>
-          <button id="btn-unlock-all" class="inspector-mini-btn hidden">Unlock all</button>
+          <span class="inspector-heading">Pinned Items</span>
+          <button id="btn-unlock-all" class="inspector-mini-btn hidden">Unpin all</button>
         </div>
         <ul id="locked-list" class="inspector-list"></ul>
       </div>
 
       <div id="linked-section" class="inspector-section hidden">
         <div class="inspector-heading-row">
-          <span id="linked-heading" class="inspector-heading clickable" title="Click to toggle All Linked vs Only Items in Common">All Linked Items</span>
+          <span id="linked-heading" class="inspector-heading clickable" title="Click to switch between items linked to any pinned item vs. shared by all pinned items">Linked to Any Pinned</span>
         </div>
         <ul id="linked-list" class="inspector-list"></ul>
       </div>
 
       <div class="inspector-section">
         <div class="inspector-heading-row">
-          <span class="inspector-heading">Find Other Items</span>
+          <span class="inspector-heading">Other Items</span>
         </div>
         <ul id="all-items-list" class="inspector-list"></ul>
       </div>
     </div>
   </aside>
 
-  <!-- Help Cheatsheet Overlay -->
-  <section id="help-overlay" class="help-overlay hidden" aria-label="Keyboard Shortcuts">
-    <div class="help-grid">
-      <div><kbd>F</kbd> Open CSV / Project</div>
-      <div><kbd>D</kbd> Edit items &amp; scores</div>
-      <div><kbd>N</kbd> Toggle nodes</div>
-      <div><kbd>E</kbd> Toggle edges</div>
-      <div><kbd>T</kbd> Toggle labels</div>
-      <div><kbd>L</kbd> Lock / unlock all</div>
-      <div><kbd>C</kbd> Toggle colors</div>
-      <div><kbd>M</kbd> Toggle uniform size</div>
-      <div><kbd>V</kbd> Twilight dark mode</div>
-      <div><kbd>I</kbd> Toggle inspector</div>
-      <div><kbd>B</kbd> Toggle control bar</div>
-      <div><kbd>=</kbd> Fit to window</div>
-      <div><kbd>A</kbd> Animate tour</div>
-      <div><kbd>Shift</kbd>+Click Lock node</div>
-      <div><kbd>Right</kbd>-Click Edit node</div>
-      <div><kbd>Drag</kbd> Canvas / Space pan</div>
-      <div><kbd>Shake</kbd> Pan quickly to re-settle</div>
-      <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
+  <!-- Quick-Start & Shortcuts Help Overlay -->
+  <section id="help-overlay" class="help-overlay hidden" aria-label="Quick Start and Keyboard Shortcuts">
+    <div class="help-inner">
+      <div class="help-section-title">How Nodal works</div>
+      <div class="help-beats">
+        <div class="help-beat">
+          <strong>1. Score pairs (0–1)</strong>
+          <span>Edit up to 20 items in the Matrix (<kbd>D</kbd>), or paste any table from Excel/Sheets (<kbd>Cmd/Ctrl+V</kbd>).</span>
+        </div>
+        <div class="help-beat">
+          <strong>2. Pin &amp; stretch</strong>
+          <span>Double-click (or <kbd>Shift</kbd>+Click) items to pin them in place and pull overlapping clusters apart.</span>
+        </div>
+        <div class="help-beat">
+          <strong>3. Reveal the core</strong>
+          <span>Slide <em>Link strength</em> below to hide weak ties, or open the Inspector (<kbd>I</kbd>) to see shared links.</span>
+        </div>
+        <div class="help-beat">
+          <strong>4. Shake to re-settle</strong>
+          <span>Drag the empty canvas quickly left-right or up-down like a snow globe to let settled items re-arrange.</span>
+        </div>
+      </div>
+
+      <div class="help-section-title help-shortcuts-title">Shortcuts &amp; gestures</div>
+      <div class="help-grid">
+        <div><kbd>F</kbd> Open file</div>
+        <div><kbd>D</kbd> Matrix editor</div>
+        <div><kbd>Cmd+Z</kbd> Undo edit</div>
+        <div><kbd>N</kbd> Toggle items</div>
+        <div><kbd>E</kbd> Toggle links</div>
+        <div><kbd>T</kbd> Toggle labels</div>
+        <div><kbd>L</kbd> Pin / unpin all</div>
+        <div><kbd>C</kbd> Toggle colors</div>
+        <div><kbd>M</kbd> Uniform size</div>
+        <div><kbd>V</kbd> Twilight mode</div>
+        <div><kbd>I</kbd> Toggle inspector</div>
+        <div><kbd>B</kbd> Control bar</div>
+        <div><kbd>=</kbd> Fit to window</div>
+        <div><kbd>A</kbd> Spotlight tour</div>
+        <div><kbd>Right</kbd>-Click Style item</div>
+        <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
+      </div>
     </div>
   </section>
 
   <!-- Bottom Control Bar -->
   <footer id="bottom-bar" class="bottom-bar">
     <div class="toggle-group">
-      <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Nodes</label>
-      <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Edges</label>
+      <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Items</label>
+      <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
       <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
     </div>
 
-    <div class="scrubber-wrap" title="Filter visible edges by relationship strength (0.000 – 1.000)">
-      <span id="scrubber-low-val" class="scrubber-val low">0.000</span>
+    <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">
+      <span class="scrubber-caption">Link strength</span>
+      <span id="scrubber-low-val" class="scrubber-val low">0.00</span>
       <div id="scrubber-track" class="scrubber-track">
         <div class="scrubber-rail"></div>
         <div class="scrubber-ticks">
@@ -113,34 +136,47 @@
           <span></span><span></span><span></span><span></span>
         </div>
         <div id="scrubber-band" class="scrubber-band"></div>
-        <div id="scrubber-low-handle" class="scrubber-handle" role="slider" aria-label="Minimum edge strength"></div>
-        <div id="scrubber-high-handle" class="scrubber-handle" role="slider" aria-label="Maximum edge strength"></div>
+        <div id="scrubber-low-handle" class="scrubber-handle" role="slider" aria-label="Minimum link strength"></div>
+        <div id="scrubber-high-handle" class="scrubber-handle" role="slider" aria-label="Maximum link strength"></div>
       </div>
-      <span id="scrubber-high-val" class="scrubber-val high">1.000</span>
+      <span id="scrubber-high-val" class="scrubber-val high">1.00</span>
     </div>
 
     <div class="pill-group">
-      <button id="btn-lock-all" class="pill-btn" title="Freeze / unfreeze all nodes (L)">Lock All</button>
-      <button id="btn-fit" class="pill-btn" title="Fit graph to window (=)">Fit</button>
+      <button id="btn-lock-all" class="pill-btn" title="Pin or unpin all items in place (L)">Pin All</button>
+      <button id="btn-fit" class="pill-btn" title="Center and fit map to window (=)">Fit</button>
       <button id="btn-twilight" class="pill-btn" title="Toggle Twilight dark mode (V)">Twilight</button>
-      <button id="btn-animate" class="pill-btn" title="Cycle through nodes (A)">Animate</button>
+      <button id="btn-animate" class="pill-btn" title="Step through items one by one (A)">Spotlight</button>
     </div>
   </footer>
+
+  <!-- Quiet Onboarding Whisper Strip (shown on examples, dismissible) -->
+  <div id="onboarding-strip" class="onboarding-strip hidden" role="note">
+    <span id="onboarding-text">Drag any item · Double-click two items to pin and stretch · Shake the canvas to re-settle</span>
+    <button id="onboarding-edit" class="onboarding-action hidden" type="button">Edit Matrix</button>
+    <button id="onboarding-dismiss" class="onboarding-close" type="button" aria-label="Dismiss tip">×</button>
+  </div>
 
   <!-- Welcome / Empty Screen -->
   <div id="welcome-overlay" class="welcome-overlay">
     <div class="welcome-card">
+      <p class="welcome-eyebrow">For ideas, groups, and hidden clusters</p>
       <h1 id="welcome-title">Nodal</h1>
-      <p class="welcome-subtitle">Explore relationships between items using live spring physics.</p>
+      <p class="welcome-subtitle">Explore how a set of items relates. Score how closely pairs connect — or paste a table from a spreadsheet — and pull the map apart by hand.</p>
       <div class="welcome-actions">
-        <button id="btn-welcome-new" class="primary-btn">New Network</button>
-        <button id="btn-load-sample" class="secondary-btn">Load Example (Shop — 32)</button>
-        <button id="btn-welcome-open" class="secondary-btn">Open CSV / Project</button>
+        <button id="btn-load-starter" class="primary-btn">Try Starter Example (8 items)</button>
+        <button id="btn-welcome-new" class="secondary-btn">Start Blank Matrix</button>
       </div>
+      <div class="welcome-secondary-row">
+        <button id="btn-load-sample" class="welcome-link-btn" type="button">Explore Shop (32 items)</button>
+        <span class="welcome-dot">·</span>
+        <button id="btn-welcome-open" class="welcome-link-btn" type="button">Open CSV / Nodal file</button>
+        <span class="welcome-dot">·</span>
+        <button id="btn-welcome-template" class="welcome-link-btn" type="button">Blank CSV template</button>
+      </div>
+      <p class="welcome-privacy">Runs locally in your browser. No account needed. Your work never leaves your computer.</p>
       <div class="welcome-hints">
-        Drop any <strong>.csv</strong>, <strong>.tsv</strong>, or saved project file onto this window,<br />
-        or press <strong>Cmd/Ctrl+V</strong> to paste a matrix straight from Excel.<br />
-        <em>Shift+Click</em> (or double-click) nodes to lock and stretch the graph. <em>Right-click</em> a node to rename or recolor.
+        Drop any <strong>.csv</strong>, <strong>.tsv</strong>, or <strong>.nodal.json</strong> file onto this window, or press <strong>Cmd/Ctrl+V</strong> to paste from Excel or Sheets.
       </div>
     </div>
   </div>
@@ -156,7 +192,7 @@
       <div id="popover-swatches" class="swatch-grid"></div>
     </div>
     <div class="popover-footer">
-      <button id="popover-lock" class="pill-btn">Lock Node</button>
+      <button id="popover-lock" class="pill-btn">Pin Item</button>
       <button id="popover-close" class="pill-btn">Done</button>
     </div>
   </div>
@@ -181,22 +217,24 @@
     <!-- Spreadsheet Matrix Grid -->
     <div id="editor-matrix-body" class="editor-matrix-body">
       <div id="editor-matrix-container" class="editor-matrix-container"></div>
-      <div class="editor-matrix-hint">Scores must be between <strong>0</strong> and <strong>1</strong> · Click any item name to rename · Add items in the bottom row</div>
+      <div class="editor-matrix-hint"><strong>0</strong> = unrelated · <strong>0.5</strong> = moderate · <strong>1</strong> = closely linked · Click any name to rename</div>
     </div>
 
     <!-- Over-Cap (>20 items) Guidance View -->
     <div id="editor-overcap-body" class="editor-overcap hidden">
       <p id="editor-overcap-text" class="editor-overcap-text"></p>
       <div class="editor-overcap-actions">
-        <button id="editor-overcap-export" class="primary-btn" type="button">Export CSV Matrix</button>
-        <button id="editor-overcap-new" class="secondary-btn" type="button">Start New Network (≤20)</button>
+        <button id="editor-overcap-export" class="primary-btn" type="button">Export CSV Table</button>
+        <button id="editor-overcap-template" class="secondary-btn" type="button">Blank CSV Template</button>
+        <button id="editor-overcap-new" class="secondary-btn" type="button">Start Blank Matrix (≤20)</button>
       </div>
     </div>
 
     <div class="popover-footer editor-footer">
       <span id="editor-summary" class="editor-summary"></span>
       <div class="editor-footer-actions">
-        <button id="editor-fit" class="pill-btn" type="button" title="Center and fit graph (=)">Fit</button>
+        <button id="editor-undo" class="pill-btn" type="button" disabled title="Undo last edit (Cmd/Ctrl+Z)">Undo</button>
+        <button id="editor-fit" class="pill-btn" type="button" title="Center and fit map (=)">Fit</button>
         <button id="editor-done" class="pill-btn" type="button">Done</button>
       </div>
     </div>

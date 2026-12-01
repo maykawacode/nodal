@@ -22,9 +22,16 @@ import {
   queryInspectorNeighbors,
 } from '../src/document.js';
 import { suggestProjectFilename } from '../src/file-io.js';
+import { HistoryStack } from '../src/history.js';
 import { buildSvgString } from '../src/exporter.js';
 import { sanitizeMatrixScoreInput } from '../src/editor.js';
-import { SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME } from '../src/sample-data.js';
+import {
+  STARTER_DATASET_CSV,
+  STARTER_DATASET_NAME,
+  BLANK_TEMPLATE_CSV,
+  SAMPLE_DATASET_CSV,
+  SAMPLE_DATASET_NAME,
+} from '../src/sample-data.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
@@ -342,6 +349,43 @@ test('sanitizeMatrixScoreInput constrains spreadsheet cell values to [0, 1]', ()
   assert.deepEqual(sanitizeMatrixScoreInput('-0.4'), { text: '0.4', score: 0.4, valid: false, clamped: false });
   assert.deepEqual(sanitizeMatrixScoreInput('0.12345'), { text: '0.123', score: 0.123, valid: false, clamped: false });
   assert.deepEqual(sanitizeMatrixScoreInput('abc'), { text: '', score: 0, valid: false, clamped: false });
+});
+
+test('starter example (Kitchen Staples) and blank CSV template parse cleanly and fit inline editor', () => {
+  const starter = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME);
+  assert.equal(starter.nodes.length, 8);
+  assert.equal(starter.isAsymmetric, false);
+  assert.equal(canUseInlineEditor(starter), true);
+
+  const tpl = createDocumentFromMatrixText(BLANK_TEMPLATE_CSV, 'nodal-template.csv');
+  assert.equal(tpl.nodes.length, 4);
+  assert.equal(tpl.isAsymmetric, false);
+  assert.equal(canUseInlineEditor(tpl), true);
+});
+
+test('HistoryStack supports bounded undo, redo, coalescing, and branch truncation', () => {
+  const h = new HistoryStack(3);
+  h.reset('s0');
+  assert.equal(h.canUndo(), false);
+  assert.equal(h.canRedo(), false);
+
+  h.push('s1', { coalesceKey: 'edit', now: 1000 });
+  // Coalesced rapid typing replaces top entry instead of adding a new step
+  h.push('s1b', { coalesceKey: 'edit', now: 1200 });
+  assert.equal(h.entries.length, 2);
+  assert.equal(h.undo(), 's0');
+  assert.equal(h.canUndo(), false);
+  assert.equal(h.canRedo(), true);
+  assert.equal(h.redo(), 's1b');
+
+  // Pushing after undo truncates redo branch; cap enforces maxEntries = 3
+  h.undo();
+  h.push('s2', { now: 2000 });
+  assert.equal(h.canRedo(), false);
+  h.push('s3', { now: 3000 });
+  h.push('s4', { now: 4000 });
+  assert.equal(h.entries.length, 3);
+  assert.deepEqual(h.entries, ['s2', 's3', 's4']);
 });
 
 test('assembled single-file HTML contains valid inline JS with zero placeholders and Nodal branding', () => {

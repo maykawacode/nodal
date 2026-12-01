@@ -3,6 +3,7 @@
 import { PALETTE, PHYSICS_DEFAULTS } from './config.js';
 import { lerpHex } from './document.js';
 import { serializeMatrixToCsv } from './csv.js';
+import { BLANK_TEMPLATE_CSV } from './sample-data.js';
 import { downloadBlob } from './file-io.js';
 
 function xmlEscape(str) {
@@ -138,4 +139,8 @@ export function exportCsv(doc, baseName) {
   const labels = doc.nodes.map(n => n.label);
   const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
   downloadBlob(`${stem}.csv`, csv, 'text/csv;charset=utf-8');
+}
+
+export function exportBlankTemplateCsv() {
+  downloadBlob('nodal-template.csv', BLANK_TEMPLATE_CSV, 'text/csv;charset=utf-8');
 }

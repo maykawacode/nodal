@@ -28,11 +28,12 @@ node --test tests/core.test.mjs
 - `src/physics.js` — `Float32Array` all-pairs Verlet spring solver with `alpha` cooling and snow-globe camera shake detector
 - `src/csv.js` — CSV/TSV parser (CR/LF/CRLF, quotes, Excel clipboard paste, asymmetry handling)
 - `src/document.js` — Canonical JSON project model, node metrics, HSB color/size mapping, Inspector queries, live editor mutations
+- `src/history.js` — Bounded snapshot undo/redo stack (`Cmd/Ctrl+Z`)
 - `src/editor.js` — Built-in spreadsheet matrix editor (`<=20` items) with constrained `[0, 1]` cells
 - `src/renderer.js` — HiDPI HTML5 Canvas2D viewport
 - `src/file-io.js` — Feature-detected File System Access API + Download-a-Copy fallback + `sessionStorage` recovery
-- `src/exporter.js` — Pure-JS vector SVG, PNG, Print-to-PDF, and CSV export
-- `src/ui.js`, `src/styles.css`, `src/template.html` — Chrome, dual-handle range scrubber, Inspector drawer, inline node popover, matrix dialog
-- `src/sample-data.js` — Bundled 32-node workshop activities example
+- `src/exporter.js` — Pure-JS vector SVG, PNG, Print-to-PDF, CSV table, and blank CSV template export
+- `src/ui.js`, `src/styles.css`, `src/template.html` — Chrome, dual-handle link strength scrubber, Inspector drawer, inline item popover, matrix dialog, Quick-Start help
+- `src/sample-data.js` — Bundled editable Kitchen Staples starter (8 items), Shop example (32 items), and blank CSV template
 - `build.py` — Zero-dependency assembler producing `dist/nodal.html`
 - `tests/core.test.mjs` — Automated unit tests using Node's built-in test runner

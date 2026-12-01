@@ -11,6 +11,7 @@ import {
   deserializeDocument,
   queryInspectorNeighbors,
 } from './document.js';
+import { HistoryStack } from './history.js';
 import {
   supportsInPlaceSaving,
   openLocalFile,
@@ -22,8 +23,13 @@ import {
   suggestProjectFilename,
 } from './file-io.js';
 import { CanvasRenderer } from './renderer.js';
-import { exportSvg, exportPng, exportCsv } from './exporter.js';
-import { SAMPLE_DATASET_NAME, SAMPLE_DATASET_CSV } from './sample-data.js';
+import { exportSvg, exportPng, exportCsv, exportBlankTemplateCsv } from './exporter.js';
+import {
+  STARTER_DATASET_NAME,
+  STARTER_DATASET_CSV,
+  SAMPLE_DATASET_NAME,
+  SAMPLE_DATASET_CSV,
+} from './sample-data.js';
 import { ScoreEditor } from './editor.js';
 
 export function bootApp() {
@@ -33,6 +39,7 @@ export function bootApp() {
   const renderer = new CanvasRenderer(canvas);
   const physics = new VerletEngine();
   const shakeDetector = new ShakeDetector();
+  const history = new HistoryStack(40);
 
   // DOM references
   const els = {
@@ -49,6 +56,7 @@ export function bootApp() {
     expPng: document.getElementById('exp-png'),
     expPdf: document.getElementById('exp-pdf'),
     expCsv: document.getElementById('exp-csv'),
+    expTemplate: document.getElementById('exp-template'),
     expSaveCopy: document.getElementById('exp-save-copy'),
     btnInspector: document.getElementById('btn-inspector'),
     btnControls: document.getElementById('btn-controls'),
@@ -76,11 +84,16 @@ export function bootApp() {
     btnFit: document.getElementById('btn-fit'),
     btnTwilight: document.getElementById('btn-twilight'),
     btnAnimate: document.getElementById('btn-animate'),
+    onboardingStrip: document.getElementById('onboarding-strip'),
+    onboardingEdit: document.getElementById('onboarding-edit'),
+    onboardingDismiss: document.getElementById('onboarding-dismiss'),
     welcomeOverlay: document.getElementById('welcome-overlay'),
     welcomeTitle: document.getElementById('welcome-title'),
+    btnLoadStarter: document.getElementById('btn-load-starter'),
     btnWelcomeNew: document.getElementById('btn-welcome-new'),
     btnLoadSample: document.getElementById('btn-load-sample'),
     btnWelcomeOpen: document.getElementById('btn-welcome-open'),
+    btnWelcomeTemplate: document.getElementById('btn-welcome-template'),
     nodePopover: document.getElementById('node-popover'),
     popoverName: document.getElementById('popover-name'),
     popoverSwatches: document.getElementById('popover-swatches'),
@@ -183,6 +196,7 @@ export function bootApp() {
       closePopover();
       physics.load(doc.nodes, doc.edges);
       syncPhysicsLocks();
+      recordHistory();
       syncChromeFromDoc();
       renderInspector();
       markDirty();
@@ -190,12 +204,15 @@ export function bootApp() {
     onMutateScore: (i, j, score) => {
       if (!doc) return;
       physics.updateEdgeScore(i, j, score);
+      const pairKey = `score:${Math.min(i, j)}:${Math.max(i, j)}`;
+      recordHistory(pairKey);
       syncChromeFromDoc();
       renderInspector();
       markDirty();
     },
-    onMutateMeta: () => {
+    onMutateMeta: coalesceKey => {
       if (!doc) return;
+      recordHistory(coalesceKey || null);
       syncChromeFromDoc();
       renderInspector();
       markDirty();
@@ -206,16 +223,64 @@ export function bootApp() {
     },
     onOpenChange: isOpen => {
       els.btnEdit.classList.toggle('active', isOpen);
+      scoreEditor.setUndoEnabled(history.canUndo());
     },
+    canUndo: () => history.canUndo(),
+    onUndo: () => handleUndo(),
     onFit: () => fitToWindow(),
     onExportCsv: () => {
       if (!doc) return;
       exportCsv(doc, displayFileName);
-      showToast('Exported CSV matrix');
+      showToast('Exported CSV table');
+    },
+    onDownloadTemplate: () => {
+      exportBlankTemplateCsv();
+      showToast('Downloaded blank CSV template (nodal-template.csv)');
     },
     onNewNetwork: () => requestNewNetwork(),
     onToast: msg => showToast(msg),
   });
+
+  // --- History (Undo / Redo) helpers ---
+  function recordHistory(coalesceKey = null) {
+    if (!doc) return;
+    physics.syncToNodes(doc.nodes);
+    history.push(serializeDocument(doc), { coalesceKey });
+    scoreEditor.setUndoEnabled(history.canUndo());
+  }
+
+  function applyHistorySnapshot(snapshot, label) {
+    if (!snapshot || !doc) return;
+    const prevCam = { zoom: doc.view.zoom, xpan: doc.view.xpan, ypan: doc.view.ypan };
+    const restored = deserializeDocument(snapshot, displayFileName);
+    restored.view.zoom = prevCam.zoom;
+    restored.view.xpan = prevCam.xpan;
+    restored.view.ypan = prevCam.ypan;
+    doc = restored;
+    runtime.draggingIndex = -1;
+    runtime.hoveredIndex = -1;
+    runtime.inspectorHoverIndex = -1;
+    if (runtime.animateIndex >= doc.nodes.length) runtime.animateIndex = -1;
+    closePopover();
+    physics.load(doc.nodes, doc.edges);
+    syncPhysicsLocks();
+    syncChromeFromDoc();
+    renderInspector();
+    scoreEditor.refresh();
+    scoreEditor.setUndoEnabled(history.canUndo());
+    markDirty();
+    showToast(label, 1600);
+  }
+
+  function handleUndo() {
+    const snap = history.undo();
+    if (snap) applyHistorySnapshot(snap, 'Undid last change');
+  }
+
+  function handleRedo() {
+    const snap = history.redo();
+    if (snap) applyHistorySnapshot(snap, 'Redid change');
+  }
 
   // --- Toast helper ---
   function showToast(msg, ms = 2600) {
@@ -299,14 +364,33 @@ export function bootApp() {
 
     dirty = isDirty;
     els.welcomeOverlay.classList.add('hidden');
+    hideOnboardingStrip();
     els.btnEdit.disabled = false;
     els.btnSave.disabled = false;
     els.btnExport.disabled = false;
 
     syncChromeFromDoc();
     renderInspector();
+    physics.syncToNodes(doc.nodes);
+    history.reset(serializeDocument(doc));
     scoreEditor.refresh();
+    scoreEditor.setUndoEnabled(false);
     scheduleRecoverySave();
+  }
+
+  function updateTopInfoText() {
+    if (!doc) return;
+    const hoverIdx = runtime.hoveredIndex;
+    if (hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
+      const node = doc.nodes[hoverIdx];
+      const links = node.degree || 0;
+      const pinVerb = node.locked ? 'unpin' : 'pin';
+      els.infoText.textContent =
+        `${node.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  Double-click to ${pinVerb}  ·  Right-click to style`;
+      return;
+    }
+    const titlePart = doc.title ? `  —  ${doc.title}` : '';
+    els.infoText.textContent = `${displayFileName}  —  ${doc.nodes.length} items${titlePart}`;
   }
 
   function syncChromeFromDoc() {
@@ -314,8 +398,7 @@ export function bootApp() {
     const v = doc.view;
 
     els.dirtyDot.classList.toggle('hidden', !dirty);
-    const titlePart = doc.title ? `  —  ${doc.title}` : '';
-    els.infoText.textContent = `${displayFileName}  —  ${doc.nodes.length} nodes${titlePart}`;
+    updateTopInfoText();
 
     // Show symmetry selector only when an asymmetric CSV with rawMatrix is active
     const canSwitchSym = Boolean(doc.isAsymmetric && doc.rawMatrix);
@@ -338,8 +421,8 @@ export function bootApp() {
     if (!doc) return;
     const lo = doc.view.edgeLower;
     const hi = doc.view.edgeUpper;
-    els.scrubberLowVal.textContent = lo.toFixed(3);
-    els.scrubberHighVal.textContent = hi.toFixed(3);
+    els.scrubberLowVal.textContent = lo.toFixed(2);
+    els.scrubberHighVal.textContent = hi.toFixed(2);
     els.scrubberLowHandle.style.left = `${lo * 100}%`;
     els.scrubberHighHandle.style.left = `${hi * 100}%`;
     els.scrubberBand.style.left = `${lo * 100}%`;
@@ -355,29 +438,29 @@ export function bootApp() {
       if (doc.nodes[i].locked) lockedIndices.push(i);
     }
 
-    // 1. Locked items
+    // 1. Pinned items
     els.btnUnlockAll.classList.toggle('hidden', lockedIndices.length === 0);
     els.lockedList.innerHTML = '';
     if (lockedIndices.length === 0) {
-      els.lockedList.innerHTML = '<li class="inspector-empty">Shift+click a node to lock it</li>';
+      els.lockedList.innerHTML = '<li class="inspector-empty">Double-click an item on the map to pin it and see its connections</li>';
     } else {
       for (const idx of lockedIndices) {
         els.lockedList.appendChild(makeInspectorRow(idx, null, true));
       }
     }
 
-    // 2. Linked neighbors of locked items (ALL LINKED vs ONLY IN COMMON)
+    // 2. Linked neighbors of pinned items (Linked to Any vs Shared by All)
     if (lockedIndices.length > 0) {
       els.linkedSection.classList.remove('hidden');
       els.linkedHeading.textContent = doc.view.commonOnly
-        ? 'Only Items in Common'
-        : 'All Linked Items';
+        ? 'Shared by All Pinned'
+        : 'Linked to Any Pinned';
       const neighbors = queryInspectorNeighbors(doc, lockedIndices)
         .filter(item => !query || doc.nodes[item.index].label.toLowerCase().includes(query));
 
       els.linkedList.innerHTML = '';
       if (neighbors.length === 0) {
-        els.linkedList.innerHTML = '<li class="inspector-empty">No linked items in range</li>';
+        els.linkedList.innerHTML = '<li class="inspector-empty">No linked items in this strength range</li>';
       } else {
         for (const item of neighbors) {
           els.linkedList.appendChild(makeInspectorRow(item.index, item.score, false));
@@ -460,9 +543,11 @@ export function bootApp() {
     node.locked = forceState !== null ? forceState : !node.locked;
     syncPhysicsLocks();
     physics.wake(1.0);
+    recordHistory();
     markDirty();
     renderInspector();
     scoreEditor.refresh();
+    updateTopInfoText();
   }
 
   // --- Inline Node Popover (Rename + Custom Color) ---
@@ -471,7 +556,7 @@ export function bootApp() {
     runtime.popoverNodeIndex = idx;
     const node = doc.nodes[idx];
     els.popoverName.value = node.label;
-    els.popoverLock.textContent = node.locked ? 'Unlock Node' : 'Lock Node';
+    els.popoverLock.textContent = node.locked ? 'Unpin Item' : 'Pin Item';
 
     els.popoverSwatches.innerHTML = '';
     for (const color of NODE_COLOR_SWATCHES) {
@@ -481,6 +566,7 @@ export function bootApp() {
       b.title = color;
       b.addEventListener('click', () => {
         node.customColor = color;
+        recordHistory();
         markDirty();
         renderInspector();
         scoreEditor.refresh();
@@ -495,6 +581,7 @@ export function bootApp() {
     autoBtn.title = 'Reset to automatic importance color';
     autoBtn.addEventListener('click', () => {
       node.customColor = null;
+      recordHistory();
       markDirty();
       renderInspector();
       scoreEditor.refresh();
@@ -523,9 +610,11 @@ export function bootApp() {
     const val = els.popoverName.value.trim();
     if (val) {
       doc.nodes[runtime.popoverNodeIndex].label = val;
+      recordHistory(`popname:${runtime.popoverNodeIndex}`);
       markDirty();
       renderInspector();
       scoreEditor.refresh();
+      updateTopInfoText();
     }
   });
 
@@ -537,8 +626,8 @@ export function bootApp() {
     if (!doc || runtime.popoverNodeIndex < 0) return;
     toggleSingleNodeLock(runtime.popoverNodeIndex);
     els.popoverLock.textContent = doc.nodes[runtime.popoverNodeIndex].locked
-      ? 'Unlock Node'
-      : 'Lock Node';
+      ? 'Unpin Item'
+      : 'Pin Item';
   });
 
   els.popoverClose.addEventListener('click', closePopover);
@@ -558,8 +647,8 @@ export function bootApp() {
         loadDocument(loaded, picked.name, { warmStart: true, isDirty: true });
         showToast(
           loaded.isAsymmetric
-            ? `Imported ${picked.name} (${loaded.nodes.length} nodes, asymmetric — averaged)`
-            : `Imported ${picked.name} (${loaded.nodes.length} nodes)`
+            ? `Opened ${picked.name} (${loaded.nodes.length} items, paired scores averaged)`
+            : `Opened ${picked.name} (${loaded.nodes.length} items)`
         );
       }
     } catch (err) {
@@ -583,20 +672,39 @@ export function bootApp() {
     }
   }
 
+  function showOnboardingStrip(canEditMatrix) {
+    els.onboardingEdit.classList.toggle('hidden', !canEditMatrix);
+    els.onboardingStrip.classList.remove('hidden');
+  }
+
+  function hideOnboardingStrip() {
+    els.onboardingStrip.classList.add('hidden');
+  }
+
+  function handleLoadStarter() {
+    clearActiveHandle();
+    const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
+    loadDocument(starterDoc, STARTER_DATASET_NAME, { warmStart: true, isDirty: false });
+    showOnboardingStrip(true);
+    showToast('Loaded Kitchen Staples (8 items) — click Edit to tweak any score');
+  }
+
   function handleLoadSample() {
     clearActiveHandle();
     const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
     loadDocument(sampleDoc, SAMPLE_DATASET_NAME, { warmStart: true, isDirty: false });
+    showOnboardingStrip(false);
     showToast(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
   }
 
   function startNewNetwork() {
     clearActiveHandle();
+    hideOnboardingStrip();
     const blank = createBlankDocument('');
     loadDocument(blank, 'Untitled', { warmStart: true, isDirty: false });
     scoreEditor.open();
     scoreEditor.focusFirstItem();
-    showToast('Started new network — edit names and scores in the matrix');
+    showToast('Started blank matrix — type item names and scores (0 to 1)');
   }
 
   function requestNewNetwork() {
@@ -826,9 +934,19 @@ export function bootApp() {
     }
 
     const hit = renderer.hitTest(sx, sy, doc, physics);
-    runtime.hoveredIndex = hit;
+    if (hit !== runtime.hoveredIndex) {
+      runtime.hoveredIndex = hit;
+      updateTopInfoText();
+    }
     canvas.classList.toggle('cursor-pointer', hit !== -1 && !runtime.spaceDown);
     canvas.classList.toggle('cursor-grab', runtime.spaceDown);
+  });
+
+  canvas.addEventListener('pointerleave', () => {
+    if (runtime.hoveredIndex !== -1) {
+      runtime.hoveredIndex = -1;
+      updateTopInfoText();
+    }
   });
 
   canvas.addEventListener('pointerup', e => {
@@ -846,11 +964,13 @@ export function bootApp() {
       runtime.draggingIndex = -1;
 
       if (e.shiftKey) {
-        // Shift+click or Shift+drag pins/toggles the node
+        // Shift+click or Shift+drag pins/toggles the item
         doc.nodes[idx].locked = runtime.dragMoved ? true : !runtime.dragWasLocked;
+        recordHistory();
         markDirty();
         renderInspector();
         scoreEditor.refresh();
+        updateTopInfoText();
       } else if (runtime.dragMoved) {
         markDirty();
       }
@@ -893,9 +1013,22 @@ export function bootApp() {
   // --- Wire Toolbar & Inspector Controls ---
   els.btnNew.addEventListener('click', requestNewNetwork);
   els.btnWelcomeNew.addEventListener('click', startNewNetwork);
-  els.btnEdit.addEventListener('click', () => scoreEditor.toggle());
+  els.btnLoadStarter.addEventListener('click', handleLoadStarter);
+  els.btnEdit.addEventListener('click', () => {
+    hideOnboardingStrip();
+    scoreEditor.toggle();
+  });
+  els.onboardingEdit.addEventListener('click', () => {
+    hideOnboardingStrip();
+    scoreEditor.open();
+  });
+  els.onboardingDismiss.addEventListener('click', hideOnboardingStrip);
   els.btnOpen.addEventListener('click', handleOpenFile);
   els.btnWelcomeOpen.addEventListener('click', handleOpenFile);
+  els.btnWelcomeTemplate.addEventListener('click', () => {
+    exportBlankTemplateCsv();
+    showToast('Downloaded blank CSV template (nodal-template.csv)');
+  });
   els.btnLoadSample.addEventListener('click', handleLoadSample);
   els.btnSave.addEventListener('click', () => handleSave());
   els.btnInspector.addEventListener('click', toggleInspectorPanel);
@@ -925,7 +1058,11 @@ export function bootApp() {
   els.expCsv.addEventListener('click', () => {
     if (!doc) return;
     exportCsv(doc, displayFileName);
-    showToast('Exported CSV matrix');
+    showToast('Exported CSV table');
+  });
+  els.expTemplate.addEventListener('click', () => {
+    exportBlankTemplateCsv();
+    showToast('Downloaded blank CSV template (nodal-template.csv)');
   });
   els.expSaveCopy.addEventListener('click', () => {
     if (!doc) return;
@@ -944,7 +1081,7 @@ export function bootApp() {
     markDirty();
     renderInspector();
     scoreEditor.refresh();
-    showToast(`Symmetry mode: ${els.symmetrySelect.value}`);
+    showToast(`Paired scores: ${els.symmetrySelect.options[els.symmetrySelect.selectedIndex].text.replace('Paired scores: ', '')}`);
   });
 
   els.chkNodes.addEventListener('change', () => {
@@ -986,9 +1123,11 @@ export function bootApp() {
     for (const n of doc.nodes) n.locked = false;
     syncPhysicsLocks();
     physics.wake(1.0);
+    recordHistory();
     markDirty();
     renderInspector();
     scoreEditor.refresh();
+    updateTopInfoText();
   });
 
   // --- Drag & Drop files onto window ---
@@ -1018,7 +1157,7 @@ export function bootApp() {
       } else {
         const imported = createDocumentFromMatrixText(text, file.name, 'average');
         loadDocument(imported, file.name, { warmStart: true, isDirty: true });
-        showToast(`Imported ${file.name} (${imported.nodes.length} nodes)`);
+        showToast(`Opened ${file.name} (${imported.nodes.length} items)`);
       }
     } catch (err) {
       showToast(`Import failed: ${err.message}`, 4200);
@@ -1054,6 +1193,17 @@ export function bootApp() {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
       e.preventDefault();
       handleOpenFile();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !inTextField) {
+      e.preventDefault();
+      if (e.shiftKey) handleRedo();
+      else handleUndo();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y' && !inTextField) {
+      e.preventDefault();
+      handleRedo();
       return;
     }
 
