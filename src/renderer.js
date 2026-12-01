@@ -1,4 +1,4 @@
-// HiDPI HTML5 2D Canvas renderer for Network Explorer.
+// HiDPI HTML5 2D Canvas renderer for Nodal.
 // Renders O(E) flat edges, translucent nodes with glowing locked halos,
 // zoom-compensated labels, Light & Twilight modes, and exact radius hit-testing.
 

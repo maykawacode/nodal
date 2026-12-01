@@ -1,4 +1,4 @@
-// Canonical Network Explorer document model, metrics, HSB color/size mapping,
+// Canonical Nodal document model, metrics, HSB color/size mapping,
 // Inspector neighbor queries (ALL LINKED vs ONLY IN COMMON), and JSON I/O.
 
 import { APP_CONFIG, PHYSICS_DEFAULTS } from './config.js';
@@ -194,7 +194,7 @@ export function serializeDocument(doc) {
 }
 
 /**
- * Deserialize a saved .netexp.json file back into a live document (rebuilding 0-score
+ * Deserialize a saved .nodal.json file back into a live document (rebuilding 0-score
  * all-pairs edges so physics behaves identically after reload).
  */
 export function deserializeDocument(jsonText, fallbackFileName = 'Project.json') {

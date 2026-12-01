@@ -1,4 +1,4 @@
-// Main UI & interaction controller for Network Explorer prototype.
+// Main UI & interaction controller for Nodal.
 // Keeps Canvas2D/Verlet running at 60fps with minimal DOM updates.
 
 import { APP_CONFIG, NODE_COLOR_SWATCHES } from './config.js';

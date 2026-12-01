@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none';" />
-  <title>Network Explorer</title>
+  <title>Nodal</title>
   <style>
-/* Network Explorer — Warm Studio UI Styles (Zero Dependencies) */
+/* Nodal — Warm Studio UI Styles (Zero Dependencies) */
 
 :root {
   --linen: #E8E3D8;
@@ -1381,7 +1381,7 @@ body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.
   <!-- Welcome / Empty Screen -->
   <div id="welcome-overlay" class="welcome-overlay">
     <div class="welcome-card">
-      <h1 id="welcome-title">Network Explorer</h1>
+      <h1 id="welcome-title">Nodal</h1>
       <p class="welcome-subtitle">Explore relationships between items using live spring physics.</p>
       <div class="welcome-actions">
         <button id="btn-welcome-new" class="primary-btn">New Network</button>
@@ -1479,15 +1479,14 @@ body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.
 
 // === config.js ===
 // Centralized branding, format constants, visual palette, and physics defaults.
-// App name and file extension remain undecided — change them here once finalized.
 
 const APP_CONFIG = {
-  name: 'Network Explorer',
-  version: '0.1.0-proto',
-  fileExtension: '.netexp.json',
-  fileDescription: 'Network Explorer Project',
+  name: 'Nodal',
+  version: '0.2.0',
+  fileExtension: '.nodal.json',
+  fileDescription: 'Nodal Project',
   schemaVersion: 1,
-  storageKeyPrefix: 'netexp',
+  storageKeyPrefix: 'nodal',
   maxInlineEditorItems: 20,
 };
 
@@ -2158,7 +2157,7 @@ class ShakeDetector {
 }
 
 // === document.js ===
-// Canonical Network Explorer document model, metrics, HSB color/size mapping,
+// Canonical Nodal document model, metrics, HSB color/size mapping,
 // Inspector neighbor queries (ALL LINKED vs ONLY IN COMMON), and JSON I/O.
 
 
@@ -2352,7 +2351,7 @@ function serializeDocument(doc) {
 }
 
 /**
- * Deserialize a saved .netexp.json file back into a live document (rebuilding 0-score
+ * Deserialize a saved .nodal.json file back into a live document (rebuilding 0-score
  * all-pairs edges so physics behaves identically after reload).
  */
 function deserializeDocument(jsonText, fallbackFileName = 'Project.json') {
@@ -2785,7 +2784,7 @@ function downloadBlob(filename, content, mimeType = 'application/octet-stream') 
  */
 function suggestProjectFilename(baseName) {
   const stem = (baseName || 'network')
-    .replace(/\.netexp\.json$/i, '')
+    .replace(/\.(nodal|netexp)\.json$/i, '')
     .replace(/\.(json|csv|tsv|xlsx|txt)$/i, '')
     .trim() || 'network';
   return `${stem}${APP_CONFIG.fileExtension}`;
@@ -3004,27 +3003,27 @@ function buildSvgString(doc, physics, width, height) {
 }
 
 function exportSvg(doc, physics, width, height, baseName) {
-  const stem = (baseName || 'network').replace(/\.(netexp\.json|json|csv|tsv)$/i, '');
+  const stem = (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
   const svg = buildSvgString(doc, physics, width, height);
   downloadBlob(`${stem}.svg`, svg, 'image/svg+xml;charset=utf-8');
 }
 
 function exportPng(canvas, baseName) {
-  const stem = (baseName || 'network').replace(/\.(netexp\.json|json|csv|tsv)$/i, '');
+  const stem = (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
   canvas.toBlob(blob => {
     if (blob) downloadBlob(`${stem}.png`, blob, 'image/png');
   }, 'image/png');
 }
 
 function exportCsv(doc, baseName) {
-  const stem = (baseName || 'network').replace(/\.(netexp\.json|json|csv|tsv)$/i, '');
+  const stem = (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
   const labels = doc.nodes.map(n => n.label);
   const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
   downloadBlob(`${stem}.csv`, csv, 'text/csv;charset=utf-8');
 }
 
 // === renderer.js ===
-// HiDPI HTML5 2D Canvas renderer for Network Explorer.
+// HiDPI HTML5 2D Canvas renderer for Nodal.
 // Renders O(E) flat edges, translucent nodes with glowing locked halos,
 // zoom-compensated labels, Light & Twilight modes, and exact radius hit-testing.
 
@@ -3900,7 +3899,7 @@ class ScoreEditor {
 }
 
 // === ui.js ===
-// Main UI & interaction controller for Network Explorer prototype.
+// Main UI & interaction controller for Nodal.
 // Keeps Canvas2D/Verlet running at 60fps with minimal DOM updates.
 
 

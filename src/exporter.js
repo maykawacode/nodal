@@ -121,20 +121,20 @@ export function buildSvgString(doc, physics, width, height) {
 }
 
 export function exportSvg(doc, physics, width, height, baseName) {
-  const stem = (baseName || 'network').replace(/\.(netexp\.json|json|csv|tsv)$/i, '');
+  const stem = (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
   const svg = buildSvgString(doc, physics, width, height);
   downloadBlob(`${stem}.svg`, svg, 'image/svg+xml;charset=utf-8');
 }
 
 export function exportPng(canvas, baseName) {
-  const stem = (baseName || 'network').replace(/\.(netexp\.json|json|csv|tsv)$/i, '');
+  const stem = (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
   canvas.toBlob(blob => {
     if (blob) downloadBlob(`${stem}.png`, blob, 'image/png');
   }, 'image/png');
 }
 
 export function exportCsv(doc, baseName) {
-  const stem = (baseName || 'network').replace(/\.(netexp\.json|json|csv|tsv)$/i, '');
+  const stem = (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
   const labels = doc.nodes.map(n => n.label);
   const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
   downloadBlob(`${stem}.csv`, csv, 'text/csv;charset=utf-8');

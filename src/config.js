@@ -1,13 +1,12 @@
 // Centralized branding, format constants, visual palette, and physics defaults.
-// App name and file extension remain undecided — change them here once finalized.
 
 export const APP_CONFIG = {
-  name: 'Network Explorer',
-  version: '0.1.0-proto',
-  fileExtension: '.netexp.json',
-  fileDescription: 'Network Explorer Project',
+  name: 'Nodal',
+  version: '0.2.0',
+  fileExtension: '.nodal.json',
+  fileDescription: 'Nodal Project',
   schemaVersion: 1,
-  storageKeyPrefix: 'netexp',
+  storageKeyPrefix: 'nodal',
   maxInlineEditorItems: 20,
 };
 

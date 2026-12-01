@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Assemble modular ES source files in App/src/ into one standalone,
-zero-dependency HTML file at App/dist/network-explorer.html.
+zero-dependency HTML file at App/dist/nodal.html.
 
 Usage: python3 App/build.py
 """
@@ -53,7 +53,7 @@ def build() -> Path:
     html = template.replace("<!-- INLINE_CSS -->", f"<style>\n{css}\n</style>")
     html = html.replace("<!-- INLINE_JS -->", f"<script>\n{bundle_js}\n</script>")
 
-    out_path = DIST / "network-explorer.html"
+    out_path = DIST / "nodal.html"
     out_path.write_text(html, encoding="utf-8")
     size_kb = out_path.stat().st_size / 1024
     print(f"Built {out_path} ({size_kb:.1f} KB)")

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { APP_CONFIG } from '../src/config.js';
 import { parseMatrixText, serializeMatrixToCsv } from '../src/csv.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
 import {
@@ -20,6 +21,7 @@ import {
   deserializeDocument,
   queryInspectorNeighbors,
 } from '../src/document.js';
+import { suggestProjectFilename } from '../src/file-io.js';
 import { buildSvgString } from '../src/exporter.js';
 import { sanitizeMatrixScoreInput } from '../src/editor.js';
 import { SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME } from '../src/sample-data.js';
@@ -119,7 +121,7 @@ test('JSON project round-trip preserves positions, locks, custom colors, labels,
   doc.view.commonOnly = true;
 
   const json = serializeDocument(doc);
-  const restored = deserializeDocument(json, 'Shop.netexp.json');
+  const restored = deserializeDocument(json, 'Shop.nodal.json');
 
   assert.equal(restored.nodes.length, 32);
   assert.equal(restored.edges.length, (32 * 31) / 2);
@@ -342,10 +344,17 @@ test('sanitizeMatrixScoreInput constrains spreadsheet cell values to [0, 1]', ()
   assert.deepEqual(sanitizeMatrixScoreInput('abc'), { text: '', score: 0, valid: false, clamped: false });
 });
 
-test('assembled single-file HTML contains valid inline JS with zero placeholders', () => {
-  const htmlPath = path.join(PROJECT_ROOT, 'App', 'dist', 'network-explorer.html');
-  assert.ok(fs.existsSync(htmlPath), 'dist/network-explorer.html should exist');
+test('assembled single-file HTML contains valid inline JS with zero placeholders and Nodal branding', () => {
+  assert.equal(APP_CONFIG.name, 'Nodal');
+  assert.equal(APP_CONFIG.fileExtension, '.nodal.json');
+  assert.equal(suggestProjectFilename('Shop.csv'), 'Shop.nodal.json');
+  assert.equal(suggestProjectFilename('Shop.nodal.json'), 'Shop.nodal.json');
+  assert.equal(suggestProjectFilename('Legacy.netexp.json'), 'Legacy.nodal.json');
+
+  const htmlPath = path.join(PROJECT_ROOT, 'App', 'dist', 'nodal.html');
+  assert.ok(fs.existsSync(htmlPath), 'dist/nodal.html should exist');
   const html = fs.readFileSync(htmlPath, 'utf8');
+  assert.ok(html.includes('<title>Nodal</title>'));
   assert.ok(!html.includes('<!-- INLINE_CSS -->'));
   assert.ok(!html.includes('<!-- INLINE_JS -->'));
   const m = html.match(/<script>([\s\S]*)<\/script>/);

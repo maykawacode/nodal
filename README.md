@@ -1,17 +1,17 @@
-# Network Explorer *(working title)*
+# Nodal
 
-Browser-based single-page force-directed network exploration tool with zero runtime dependencies and local-file JSON persistence.
+Browser-based single-page force-directed network exploration tool with zero runtime dependencies and local-file JSON persistence (`.nodal.json`).
 
 ## Run
 
-- **Portable offline file:** Open `dist/network-explorer.html` directly in any modern browser.
+- **Portable offline file:** Open `dist/nodal.html` directly in any modern browser.
 - **With in-place `Cmd/Ctrl+S` saving (Chrome / Edge / Arc / Brave):** Serve `dist/` over localhost (secure context):
 
 ```sh
 python3 -m http.server -d dist 8080
 ```
 
-Then open `http://localhost:8080/network-explorer.html`.
+Then open `http://localhost:8080/nodal.html`.
 
 ## Build & Test
 
@@ -24,14 +24,15 @@ node --test tests/core.test.mjs
 
 ## Structure
 
-- `src/config.js` — Centralized app name, project file extension, studio palette, and physics constants
-- `src/physics.js` — `Float32Array` all-pairs Verlet spring solver
+- `src/config.js` — Centralized app name (`Nodal`), `.nodal.json` extension, studio palette, and physics constants
+- `src/physics.js` — `Float32Array` all-pairs Verlet spring solver with `alpha` cooling and snow-globe camera shake detector
 - `src/csv.js` — CSV/TSV parser (CR/LF/CRLF, quotes, Excel clipboard paste, asymmetry handling)
-- `src/document.js` — Canonical JSON project model, node metrics, HSB color/size mapping, Inspector queries
+- `src/document.js` — Canonical JSON project model, node metrics, HSB color/size mapping, Inspector queries, live editor mutations
+- `src/editor.js` — Built-in spreadsheet matrix editor (`<=20` items) with constrained `[0, 1]` cells
 - `src/renderer.js` — HiDPI HTML5 Canvas2D viewport
 - `src/file-io.js` — Feature-detected File System Access API + Download-a-Copy fallback + `sessionStorage` recovery
 - `src/exporter.js` — Pure-JS vector SVG, PNG, Print-to-PDF, and CSV export
-- `src/ui.js`, `src/styles.css`, `src/template.html` — Chrome, dual-handle range scrubber, Inspector drawer, inline node editor
+- `src/ui.js`, `src/styles.css`, `src/template.html` — Chrome, dual-handle range scrubber, Inspector drawer, inline node popover, matrix dialog
 - `src/sample-data.js` — Bundled 32-node workshop activities example
-- `build.py` — Zero-dependency assembler producing `dist/network-explorer.html`
+- `build.py` — Zero-dependency assembler producing `dist/nodal.html`
 - `tests/core.test.mjs` — Automated unit tests using Node's built-in test runner

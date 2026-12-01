@@ -108,7 +108,7 @@ export function downloadBlob(filename, content, mimeType = 'application/octet-st
  */
 export function suggestProjectFilename(baseName) {
   const stem = (baseName || 'network')
-    .replace(/\.netexp\.json$/i, '')
+    .replace(/\.(nodal|netexp)\.json$/i, '')
     .replace(/\.(json|csv|tsv|xlsx|txt)$/i, '')
     .trim() || 'network';
   return `${stem}${APP_CONFIG.fileExtension}`;
