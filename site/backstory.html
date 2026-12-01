@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>The Backstory of Nodal — Education, Research &amp; Sensemaking</title>
+  <meta name="description"
+    content="Prototype backstory essay for Nodal: how a 2016 design-school experiment in Processing became a local-first interactive spring map for educators, researchers, and designers.">
+  <link rel="stylesheet" href="site.css">
+</head>
+
+<body>
+  <main>
+    <header class="masthead">
+      <div class="brand-group">
+        <a class="wordmark" href="index.html">Nodal<span class="wordmark-dot" aria-hidden="true"></span></a>
+        <p class="version">v0.2.0</p>
+      </div>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="index.html">Overview</a>
+        <a class="current" href="backstory.html">Backstory</a>
+        <a class="nav-cta" href="app/">Open Nodal →</a>
+      </nav>
+    </header>
+
+    <div class="essay-layout">
+      <!-- Sticky Section Table of Contents -->
+      <aside class="essay-toc" aria-label="On this page">
+        <p class="toc-heading">Contents</p>
+        <ol class="toc-list">
+          <li><a href="#problem">1. The studio &amp; classroom problem</a></li>
+          <li><a href="#why-springs">2. Why pairwise scores &amp; springs</a></li>
+          <li><a href="#datasets">3. The datasets that shaped it</a></li>
+          <li><a href="#inquiry">4. Interaction as inquiry</a></li>
+          <li><a href="#rebuild">5. Ten years later: 2016 to 2026</a></li>
+          <li><a href="#teaching">6. In education &amp; research</a></li>
+          <li><a href="#references">7. References &amp; gaps to fill</a></li>
+        </ol>
+
+        <div class="toc-note">
+          <strong>Prototype status:</strong> Dashed amber callouts mark places where personal teaching stories, dates,
+          and academic citations can be expanded.
+        </div>
+      </aside>
+
+      <!-- Main Long-Form Essay -->
+      <article class="essay-article">
+        <div class="draft-banner">
+          <strong>Prototype draft for review:</strong> The prose below is grounded in the original 2016
+          <em>Network Explorer</em> notes, archival datasets, and 2026 rebuild history. Dashed boxes indicate where
+          personal context, classroom examples, and scholarly citations can be added so you can gauge how much material
+          the final backstory needs.
+        </div>
+
+        <p class="eyebrow">Backstory · For Educators &amp; Researchers</p>
+        <h1>Learning a system by pulling it apart</h1>
+        <p class="essay-lead">Nodal started in 2015–2016 under the working name <em>Network Explorer</em> as a small
+          interactive experiment in design education: what happens when students stop drawing static relationship
+          diagrams by hand and start interrogating an elastic map built straight from pairwise judgments?</p>
+
+        <div class="essay-meta">
+          <span>Author: Matt Mayfield</span>
+          <span>Origins: 2015–2016 (Processing 2.1 / Toxiclibs)</span>
+          <span>Rebuilt: 2026 (Zero-dependency Web SPA)</span>
+        </div>
+
+        <!-- Section 1 -->
+        <section id="problem" class="essay-section">
+          <h2>1. The studio &amp; classroom problem</h2>
+          <p>In design research, curriculum analysis, and systems thinking, the hardest step is rarely collecting a list
+            of elements. The hard step is understanding how those elements actually hang together once the list grows
+            past a dozen items.</p>
+
+          <blockquote class="pull-quote">
+            “The degree to which designers can ‘know’ a complex system relies on their ability to understand the
+            elements and their relationships involved. Drawing this map in a useful way can be time consuming,
+            especially for those who are still learning about the system.”
+            <cite>— Original <em>Network Explorer</em> concept note, October 2016</cite>
+          </blockquote>
+
+          <p>When a student or researcher tries to draw a 30-item system map by hand on a whiteboard or in Illustrator,
+            two things go wrong at once. First, laying out dozens of boxes and crossing lines absorbs time and attention
+            that should go toward questioning the relationships themselves. Second, once a hand-drawn diagram looks tidy,
+            people become reluctant to disturb it — the first spatial guess quietly hardens into the accepted mental
+            model.</p>
+
+          <div class="author-prompt">
+            <span class="author-prompt-tag">Expand here · Personal origin (~1–2 paragraphs)</span>
+            <p>What specific course, workshop, or research project in 2015–2016 triggered building the first prototype?
+              Did a student exercise (e.g., mapping workshop processes or analyzing course curricula) expose the limits
+              of hand-drawn diagrams or static spreadsheets?</p>
+          </div>
+        </section>
+
+        <!-- Section 2 -->
+        <section id="why-springs" class="essay-section">
+          <h2>2. Why pairwise scores — and why springs?</h2>
+          <p>Most people in research and teaching already know how to build a pairwise table: put the same list of items
+            down the rows and across the columns, pick a guiding question for cell <code>A1</code>, and score each pair
+            from <code>0</code> (unrelated) to <code>1</code> (strongly linked). That format shows up naturally in open
+            and closed card sorting, co-occurrence tables, literature synthesis, and affinity workshops.</p>
+
+          <p>Tables are good at recording individual judgments, but poor at showing global structure. A 32 × 32 table
+            holds nearly five hundred unique pairs — far more than human working memory can synthesize by scanning rows
+            and columns.</p>
+
+          <p>A spring-based force-directed layout bridges the gap without asking the researcher to invent coordinates.
+            Every positive score becomes a physical spring whose rest length shrinks as the relationship strengthens;
+            zero-scored pairs carry a faint long spring that lets unrelated clusters drift apart. Strongly linked items
+            pull together into neighborhoods, while highly connected hubs grow larger and warmer in color so structural
+            anchors read at a glance.</p>
+
+          <p>In that sense, Nodal sits alongside its sibling tool <a href="https://maykawacode.github.io/chora/">Chora</a>
+            as a complementary way of making sense of a set:</p>
+
+          <ul>
+            <li><strong>Chora</strong> asks how each item sits along <em>bipolar qualities you name</em> (for example,
+              simple vs. complex), plotting items onto Cartesian and semantic maps.</li>
+            <li><strong>Nodal</strong> asks how strongly <em>items relate directly to one another</em>, letting clusters,
+              bridges, and hubs emerge from pairwise closeness alone.</li>
+          </ul>
+
+          <div class="author-prompt">
+            <span class="author-prompt-tag">Expand here · Theoretical framing (~1–2 paragraphs)</span>
+            <p>Connect to the teaching or research literature you care most about: e.g., external cognition and spatial
+              sensemaking, qualitative/fuzzy data analysis, card sorting / similarity matrices, or how tactile
+              manipulation differs from automated clustering (k-means, community detection, MDS, or LLM summaries).</p>
+          </div>
+        </section>
+
+        <!-- Section 3 -->
+        <section id="datasets" class="essay-section">
+          <h2>3. The real datasets that shaped the tool</h2>
+          <p>Even in its earliest prototypes, Network Explorer was tested against real institutional and studio tables —
+            not just clean textbook graphs. Those datasets directly shaped how Nodal works today:</p>
+
+          <table class="essay-table">
+            <thead>
+              <tr>
+                <th>Archival dataset</th>
+                <th>Size</th>
+                <th>Guiding question</th>
+                <th>What it revealed</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Shop activities</strong> (<code>Shop.xlsx</code>)</td>
+                <td>32 items</td>
+                <td><em>“To what degree are these activities similar?”</em></td>
+                <td>Scored in four discrete steps (<code>0.01</code>–<code>0.76</code>); cleanly separates planning,
+                  fabrication, storage, and worker management while exposing cross-cutting hub tasks.</td>
+              </tr>
+              <tr>
+                <td><strong>Course co-enrollment</strong> (<code>sampleData.csv</code>, <code>firstTry.csv</code>)</td>
+                <td>19, 49, and 190 courses</td>
+                <td><em>“Likelihood class A and class B are both taken by the same student”</em></td>
+                <td>Real empirical matrices are frequently <strong>asymmetric</strong> (conditional probability
+                  <em>P(B|A) ≠ P(A|B)</em>). That reality led directly to Nodal's explicit paired-score controls
+                  (Average, Higher, or Upper half) instead of silently discarding half the table.</td>
+              </tr>
+              <tr>
+                <td><strong>Small test matrices</strong> (<code>Ponies</code>, <code>SmallData</code>,
+                  <code>perfect</code>)</td>
+                <td>5–10 items</td>
+                <td>Toy similarity &amp; uniform-equilibrium checks</td>
+                <td>Confirmed how small matrices behave in workshops — and motivated Nodal's built-in <code>≤20</code>
+                  spreadsheet editor so small studies never require leaving the browser.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="author-prompt">
+            <span class="author-prompt-tag">Expand here · What happened when people used these maps? (~1–2 paragraphs)</span>
+            <p>Add a concrete story of a surprising pattern or conversation that surfaced from the 49- or 190-course
+              co-enrollment map or the 32-item Shop map. What did someone notice by stretching or filtering the graph
+              that they had missed in the raw spreadsheet?</p>
+          </div>
+        </section>
+
+        <!-- Section 4 -->
+        <section id="inquiry" class="essay-section">
+          <h2>4. Interaction as inquiry, not automated answers</h2>
+          <p>Many network visualization tools treat layout as a finished picture: load data, run a layout algorithm,
+            color by automated community detection, export a figure. For teaching and exploratory research, that can hide
+            more than it reveals — students accept whatever clusters the software drew without testing how fragile or
+            contingent those groupings really are.</p>
+
+          <p>Nodal is built around four deliberately hands-on moves:</p>
+          <ul>
+            <li><strong>Pin and stretch:</strong> Pinning two or more items in place and dragging them apart lets the
+              rest of the network stay live on its springs. Items tied tightly to both anchors hang in the middle as
+              visible bridges, making cross-cutting dependencies unmistakable.</li>
+            <li><strong>Progressive link-strength filtering:</strong> Sliding the strength range upward peels away weak
+              background ties so you can watch a dense hairball dissolve into its strongest structural spine — and slide
+              back down to see how peripheral items attach.</li>
+            <li><strong>Intersection inspection:</strong> Switching the Inspector from <em>Linked to Any Pinned</em> to
+              <em>Shared by All Pinned</em> answers a classic research question in one click: what sits directly between
+              these two or three concepts?</li>
+            <li><strong>Layer stripping &amp; snow-globe shake:</strong> Hiding labels reveals pure topology; hiding
+              links highlights spatial clusters; giving the canvas a quick shake wakes the physics so settled clusters
+              can escape local minima and test whether a grouping holds up.</li>
+          </ul>
+
+          <div class="author-prompt">
+            <span class="author-prompt-tag">Expand here · Design philosophy &amp; critique (~1 paragraph)</span>
+            <p>Optional reflection on why Nodal keeps human judgment front and center (no AI summarization, no automatic
+              k-means labels) — paralleling Chora's “friction on purpose” stance.</p>
+          </div>
+        </section>
+
+        <!-- Section 5 -->
+        <section id="rebuild" class="essay-section">
+          <h2>5. Ten years later: from Processing 2.1 to a single HTML file</h2>
+          <p>The 2016 version of Network Explorer was written in <strong>Processing 2.1</strong> (Java) using Karsten
+            Schmidt's <strong>Toxiclibs</strong> (<code>VerletPhysics2D</code>) library and packaged as a macOS
+            <code>.app</code> / <code>.dmg</code> bundle with an embedded Java 7 runtime. Within a few macOS releases,
+            missing system fonts, Gatekeeper rules, and outdated Java runtimes made the original app fragile to launch
+            or share with students.</p>
+
+          <p>In 2026, the tool was rebuilt from scratch as <strong>Nodal</strong> with one guiding constraint:
+            <em>durability through zero dependencies</em>. There are no runtime frameworks, no external CDNs, and no
+            server backend. Modular ES source files assemble into a single portable HTML file (<code>nodal.html</code>)
+            that runs identically over GitHub Pages (with in-place <code>Cmd+S</code> saving) or double-clicked offline
+            from a USB drive or course folder.</p>
+
+          <p>The rebuild preserves the exact all-pairs Verlet spring feel of the 2016 Java original while fulfilling its
+            long-standing next-iteration wishlist — inline item renaming and manual cluster coloring — and adding
+            <code>alpha</code> cooling so large 190-item graphs settle cleanly to rest, a built-in spreadsheet matrix
+            editor for studies up to 20 items, direct copy-paste from Excel or Google Sheets, undo/redo, and 1:1 vector
+            SVG export.</p>
+
+          <div class="author-prompt">
+            <span class="author-prompt-tag">Expand here · Reflections on tool longevity (~1 paragraph)</span>
+            <p>What did watching the 2016 Processing app break teach you about building small academic and studio tools?
+              Worth noting why local files (<code>.nodal.json</code> + plain CSV) matter for long-term research
+              archives.</p>
+          </div>
+        </section>
+
+        <!-- Section 6 -->
+        <section id="teaching" class="essay-section">
+          <h2>6. Using Nodal in education &amp; research</h2>
+          <p>Because Nodal requires no installation, no login, and sends no data off the user's computer, it fits into
+            classrooms and IRB-sensitive research workflows with almost no setup friction:</p>
+          <ul>
+            <li><strong>Studio workshops (5–20 items):</strong> Students can start from a blank matrix in the browser,
+              debate pairwise closeness scores as a small team, and watch the live map update with every number they
+              agree on.</li>
+            <li><strong>Card-sort &amp; qualitative synthesis (20–200 items):</strong> Researchers can paste a
+              co-occurrence or similarity matrix straight from Excel or Google Sheets, explore clusters by pinning key
+              themes, and export clean vector SVGs directly into papers, posters, or slide decks.</li>
+            <li><strong>Curriculum &amp; systems analysis:</strong> Faculty and program teams can load course
+              co-enrollment or prerequisite overlap tables, choose how to handle asymmetric pairs, and inspect which
+              foundational courses act as bridges across tracks.</li>
+          </ul>
+
+          <div class="author-prompt">
+            <span class="author-prompt-tag">Expand here · Classroom assignment or workshop recipe (~1–2 paragraphs)</span>
+            <p>Optional: outline a concrete 30-minute class activity (e.g., “Have students pick 10 concepts from this
+              week's reading, score how closely each pair connects, then pin the two most distant ideas and explain the
+              bridge items in the middle”).</p>
+          </div>
+        </section>
+
+        <!-- Section 7 -->
+        <section id="references" class="essay-section">
+          <h2>7. References &amp; lineage</h2>
+          <p>Tools and ideas in the lineage behind Nodal:</p>
+          <ul>
+            <li><strong>Processing</strong> (Casey Reas &amp; Ben Fry) and <strong>Toxiclibs</strong> (Karsten Schmidt)
+              — the environment and Verlet spring physics engine behind the original 2015–2016 prototype.</li>
+            <li><strong>Chora</strong> (<a href="https://maykawacode.github.io/chora/">maykawacode.github.io/chora</a>)
+              — sibling browser-first sensemaking tool for scoring items across bipolar qualities.</li>
+          </ul>
+
+          <div class="author-prompt">
+            <span class="author-prompt-tag">Expand here · Scholarly citations &amp; influences</span>
+            <p>Add any specific papers, books, or prior tools you want educators and researchers to trace (e.g., spring
+              embedders / Eades 1984 / Fruchterman &amp; Reingold 1991, design sensemaking, affinity/card-sorting
+              methods, or HyperCard/SuperCard lineage if shared with Chora).</p>
+          </div>
+
+          <div class="gap-summary">
+            <h3>Prototype inventory — what's already written vs. what to add</h3>
+            <ul>
+              <li><strong>Already grounded &amp; drafted (~1,150 words):</strong> Core design problem, pairwise spring
+                premise, Chora relationship, archival dataset table (<code>Shop.xlsx</code>, 49/190-course co-enrollment),
+                four-move inquiry model, 2016 Processing → 2026 zero-dep rebuild arc, and teaching/research use cases.</li>
+              <li><strong>Open author additions (6 small callouts above):</strong> Specific 2015–2016 classroom trigger,
+                one concrete discovery anecdote from a real dataset, theoretical/pedagogical citations, a brief note on
+                tool longevity, and (optionally) a 30-minute classroom exercise recipe.</li>
+            </ul>
+          </div>
+        </section>
+
+        <div class="callout-banner">
+          <div>
+            <h3>Try Nodal in your browser</h3>
+            <p>Open the bundled 8-item starter example, explore the 32-item Shop dataset, or paste your own table from a
+              spreadsheet.</p>
+          </div>
+          <a class="btn primary" href="app/">Open Nodal →</a>
+        </div>
+      </article>
+    </div>
+
+    <footer class="site-footer">
+      <p>Copyright 2026 <a href="https://www.linkedin.com/in/mayfield/">Matt Mayfield</a></p>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="backstory.html">Backstory</a>
+        <a href="app/">Open Nodal</a>
+      </div>
+    </footer>
+  </main>
+</body>
+
+</html>
