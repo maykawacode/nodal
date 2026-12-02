@@ -58,6 +58,10 @@ button, input, select, textarea {
   font-family: inherit;
 }
 
+.hidden {
+  display: none !important;
+}
+
 /* Canvas viewport */
 #graph-canvas {
   position: fixed;
@@ -377,7 +381,7 @@ button, input, select, textarea {
   color: var(--drawer-text);
   display: flex;
   flex-direction: column;
-  padding: 10px 12px;
+  padding: 12px 12px 10px;
   z-index: 20;
   transform: translateX(-244px);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
@@ -395,7 +399,7 @@ button, input, select, textarea {
 .inspector-search {
   width: 100%;
   padding: 5px 8px;
-  margin-bottom: 8px;
+  margin-bottom: 16px;
   border: 1px solid var(--drawer-border);
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.72);
@@ -408,18 +412,6 @@ body.twilight .inspector-search {
   background: rgba(255, 255, 255, 0.1);
   color: var(--linen);
 }
-
-.inspector-filter-status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin: -2px 0 8px;
-  padding: 2px 4px;
-  font-size: 10px;
-  color: var(--drawer-muted);
-}
-.inspector-filter-status.hidden { display: none; }
 
 .inspector-scroll {
   flex: 1;
@@ -540,8 +532,8 @@ body.twilight .inspector-item:hover {
 }
 
 .swatch-dot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   flex-shrink: 0;
   border: 1px solid rgba(255, 255, 255, 0.7);
@@ -552,24 +544,6 @@ body.twilight .inspector-item:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.inspector-score {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--drawer-muted);
-  flex-shrink: 0;
-}
-
-.inspector-edit-btn {
-  background: none;
-  border: none;
-  color: var(--drawer-muted);
-  font-size: 11px;
-  cursor: pointer;
-  padding: 0 2px;
-  opacity: 0;
-}
-.inspector-item:hover .inspector-edit-btn { opacity: 1; }
 
 .inspector-empty {
   font-size: 11px;
@@ -1522,10 +1496,6 @@ body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.
   <!-- Left Inspector Drawer -->
   <aside id="inspector" class="inspector" aria-label="Item Inspector">
     <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter map &amp; list…" />
-    <div id="inspector-filter-status" class="inspector-filter-status hidden">
-      <span id="inspector-filter-count"></span>
-      <button id="inspector-filter-clear" class="inspector-mini-btn" type="button">Clear</button>
-    </div>
     <div class="inspector-scroll">
       <div class="inspector-section">
         <div class="inspector-heading-row">
@@ -2776,6 +2746,90 @@ function computeVisibleMask(doc, rawQuery) {
 }
 
 /**
+ * Single source of truth for the Inspector sidebar and map filter state.
+ * Partitions visible items cleanly into pinned, linked (when >=1 pinned), and others
+ * with zero duplicate items across sections and deterministic visibility flags.
+ */
+function buildInspectorModel(doc, rawQuery = '') {
+  if (!doc) {
+    return {
+      query: '',
+      visibleMask: null,
+      visibleCount: 0,
+      totalCount: 0,
+      pinned: [],
+      showUnpinAll: false,
+      linked: [],
+      showLinked: false,
+      canToggleCommon: false,
+      linkedHeading: 'Linked to Any Pinned',
+      others: [],
+    };
+  }
+
+  const query = String(rawQuery || '').trim().toLowerCase();
+  const visibleMask = computeVisibleMask(doc, query);
+  const n = doc.nodes.length;
+
+  let visibleCount = n;
+  if (visibleMask) {
+    visibleCount = 0;
+    for (let i = 0; i < n; i++) if (visibleMask[i]) visibleCount++;
+  }
+
+  const pinned = [];
+  const pinnedSet = new Set();
+  for (let i = 0; i < n; i++) {
+    if (doc.nodes[i].locked) {
+      pinned.push(i);
+      pinnedSet.add(i);
+    }
+  }
+
+  const showLinked = pinned.length > 0;
+  const canToggleCommon = pinned.length > 1;
+  const effectiveCommonOnly = canToggleCommon && Boolean(doc.view.commonOnly);
+
+  const linked = [];
+  const linkedSet = new Set();
+  if (showLinked) {
+    // Query neighbors using effectiveCommonOnly (1 pinned item always uses union)
+    const prevCommon = doc.view.commonOnly;
+    doc.view.commonOnly = effectiveCommonOnly;
+    const neighbors = queryInspectorNeighbors(doc, pinned);
+    doc.view.commonOnly = prevCommon;
+
+    for (const item of neighbors) {
+      if (visibleMask && !visibleMask[item.index]) continue;
+      linked.push(item.index);
+      linkedSet.add(item.index);
+    }
+  }
+
+  const others = [];
+  for (let i = 0; i < n; i++) {
+    if (pinnedSet.has(i) || linkedSet.has(i)) continue;
+    if (visibleMask && !visibleMask[i]) continue;
+    others.push(i);
+  }
+  others.sort((a, b) => doc.nodes[a].label.localeCompare(doc.nodes[b].label));
+
+  return {
+    query,
+    visibleMask,
+    visibleCount,
+    totalCount: n,
+    pinned,
+    showUnpinAll: pinned.length > 1,
+    linked,
+    showLinked,
+    canToggleCommon,
+    linkedHeading: effectiveCommonOnly ? 'Shared by All Pinned' : 'Linked to Any Pinned',
+    others,
+  };
+}
+
+/**
  * Return true when a document is within the inline score editor's item cap (<=20).
  */
 function canUseInlineEditor(doc) {
@@ -3803,8 +3857,7 @@ class SpotlightBell {
 
 // === inspector.js ===
 // Inspector sidebar controller for Nodal.
-// Batches DOM updates with DocumentFragment for responsive filtering on 200+ items
-// and keeps the canvas visibility mask synchronized with the sidebar filter.
+// Thin DOM projection over buildInspectorModel() with DocumentFragment batching.
 
 class InspectorPanel {
   constructor(callbacks) {
@@ -3812,14 +3865,12 @@ class InspectorPanel {
     this.openState = false;
     this.query = '';
     this.visibleMask = null;
+    this.canToggleCommon = false;
 
     this.els = {
       panel: document.getElementById('inspector'),
       toggleBtn: document.getElementById('btn-inspector'),
       search: document.getElementById('inspector-search'),
-      filterStatus: document.getElementById('inspector-filter-status'),
-      filterCount: document.getElementById('inspector-filter-count'),
-      filterClear: document.getElementById('inspector-filter-clear'),
       unlockAllBtn: document.getElementById('btn-unlock-all'),
       lockedList: document.getElementById('locked-list'),
       linkedSection: document.getElementById('linked-section'),
@@ -3843,10 +3894,6 @@ class InspectorPanel {
 
   setBottomBarHidden(hidden) {
     this.els.panel.classList.toggle('bar-hidden', hidden);
-  }
-
-  getVisibleMask() {
-    return this.visibleMask;
   }
 
   hasActiveFilter() {
@@ -3876,12 +3923,8 @@ class InspectorPanel {
       }
     });
 
-    e.filterClear.addEventListener('click', () => {
-      this.clearFilter();
-      e.search.focus();
-    });
-
     e.linkedHeading.addEventListener('click', () => {
+      if (!this.canToggleCommon) return;
       this.cb.onToggleCommonOnly?.();
     });
 
@@ -3894,100 +3937,61 @@ class InspectorPanel {
     const doc = this.cb.getDoc();
     if (!doc) return;
 
-    const q = this.query.trim().toLowerCase();
-    const mask = computeVisibleMask(doc, q);
-    this.visibleMask = mask;
-    this.cb.onMaskChange?.(mask, q);
+    const model = buildInspectorModel(doc, this.query);
+    this.visibleMask = model.visibleMask;
+    this.canToggleCommon = model.canToggleCommon;
+    this.cb.onMaskChange?.(model.visibleMask, model.query);
 
-    // Update compact filter status bar
-    if (mask) {
-      let shown = 0;
-      for (let i = 0; i < mask.length; i++) if (mask[i]) shown++;
-      this.els.filterCount.textContent = `Showing ${shown} of ${doc.nodes.length}`;
-      this.els.filterStatus.classList.remove('hidden');
+    // 1. Pinned Items
+    this.els.unlockAllBtn.classList.toggle('hidden', !model.showUnpinAll);
+    this._renderList(this.els.lockedList, doc, model.pinned, true, '<none>');
+
+    // 2. Linked to Any Pinned / Shared by All Pinned
+    this.els.linkedSection.classList.toggle('hidden', !model.showLinked);
+    this.els.linkedHeading.textContent = model.linkedHeading;
+    this.els.linkedHeading.classList.toggle('clickable', model.canToggleCommon);
+    this.els.linkedHeading.title = model.canToggleCommon
+      ? 'Click to switch between items linked to any pinned item vs. shared by all pinned items'
+      : 'Pin 2 or more items to switch between Any Pinned and Shared by All';
+
+    if (model.showLinked) {
+      const emptyLinked = model.query
+        ? 'No matching linked items'
+        : 'No linked items in this strength range';
+      this._renderList(this.els.linkedList, doc, model.linked, false, emptyLinked);
     } else {
-      this.els.filterStatus.classList.add('hidden');
-    }
-
-    const lockedIndices = [];
-    for (let i = 0; i < doc.nodes.length; i++) {
-      if (doc.nodes[i].locked) lockedIndices.push(i);
-    }
-
-    // 1. Pinned items
-    this.els.unlockAllBtn.classList.toggle('hidden', lockedIndices.length === 0);
-    this.els.lockedList.textContent = '';
-    if (lockedIndices.length === 0) {
-      this.els.lockedList.appendChild(
-        this._makeEmptyRow('Double-click an item on the map to pin it and see its connections')
-      );
-    } else {
-      const frag = document.createDocumentFragment();
-      for (const idx of lockedIndices) {
-        frag.appendChild(this._makeRow(doc, idx, null, true));
-      }
-      this.els.lockedList.appendChild(frag);
-    }
-
-    // 2. Linked neighbors of pinned items (Linked to Any vs Shared by All)
-    if (lockedIndices.length > 0) {
-      this.els.linkedSection.classList.remove('hidden');
-      this.els.linkedHeading.textContent = doc.view.commonOnly
-        ? 'Shared by All Pinned'
-        : 'Linked to Any Pinned';
-
-      const neighbors = queryInspectorNeighbors(doc, lockedIndices)
-        .filter(item => !mask || mask[item.index] === 1);
-
       this.els.linkedList.textContent = '';
-      if (neighbors.length === 0) {
-        this.els.linkedList.appendChild(
-          this._makeEmptyRow(q ? 'No matching linked items' : 'No linked items in this strength range')
-        );
-      } else {
-        const frag = document.createDocumentFragment();
-        for (const item of neighbors) {
-          frag.appendChild(this._makeRow(doc, item.index, item.score, false));
-        }
-        this.els.linkedList.appendChild(frag);
-      }
-    } else {
-      this.els.linkedSection.classList.add('hidden');
     }
 
-    // 3. Other unpinned items (alphabetical)
-    const lockedSet = new Set(lockedIndices);
-    const others = [];
-    for (let idx = 0; idx < doc.nodes.length; idx++) {
-      if (lockedSet.has(idx)) continue;
-      if (mask && mask[idx] === 0) continue;
-      others.push({ idx, label: doc.nodes[idx].label });
-    }
-    others.sort((a, b) => a.label.localeCompare(b.label));
-
-    this.els.allItemsList.textContent = '';
-    if (others.length === 0) {
-      this.els.allItemsList.appendChild(this._makeEmptyRow('No matching items'));
-    } else {
-      const frag = document.createDocumentFragment();
-      for (const o of others) {
-        frag.appendChild(this._makeRow(doc, o.idx, null, false));
-      }
-      this.els.allItemsList.appendChild(frag);
-    }
+    // 3. Other unpinned items (cleanly disjoint from pinned and linked)
+    const emptyOthers = model.query ? 'No matching items' : '<none>';
+    this._renderList(this.els.allItemsList, doc, model.others, false, emptyOthers);
   }
 
-  _makeEmptyRow(text) {
-    const li = document.createElement('li');
-    li.className = 'inspector-empty';
-    li.textContent = text;
-    return li;
+  _renderList(listEl, doc, indices, isPinned, emptyText) {
+    listEl.textContent = '';
+    if (indices.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'inspector-empty';
+      li.textContent = emptyText;
+      listEl.appendChild(li);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const idx of indices) {
+      frag.appendChild(this._makeRow(doc, idx, isPinned));
+    }
+    listEl.appendChild(frag);
   }
 
-  _makeRow(doc, idx, score, isLocked) {
+  _makeRow(doc, idx, isPinned) {
     const node = doc.nodes[idx];
     const li = document.createElement('li');
     li.className = 'inspector-item';
+    li.title = isPinned
+      ? `${node.label} — click to unpin · right-click to rename or recolor`
+      : `${node.label} — click to pin · right-click to rename or recolor`;
 
     const left = document.createElement('span');
     left.className = 'inspector-item-left';
@@ -3999,32 +4003,21 @@ class InspectorPanel {
     const lbl = document.createElement('span');
     lbl.className = 'inspector-label';
     lbl.textContent = node.label;
-    lbl.title = node.label;
 
     left.appendChild(dot);
     left.appendChild(lbl);
     li.appendChild(left);
 
-    if (score !== null) {
-      const sc = document.createElement('span');
-      sc.className = 'inspector-score';
-      sc.textContent = score.toFixed(2);
-      li.appendChild(sc);
-    }
+    li.addEventListener('click', () => this.cb.onTogglePin?.(idx, !isPinned));
 
-    const editBtn = document.createElement('button');
-    editBtn.className = 'inspector-edit-btn';
-    editBtn.textContent = '✎';
-    editBtn.title = 'Rename or recolor';
-    editBtn.addEventListener('click', e => {
+    li.addEventListener('contextmenu', e => {
+      e.preventDefault();
       e.stopPropagation();
-      this.cb.onEditItem?.(idx);
+      this.cb.onEditItem?.(idx, e.clientX, e.clientY);
     });
-    li.appendChild(editBtn);
 
     li.addEventListener('mouseenter', () => this.cb.onHoverItem?.(idx));
     li.addEventListener('mouseleave', () => this.cb.onLeaveItem?.(idx));
-    li.addEventListener('click', () => this.cb.onTogglePin?.(idx, !isLocked));
 
     return li;
   }
@@ -5107,10 +5100,14 @@ function bootApp() {
       }
     },
     onTogglePin: (idx, nextLocked) => toggleSingleNodeLock(idx, nextLocked),
-    onEditItem: idx => {
+    onEditItem: (idx, clientX, clientY) => {
       if (!doc) return;
-      const pos = renderer.worldToScreen(physics.x[idx], physics.y[idx], doc.view);
-      openPopover(idx, Math.max(250, pos.x), Math.max(50, pos.y));
+      if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
+        openPopover(idx, Math.max(242, clientX), clientY);
+      } else {
+        const pos = renderer.worldToScreen(physics.x[idx], physics.y[idx], doc.view);
+        openPopover(idx, Math.max(250, pos.x), Math.max(50, pos.y));
+      }
     },
     onHoverItem: idx => { runtime.inspectorHoverIndex = idx; },
     onLeaveItem: idx => {
@@ -5122,24 +5119,26 @@ function bootApp() {
       renderInspector();
       markDirty();
     },
-    onUnlockAll: () => {
-      if (!doc) return;
-      for (const n of doc.nodes) n.locked = false;
-      syncPhysicsLocks();
-      if (runtime.movedWhilePinned.size > 0) {
-        runtime.movedWhilePinned.clear();
-        physics.wake(1.0);
-      }
-      recordHistory();
-      markDirty();
-      renderInspector();
-      scoreEditor.refresh();
-      updateTopInfoText();
-    },
+    onUnlockAll: () => unpinAllItems(),
   });
 
   function renderInspector() {
     inspectorPanel.render();
+  }
+
+  function unpinAllItems() {
+    if (!doc) return;
+    for (const n of doc.nodes) n.locked = false;
+    syncPhysicsLocks();
+    if (runtime.movedWhilePinned.size > 0) {
+      runtime.movedWhilePinned.clear();
+      physics.wake(1.0);
+    }
+    recordHistory();
+    markDirty();
+    renderInspector();
+    scoreEditor.refresh();
+    updateTopInfoText();
   }
 
   function toggleSingleNodeLock(idx, forceState = null) {
@@ -5596,17 +5595,10 @@ function bootApp() {
       if (e.shiftKey) {
         // Shift+click or Shift+drag pins/toggles the item
         const nextLocked = runtime.dragMoved ? true : !runtime.dragWasLocked;
-        doc.nodes[idx].locked = nextLocked;
         if (nextLocked && runtime.dragMoved) {
           runtime.movedWhilePinned.add(idx);
-        } else if (!nextLocked && runtime.movedWhilePinned.delete(idx)) {
-          physics.wake(1.0);
         }
-        recordHistory();
-        markDirty();
-        renderInspector();
-        scoreEditor.refresh();
-        updateTopInfoText();
+        toggleSingleNodeLock(idx, nextLocked);
       } else if (runtime.dragMoved) {
         markDirty();
       }

@@ -325,6 +325,90 @@ export function computeVisibleMask(doc, rawQuery) {
 }
 
 /**
+ * Single source of truth for the Inspector sidebar and map filter state.
+ * Partitions visible items cleanly into pinned, linked (when >=1 pinned), and others
+ * with zero duplicate items across sections and deterministic visibility flags.
+ */
+export function buildInspectorModel(doc, rawQuery = '') {
+  if (!doc) {
+    return {
+      query: '',
+      visibleMask: null,
+      visibleCount: 0,
+      totalCount: 0,
+      pinned: [],
+      showUnpinAll: false,
+      linked: [],
+      showLinked: false,
+      canToggleCommon: false,
+      linkedHeading: 'Linked to Any Pinned',
+      others: [],
+    };
+  }
+
+  const query = String(rawQuery || '').trim().toLowerCase();
+  const visibleMask = computeVisibleMask(doc, query);
+  const n = doc.nodes.length;
+
+  let visibleCount = n;
+  if (visibleMask) {
+    visibleCount = 0;
+    for (let i = 0; i < n; i++) if (visibleMask[i]) visibleCount++;
+  }
+
+  const pinned = [];
+  const pinnedSet = new Set();
+  for (let i = 0; i < n; i++) {
+    if (doc.nodes[i].locked) {
+      pinned.push(i);
+      pinnedSet.add(i);
+    }
+  }
+
+  const showLinked = pinned.length > 0;
+  const canToggleCommon = pinned.length > 1;
+  const effectiveCommonOnly = canToggleCommon && Boolean(doc.view.commonOnly);
+
+  const linked = [];
+  const linkedSet = new Set();
+  if (showLinked) {
+    // Query neighbors using effectiveCommonOnly (1 pinned item always uses union)
+    const prevCommon = doc.view.commonOnly;
+    doc.view.commonOnly = effectiveCommonOnly;
+    const neighbors = queryInspectorNeighbors(doc, pinned);
+    doc.view.commonOnly = prevCommon;
+
+    for (const item of neighbors) {
+      if (visibleMask && !visibleMask[item.index]) continue;
+      linked.push(item.index);
+      linkedSet.add(item.index);
+    }
+  }
+
+  const others = [];
+  for (let i = 0; i < n; i++) {
+    if (pinnedSet.has(i) || linkedSet.has(i)) continue;
+    if (visibleMask && !visibleMask[i]) continue;
+    others.push(i);
+  }
+  others.sort((a, b) => doc.nodes[a].label.localeCompare(doc.nodes[b].label));
+
+  return {
+    query,
+    visibleMask,
+    visibleCount,
+    totalCount: n,
+    pinned,
+    showUnpinAll: pinned.length > 1,
+    linked,
+    showLinked,
+    canToggleCommon,
+    linkedHeading: effectiveCommonOnly ? 'Shared by All Pinned' : 'Linked to Any Pinned',
+    others,
+  };
+}
+
+/**
  * Return true when a document is within the inline score editor's item cap (<=20).
  */
 export function canUseInlineEditor(doc) {

@@ -21,6 +21,7 @@ import {
   deserializeDocument,
   queryInspectorNeighbors,
   computeVisibleMask,
+  buildInspectorModel,
 } from '../src/document.js';
 import { suggestProjectFilename } from '../src/file-io.js';
 import { HistoryStack } from '../src/history.js';
@@ -431,6 +432,56 @@ test('computeVisibleMask filters matching items while keeping pinned items visib
   assert.ok(svg.includes('Espresso'), 'pinned node included in filtered SVG');
   assert.ok(svg.includes('Olive Oil'), 'matching node included in filtered SVG');
   assert.ok(!svg.includes('Basil'), 'hidden node excluded from filtered SVG');
+});
+
+test('buildInspectorModel partitions pinned, linked, and other items cleanly across pin/unpin transitions', () => {
+  // A-C (0.8), A-D (0.6), B-C (0.7), B-E (0.9)
+  const csv = [
+    'q,A,B,C,D,E',
+    'A,1,0,0.8,0.6,0',
+    'B,0,1,0.7,0,0.9',
+    'C,0.8,0.7,1,0,0',
+    'D,0.6,0,0,1,0',
+    'E,0,0.9,0,0,1',
+  ].join('\n');
+  const doc = createDocumentFromMatrixText(csv, 'inspector.csv');
+
+  // 0 pinned: Unpin all hidden, Linked hidden, Others has all 5 sorted
+  let m = buildInspectorModel(doc);
+  assert.deepEqual(m.pinned, []);
+  assert.equal(m.showUnpinAll, false);
+  assert.equal(m.showLinked, false);
+  assert.deepEqual(m.linked, []);
+  assert.equal(m.others.length, 5);
+
+  // 1 pinned (A): Unpin all still hidden (<=1), Linked visible (C, D), Others disjoint (B, E)
+  doc.nodes[0].locked = true;
+  m = buildInspectorModel(doc);
+  assert.deepEqual(m.pinned, [0]);
+  assert.equal(m.showUnpinAll, false);
+  assert.equal(m.showLinked, true);
+  assert.equal(m.canToggleCommon, false);
+  assert.deepEqual(m.linked.map(i => doc.nodes[i].label), ['C', 'D']);
+  assert.deepEqual(m.others.map(i => doc.nodes[i].label), ['B', 'E']);
+
+  // 2 pinned (A, B): Unpin all visible, canToggleCommon true, Shared by All shows only C, Others has D & E
+  doc.nodes[1].locked = true;
+  doc.view.commonOnly = true;
+  m = buildInspectorModel(doc);
+  assert.equal(m.showUnpinAll, true);
+  assert.equal(m.canToggleCommon, true);
+  assert.equal(m.linkedHeading, 'Shared by All Pinned');
+  assert.deepEqual(m.linked.map(i => doc.nodes[i].label), ['C']);
+  assert.deepEqual(m.others.map(i => doc.nodes[i].label), ['D', 'E']);
+
+  // Unpin all -> cleanly resets pinned, hides Unpin all, hides & clears Linked, restores all 5 in Others
+  for (const n of doc.nodes) n.locked = false;
+  m = buildInspectorModel(doc);
+  assert.deepEqual(m.pinned, []);
+  assert.equal(m.showUnpinAll, false);
+  assert.equal(m.showLinked, false);
+  assert.deepEqual(m.linked, []);
+  assert.equal(m.others.length, 5);
 });
 
 test('assembled single-file HTML contains valid inline JS with zero placeholders and Nodal branding', () => {

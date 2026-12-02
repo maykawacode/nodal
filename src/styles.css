@@ -50,6 +50,10 @@ button, input, select, textarea {
   font-family: inherit;
 }
 
+.hidden {
+  display: none !important;
+}
+
 /* Canvas viewport */
 #graph-canvas {
   position: fixed;
@@ -369,7 +373,7 @@ button, input, select, textarea {
   color: var(--drawer-text);
   display: flex;
   flex-direction: column;
-  padding: 10px 12px;
+  padding: 12px 12px 10px;
   z-index: 20;
   transform: translateX(-244px);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
@@ -387,7 +391,7 @@ button, input, select, textarea {
 .inspector-search {
   width: 100%;
   padding: 5px 8px;
-  margin-bottom: 8px;
+  margin-bottom: 16px;
   border: 1px solid var(--drawer-border);
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.72);
@@ -400,18 +404,6 @@ body.twilight .inspector-search {
   background: rgba(255, 255, 255, 0.1);
   color: var(--linen);
 }
-
-.inspector-filter-status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin: -2px 0 8px;
-  padding: 2px 4px;
-  font-size: 10px;
-  color: var(--drawer-muted);
-}
-.inspector-filter-status.hidden { display: none; }
 
 .inspector-scroll {
   flex: 1;
@@ -532,8 +524,8 @@ body.twilight .inspector-item:hover {
 }
 
 .swatch-dot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   flex-shrink: 0;
   border: 1px solid rgba(255, 255, 255, 0.7);
@@ -544,24 +536,6 @@ body.twilight .inspector-item:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.inspector-score {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--drawer-muted);
-  flex-shrink: 0;
-}
-
-.inspector-edit-btn {
-  background: none;
-  border: none;
-  color: var(--drawer-muted);
-  font-size: 11px;
-  cursor: pointer;
-  padding: 0 2px;
-  opacity: 0;
-}
-.inspector-item:hover .inspector-edit-btn { opacity: 1; }
 
 .inspector-empty {
   font-size: 11px;

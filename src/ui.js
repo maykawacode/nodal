@@ -446,10 +446,14 @@ export function bootApp() {
       }
     },
     onTogglePin: (idx, nextLocked) => toggleSingleNodeLock(idx, nextLocked),
-    onEditItem: idx => {
+    onEditItem: (idx, clientX, clientY) => {
       if (!doc) return;
-      const pos = renderer.worldToScreen(physics.x[idx], physics.y[idx], doc.view);
-      openPopover(idx, Math.max(250, pos.x), Math.max(50, pos.y));
+      if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
+        openPopover(idx, Math.max(242, clientX), clientY);
+      } else {
+        const pos = renderer.worldToScreen(physics.x[idx], physics.y[idx], doc.view);
+        openPopover(idx, Math.max(250, pos.x), Math.max(50, pos.y));
+      }
     },
     onHoverItem: idx => { runtime.inspectorHoverIndex = idx; },
     onLeaveItem: idx => {
@@ -461,24 +465,26 @@ export function bootApp() {
       renderInspector();
       markDirty();
     },
-    onUnlockAll: () => {
-      if (!doc) return;
-      for (const n of doc.nodes) n.locked = false;
-      syncPhysicsLocks();
-      if (runtime.movedWhilePinned.size > 0) {
-        runtime.movedWhilePinned.clear();
-        physics.wake(1.0);
-      }
-      recordHistory();
-      markDirty();
-      renderInspector();
-      scoreEditor.refresh();
-      updateTopInfoText();
-    },
+    onUnlockAll: () => unpinAllItems(),
   });
 
   function renderInspector() {
     inspectorPanel.render();
+  }
+
+  function unpinAllItems() {
+    if (!doc) return;
+    for (const n of doc.nodes) n.locked = false;
+    syncPhysicsLocks();
+    if (runtime.movedWhilePinned.size > 0) {
+      runtime.movedWhilePinned.clear();
+      physics.wake(1.0);
+    }
+    recordHistory();
+    markDirty();
+    renderInspector();
+    scoreEditor.refresh();
+    updateTopInfoText();
   }
 
   function toggleSingleNodeLock(idx, forceState = null) {
@@ -935,17 +941,10 @@ export function bootApp() {
       if (e.shiftKey) {
         // Shift+click or Shift+drag pins/toggles the item
         const nextLocked = runtime.dragMoved ? true : !runtime.dragWasLocked;
-        doc.nodes[idx].locked = nextLocked;
         if (nextLocked && runtime.dragMoved) {
           runtime.movedWhilePinned.add(idx);
-        } else if (!nextLocked && runtime.movedWhilePinned.delete(idx)) {
-          physics.wake(1.0);
         }
-        recordHistory();
-        markDirty();
-        renderInspector();
-        scoreEditor.refresh();
-        updateTopInfoText();
+        toggleSingleNodeLock(idx, nextLocked);
       } else if (runtime.dragMoved) {
         markDirty();
       }

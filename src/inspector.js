@@ -1,8 +1,7 @@
 // Inspector sidebar controller for Nodal.
-// Batches DOM updates with DocumentFragment for responsive filtering on 200+ items
-// and keeps the canvas visibility mask synchronized with the sidebar filter.
+// Thin DOM projection over buildInspectorModel() with DocumentFragment batching.
 
-import { queryInspectorNeighbors, computeVisibleMask } from './document.js';
+import { buildInspectorModel } from './document.js';
 
 export class InspectorPanel {
   constructor(callbacks) {
@@ -10,14 +9,12 @@ export class InspectorPanel {
     this.openState = false;
     this.query = '';
     this.visibleMask = null;
+    this.canToggleCommon = false;
 
     this.els = {
       panel: document.getElementById('inspector'),
       toggleBtn: document.getElementById('btn-inspector'),
       search: document.getElementById('inspector-search'),
-      filterStatus: document.getElementById('inspector-filter-status'),
-      filterCount: document.getElementById('inspector-filter-count'),
-      filterClear: document.getElementById('inspector-filter-clear'),
       unlockAllBtn: document.getElementById('btn-unlock-all'),
       lockedList: document.getElementById('locked-list'),
       linkedSection: document.getElementById('linked-section'),
@@ -41,10 +38,6 @@ export class InspectorPanel {
 
   setBottomBarHidden(hidden) {
     this.els.panel.classList.toggle('bar-hidden', hidden);
-  }
-
-  getVisibleMask() {
-    return this.visibleMask;
   }
 
   hasActiveFilter() {
@@ -74,12 +67,8 @@ export class InspectorPanel {
       }
     });
 
-    e.filterClear.addEventListener('click', () => {
-      this.clearFilter();
-      e.search.focus();
-    });
-
     e.linkedHeading.addEventListener('click', () => {
+      if (!this.canToggleCommon) return;
       this.cb.onToggleCommonOnly?.();
     });
 
@@ -92,100 +81,61 @@ export class InspectorPanel {
     const doc = this.cb.getDoc();
     if (!doc) return;
 
-    const q = this.query.trim().toLowerCase();
-    const mask = computeVisibleMask(doc, q);
-    this.visibleMask = mask;
-    this.cb.onMaskChange?.(mask, q);
+    const model = buildInspectorModel(doc, this.query);
+    this.visibleMask = model.visibleMask;
+    this.canToggleCommon = model.canToggleCommon;
+    this.cb.onMaskChange?.(model.visibleMask, model.query);
 
-    // Update compact filter status bar
-    if (mask) {
-      let shown = 0;
-      for (let i = 0; i < mask.length; i++) if (mask[i]) shown++;
-      this.els.filterCount.textContent = `Showing ${shown} of ${doc.nodes.length}`;
-      this.els.filterStatus.classList.remove('hidden');
+    // 1. Pinned Items
+    this.els.unlockAllBtn.classList.toggle('hidden', !model.showUnpinAll);
+    this._renderList(this.els.lockedList, doc, model.pinned, true, '<none>');
+
+    // 2. Linked to Any Pinned / Shared by All Pinned
+    this.els.linkedSection.classList.toggle('hidden', !model.showLinked);
+    this.els.linkedHeading.textContent = model.linkedHeading;
+    this.els.linkedHeading.classList.toggle('clickable', model.canToggleCommon);
+    this.els.linkedHeading.title = model.canToggleCommon
+      ? 'Click to switch between items linked to any pinned item vs. shared by all pinned items'
+      : 'Pin 2 or more items to switch between Any Pinned and Shared by All';
+
+    if (model.showLinked) {
+      const emptyLinked = model.query
+        ? 'No matching linked items'
+        : 'No linked items in this strength range';
+      this._renderList(this.els.linkedList, doc, model.linked, false, emptyLinked);
     } else {
-      this.els.filterStatus.classList.add('hidden');
-    }
-
-    const lockedIndices = [];
-    for (let i = 0; i < doc.nodes.length; i++) {
-      if (doc.nodes[i].locked) lockedIndices.push(i);
-    }
-
-    // 1. Pinned items
-    this.els.unlockAllBtn.classList.toggle('hidden', lockedIndices.length === 0);
-    this.els.lockedList.textContent = '';
-    if (lockedIndices.length === 0) {
-      this.els.lockedList.appendChild(
-        this._makeEmptyRow('Double-click an item on the map to pin it and see its connections')
-      );
-    } else {
-      const frag = document.createDocumentFragment();
-      for (const idx of lockedIndices) {
-        frag.appendChild(this._makeRow(doc, idx, null, true));
-      }
-      this.els.lockedList.appendChild(frag);
-    }
-
-    // 2. Linked neighbors of pinned items (Linked to Any vs Shared by All)
-    if (lockedIndices.length > 0) {
-      this.els.linkedSection.classList.remove('hidden');
-      this.els.linkedHeading.textContent = doc.view.commonOnly
-        ? 'Shared by All Pinned'
-        : 'Linked to Any Pinned';
-
-      const neighbors = queryInspectorNeighbors(doc, lockedIndices)
-        .filter(item => !mask || mask[item.index] === 1);
-
       this.els.linkedList.textContent = '';
-      if (neighbors.length === 0) {
-        this.els.linkedList.appendChild(
-          this._makeEmptyRow(q ? 'No matching linked items' : 'No linked items in this strength range')
-        );
-      } else {
-        const frag = document.createDocumentFragment();
-        for (const item of neighbors) {
-          frag.appendChild(this._makeRow(doc, item.index, item.score, false));
-        }
-        this.els.linkedList.appendChild(frag);
-      }
-    } else {
-      this.els.linkedSection.classList.add('hidden');
     }
 
-    // 3. Other unpinned items (alphabetical)
-    const lockedSet = new Set(lockedIndices);
-    const others = [];
-    for (let idx = 0; idx < doc.nodes.length; idx++) {
-      if (lockedSet.has(idx)) continue;
-      if (mask && mask[idx] === 0) continue;
-      others.push({ idx, label: doc.nodes[idx].label });
-    }
-    others.sort((a, b) => a.label.localeCompare(b.label));
-
-    this.els.allItemsList.textContent = '';
-    if (others.length === 0) {
-      this.els.allItemsList.appendChild(this._makeEmptyRow('No matching items'));
-    } else {
-      const frag = document.createDocumentFragment();
-      for (const o of others) {
-        frag.appendChild(this._makeRow(doc, o.idx, null, false));
-      }
-      this.els.allItemsList.appendChild(frag);
-    }
+    // 3. Other unpinned items (cleanly disjoint from pinned and linked)
+    const emptyOthers = model.query ? 'No matching items' : '<none>';
+    this._renderList(this.els.allItemsList, doc, model.others, false, emptyOthers);
   }
 
-  _makeEmptyRow(text) {
-    const li = document.createElement('li');
-    li.className = 'inspector-empty';
-    li.textContent = text;
-    return li;
+  _renderList(listEl, doc, indices, isPinned, emptyText) {
+    listEl.textContent = '';
+    if (indices.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'inspector-empty';
+      li.textContent = emptyText;
+      listEl.appendChild(li);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const idx of indices) {
+      frag.appendChild(this._makeRow(doc, idx, isPinned));
+    }
+    listEl.appendChild(frag);
   }
 
-  _makeRow(doc, idx, score, isLocked) {
+  _makeRow(doc, idx, isPinned) {
     const node = doc.nodes[idx];
     const li = document.createElement('li');
     li.className = 'inspector-item';
+    li.title = isPinned
+      ? `${node.label} — click to unpin · right-click to rename or recolor`
+      : `${node.label} — click to pin · right-click to rename or recolor`;
 
     const left = document.createElement('span');
     left.className = 'inspector-item-left';
@@ -197,32 +147,21 @@ export class InspectorPanel {
     const lbl = document.createElement('span');
     lbl.className = 'inspector-label';
     lbl.textContent = node.label;
-    lbl.title = node.label;
 
     left.appendChild(dot);
     left.appendChild(lbl);
     li.appendChild(left);
 
-    if (score !== null) {
-      const sc = document.createElement('span');
-      sc.className = 'inspector-score';
-      sc.textContent = score.toFixed(2);
-      li.appendChild(sc);
-    }
+    li.addEventListener('click', () => this.cb.onTogglePin?.(idx, !isPinned));
 
-    const editBtn = document.createElement('button');
-    editBtn.className = 'inspector-edit-btn';
-    editBtn.textContent = '✎';
-    editBtn.title = 'Rename or recolor';
-    editBtn.addEventListener('click', e => {
+    li.addEventListener('contextmenu', e => {
+      e.preventDefault();
       e.stopPropagation();
-      this.cb.onEditItem?.(idx);
+      this.cb.onEditItem?.(idx, e.clientX, e.clientY);
     });
-    li.appendChild(editBtn);
 
     li.addEventListener('mouseenter', () => this.cb.onHoverItem?.(idx));
     li.addEventListener('mouseleave', () => this.cb.onLeaveItem?.(idx));
-    li.addEventListener('click', () => this.cb.onTogglePin?.(idx, !isLocked));
 
     return li;
   }
