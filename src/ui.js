@@ -1190,6 +1190,12 @@ export function bootApp() {
     // Never hijack Cmd/Ctrl/Alt browser combos (e.g. Cmd+T, Cmd+R, Cmd+C, Cmd+W)
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+    // Capture all bare single-character keystrokes when not in a text input
+    // so stray presses (including '/' and "'") never trigger browser find-as-you-type.
+    if (e.key.length === 1) {
+      e.preventDefault();
+    }
+
     if (e.code === 'Space') {
       e.preventDefault();
       runtime.spaceDown = true;
@@ -1198,81 +1204,60 @@ export function bootApp() {
     }
 
     const k = e.key.toLowerCase();
-    if (k === 'f') {
-      e.preventDefault();
-      handleOpenFile();
-      return;
-    }
-    if (k === 'h' || e.key === '?') {
-      e.preventDefault();
-      toggleHelpOverlay();
-      return;
-    }
+    if (k === 'f') { handleOpenFile(); return; }
+    if (k === 'h' || e.key === '?') { toggleHelpOverlay(); return; }
     if (!doc) return;
 
     switch (k) {
       case 'd':
-        e.preventDefault();
         scoreEditor.toggle();
         break;
       case 'n':
-        e.preventDefault();
         doc.view.showNodes = !doc.view.showNodes;
         syncChromeFromDoc();
         markDirty();
         break;
       case 'e':
-        e.preventDefault();
         doc.view.showEdges = !doc.view.showEdges;
         syncChromeFromDoc();
         markDirty();
         break;
       case 't':
-        e.preventDefault();
         doc.view.showLabels = !doc.view.showLabels;
         syncChromeFromDoc();
         markDirty();
         break;
       case 'c':
-        e.preventDefault();
         doc.view.showColors = !doc.view.showColors;
         markDirty();
         break;
       case 'm':
-        e.preventDefault();
         doc.view.uniformSize = !doc.view.uniformSize;
         markDirty();
         break;
       case 'v':
-        e.preventDefault();
         doc.view.twilight = !doc.view.twilight;
         syncChromeFromDoc();
         scoreEditor.refresh();
         markDirty();
         break;
       case 'l':
-        e.preventDefault();
         toggleLockAll();
         break;
       case 'i':
-        e.preventDefault();
         toggleInspectorPanel();
         break;
       case 'b':
-        e.preventDefault();
         toggleControlsBar();
         break;
       case 'a':
-        e.preventDefault();
         toggleAnimate();
         break;
       case '=':
       case '+':
-        e.preventDefault();
         fitToWindow();
         break;
       case 'p':
-        e.preventDefault();
         window.print();
         break;
       case 'arrowup':
@@ -1284,7 +1269,7 @@ export function bootApp() {
         zoomAroundScreenPoint(1 / 1.12, renderer.width * 0.5, renderer.height * 0.5);
         break;
     }
-  });
+  }, { capture: true });
 
   window.addEventListener('keyup', e => {
     if (e.code === 'Space') {

@@ -16,6 +16,8 @@
   --bokraa: #292726;
   --tiara: #BAC1BE;
   --surface-canvas: #FFFFFF;
+  --topbar-bg: #3D3D3D;
+  --topbar-text: #EBEBEB;
   --drawer-bg: rgba(222, 222, 222, 0.86);
   --drawer-border: rgba(0, 0, 0, 0.14);
   --drawer-heading: #555555;
@@ -27,6 +29,8 @@
 
 body.twilight {
   --surface-canvas: linear-gradient(180deg, #161A24 0%, #1E2330 58%, #312D38 82%, #463735 100%);
+  --topbar-bg: rgba(24, 28, 38, 0.94);
+  --topbar-text: #E8E3D8;
   --drawer-bg: rgba(48, 55, 72, 0.86);
   --drawer-border: rgba(232, 227, 216, 0.16);
   --drawer-heading: #E8E3D8;
@@ -83,8 +87,8 @@ button, input, select, textarea {
   left: 0;
   right: 0;
   height: 36px;
-  background: var(--dark-gray);
-  color: var(--linen);
+  background: var(--topbar-bg);
+  color: var(--topbar-text);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -124,8 +128,8 @@ button, input, select, textarea {
 
 .symmetry-select {
   background: rgba(255, 255, 255, 0.12);
-  color: var(--linen);
-  border: 1px solid rgba(232, 227, 216, 0.25);
+  color: var(--topbar-text);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 4px;
   font-size: 11px;
   padding: 2px 6px;
@@ -143,8 +147,8 @@ button, input, select, textarea {
 
 .bar-btn {
   background: rgba(255, 255, 255, 0.1);
-  color: var(--linen);
-  border: 1px solid rgba(232, 227, 216, 0.22);
+  color: var(--topbar-text);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 4px;
   padding: 4px 8px;
   font-size: 10.5px;
@@ -155,7 +159,7 @@ button, input, select, textarea {
 }
 
 .bar-btn:hover { background: rgba(255, 255, 255, 0.2); }
-.bar-btn.active { background: var(--nickel); color: var(--bokraa); border-color: var(--linen); }
+.bar-btn.active { background: #D4D4D4; color: #222222; border-color: #EBEBEB; }
 .bar-btn:disabled { opacity: 0.42; cursor: default; }
 
 .icon-btn {
@@ -166,8 +170,8 @@ button, input, select, textarea {
   align-items: center;
   justify-content: center;
   background: transparent;
-  color: var(--linen);
-  border: 1px solid rgba(232, 227, 216, 0.35);
+  color: var(--topbar-text);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   border-radius: 3px;
   cursor: pointer;
   font-size: 13px;
@@ -176,7 +180,7 @@ button, input, select, textarea {
 }
 
 .icon-btn:hover { background: rgba(255, 255, 255, 0.16); }
-.icon-btn.active { background: var(--nickel); color: var(--bokraa); border-color: var(--linen); }
+.icon-btn.active { background: #D4D4D4; color: #222222; border-color: #EBEBEB; }
 .icon-btn.help-btn { border: none; font-size: 16px; width: 22px; }
 .icon-btn.help-btn.active { background: transparent; color: #FFFFFF; text-decoration: underline; }
 
@@ -5864,6 +5868,12 @@ function bootApp() {
     // Never hijack Cmd/Ctrl/Alt browser combos (e.g. Cmd+T, Cmd+R, Cmd+C, Cmd+W)
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+    // Capture all bare single-character keystrokes when not in a text input
+    // so stray presses (including '/' and "'") never trigger browser find-as-you-type.
+    if (e.key.length === 1) {
+      e.preventDefault();
+    }
+
     if (e.code === 'Space') {
       e.preventDefault();
       runtime.spaceDown = true;
@@ -5872,81 +5882,60 @@ function bootApp() {
     }
 
     const k = e.key.toLowerCase();
-    if (k === 'f') {
-      e.preventDefault();
-      handleOpenFile();
-      return;
-    }
-    if (k === 'h' || e.key === '?') {
-      e.preventDefault();
-      toggleHelpOverlay();
-      return;
-    }
+    if (k === 'f') { handleOpenFile(); return; }
+    if (k === 'h' || e.key === '?') { toggleHelpOverlay(); return; }
     if (!doc) return;
 
     switch (k) {
       case 'd':
-        e.preventDefault();
         scoreEditor.toggle();
         break;
       case 'n':
-        e.preventDefault();
         doc.view.showNodes = !doc.view.showNodes;
         syncChromeFromDoc();
         markDirty();
         break;
       case 'e':
-        e.preventDefault();
         doc.view.showEdges = !doc.view.showEdges;
         syncChromeFromDoc();
         markDirty();
         break;
       case 't':
-        e.preventDefault();
         doc.view.showLabels = !doc.view.showLabels;
         syncChromeFromDoc();
         markDirty();
         break;
       case 'c':
-        e.preventDefault();
         doc.view.showColors = !doc.view.showColors;
         markDirty();
         break;
       case 'm':
-        e.preventDefault();
         doc.view.uniformSize = !doc.view.uniformSize;
         markDirty();
         break;
       case 'v':
-        e.preventDefault();
         doc.view.twilight = !doc.view.twilight;
         syncChromeFromDoc();
         scoreEditor.refresh();
         markDirty();
         break;
       case 'l':
-        e.preventDefault();
         toggleLockAll();
         break;
       case 'i':
-        e.preventDefault();
         toggleInspectorPanel();
         break;
       case 'b':
-        e.preventDefault();
         toggleControlsBar();
         break;
       case 'a':
-        e.preventDefault();
         toggleAnimate();
         break;
       case '=':
       case '+':
-        e.preventDefault();
         fitToWindow();
         break;
       case 'p':
-        e.preventDefault();
         window.print();
         break;
       case 'arrowup':
@@ -5958,7 +5947,7 @@ function bootApp() {
         zoomAroundScreenPoint(1 / 1.12, renderer.width * 0.5, renderer.height * 0.5);
         break;
     }
-  });
+  }, { capture: true });
 
   window.addEventListener('keyup', e => {
     if (e.code === 'Space') {
