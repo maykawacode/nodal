@@ -22,6 +22,7 @@ MODULE_ORDER = [
     "file-io.js",
     "exporter.js",
     "renderer.js",
+    "sound.js",
     "editor.js",
     "ui.js",
 ]

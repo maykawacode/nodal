@@ -31,6 +31,7 @@ node --test tests/core.test.mjs
 - `src/history.js` — Bounded snapshot undo/redo stack (`Cmd/Ctrl+Z`)
 - `src/editor.js` — Built-in spreadsheet matrix editor (`<=20` items) with constrained `[0, 1]` cells
 - `src/renderer.js` — HiDPI HTML5 Canvas2D viewport
+- `src/sound.js` — Subtle zero-dependency Web Audio pentatonic bell for Spotlight mode
 - `src/file-io.js` — Feature-detected File System Access API + Download-a-Copy fallback + `sessionStorage` recovery
 - `src/exporter.js` — Pure-JS vector SVG, PNG, Print-to-PDF, CSV table, and blank CSV template export
 - `src/ui.js`, `src/styles.css`, `src/template.html` — Chrome, dual-handle link strength scrubber, Inspector drawer, inline item popover, matrix dialog, Quick-Start help

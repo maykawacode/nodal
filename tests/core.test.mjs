@@ -23,6 +23,7 @@ import {
 } from '../src/document.js';
 import { suggestProjectFilename } from '../src/file-io.js';
 import { HistoryStack } from '../src/history.js';
+import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString } from '../src/exporter.js';
 import { sanitizeMatrixScoreInput } from '../src/editor.js';
 import {
@@ -391,6 +392,20 @@ test('HistoryStack supports bounded undo, redo, coalescing, and branch truncatio
   h.push('s4', { now: 4000 });
   assert.equal(h.entries.length, 3);
   assert.deepEqual(h.entries, ['s2', 's3', 's4']);
+});
+
+test('SpotlightBell maps node importance onto a warm pentatonic scale and degrades safely headless', () => {
+  // Largest hub -> lowest, warmest bell; smallest peripheral -> highest, lightest chime
+  assert.equal(importanceToBellFreq(100, 0, 100), BELL_PENTATONIC_HZ[0]);
+  assert.equal(importanceToBellFreq(0, 0, 100), BELL_PENTATONIC_HZ[BELL_PENTATONIC_HZ.length - 1]);
+  assert.ok(BELL_PENTATONIC_HZ.includes(importanceToBellFreq(50, 0, 100)));
+
+  // Safe no-op in Node (no window.AudioContext)
+  const bell = new SpotlightBell();
+  assert.doesNotThrow(() => {
+    bell.unlock();
+    bell.ring({ importance: 10 }, { minMetric: 0, maxMetric: 20 });
+  });
 });
 
 test('assembled single-file HTML contains valid inline JS with zero placeholders and Nodal branding', () => {

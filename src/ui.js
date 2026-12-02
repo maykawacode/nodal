@@ -23,6 +23,7 @@ import {
   suggestProjectFilename,
 } from './file-io.js';
 import { CanvasRenderer } from './renderer.js';
+import { SpotlightBell } from './sound.js';
 import { exportSvg, exportPng, exportCsv, exportBlankTemplateCsv } from './exporter.js';
 import {
   STARTER_DATASET_NAME,
@@ -40,6 +41,7 @@ export function bootApp() {
   const physics = new VerletEngine();
   const shakeDetector = new ShakeDetector();
   const history = new HistoryStack(40);
+  const spotlightBell = new SpotlightBell();
 
   // DOM references
   const els = {
@@ -753,6 +755,10 @@ export function bootApp() {
     runtime.animating = !runtime.animating;
     runtime.animateIndex = runtime.animating ? 0 : -1;
     runtime.animateTick = 0;
+    if (runtime.animating && doc.nodes.length > 0) {
+      spotlightBell.unlock();
+      spotlightBell.ring(doc.nodes[0], doc);
+    }
     syncChromeFromDoc();
   }
 
@@ -1329,6 +1335,7 @@ export function bootApp() {
         if (runtime.animateTick >= 22) {
           runtime.animateTick = 0;
           runtime.animateIndex = (runtime.animateIndex + 1) % doc.nodes.length;
+          spotlightBell.ring(doc.nodes[runtime.animateIndex], doc);
         }
       }
 
