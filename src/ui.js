@@ -144,6 +144,7 @@ export function bootApp() {
     popoverNodeIndex: -1,
     editorFocusIndex: -1,
     editorPairIndex: -1,
+    movedWhilePinned: new Set(),
   };
 
   // --- Studio Confirm Dialog ---
@@ -262,6 +263,7 @@ export function bootApp() {
     runtime.draggingIndex = -1;
     runtime.hoveredIndex = -1;
     runtime.inspectorHoverIndex = -1;
+    runtime.movedWhilePinned.clear();
     if (runtime.animateIndex >= doc.nodes.length) runtime.animateIndex = -1;
     closePopover();
     physics.load(doc.nodes, doc.edges);
@@ -348,6 +350,7 @@ export function bootApp() {
     runtime.inspectorHoverIndex = -1;
     runtime.animating = false;
     runtime.animateIndex = -1;
+    runtime.movedWhilePinned.clear();
     closePopover();
 
     const hadPositions = doc.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y));
@@ -542,9 +545,12 @@ export function bootApp() {
   function toggleSingleNodeLock(idx, forceState = null) {
     if (!doc) return;
     const node = doc.nodes[idx];
-    node.locked = forceState !== null ? forceState : !node.locked;
+    const nextLocked = forceState !== null ? forceState : !node.locked;
+    node.locked = nextLocked;
     syncPhysicsLocks();
-    physics.wake(1.0);
+    if (!nextLocked && runtime.movedWhilePinned.delete(idx)) {
+      physics.wake(1.0);
+    }
     recordHistory();
     markDirty();
     renderInspector();
@@ -745,7 +751,10 @@ export function bootApp() {
     if (!doc) return;
     doc.view.lockAll = !doc.view.lockAll;
     syncPhysicsLocks();
-    if (!doc.view.lockAll) physics.wake(1.0);
+    if (!doc.view.lockAll && runtime.movedWhilePinned.size > 0) {
+      runtime.movedWhilePinned.clear();
+      physics.wake(1.0);
+    }
     syncChromeFromDoc();
     markDirty();
   }
@@ -890,7 +899,6 @@ export function bootApp() {
       runtime.dragStartY = e.clientY;
       runtime.dragWasLocked = doc.nodes[hit].locked;
       physics.setNodeLock(hit, true);
-      physics.wake(1.0);
       canvas.classList.add('cursor-grabbing');
       canvas.setPointerCapture(e.pointerId);
     } else {
@@ -930,12 +938,19 @@ export function bootApp() {
     }
 
     if (runtime.draggingIndex !== -1) {
-      if (Math.hypot(e.clientX - runtime.dragStartX, e.clientY - runtime.dragStartY) > 3) {
+      if (!runtime.dragMoved && Math.hypot(e.clientX - runtime.dragStartX, e.clientY - runtime.dragStartY) > 3) {
         runtime.dragMoved = true;
       }
-      const w = renderer.screenToWorld(sx, sy, doc.view);
-      physics.setNodePosition(runtime.draggingIndex, w.x, w.y);
-      physics.wake(1.0);
+      if (runtime.dragMoved) {
+        const w = renderer.screenToWorld(sx, sy, doc.view);
+        physics.setNodePosition(runtime.draggingIndex, w.x, w.y);
+        if (doc.view.lockAll || doc.nodes[runtime.draggingIndex].locked) {
+          runtime.movedWhilePinned.add(runtime.draggingIndex);
+        }
+        if (!doc.view.lockAll) {
+          physics.wake(1.0);
+        }
+      }
       return;
     }
 
@@ -971,7 +986,13 @@ export function bootApp() {
 
       if (e.shiftKey) {
         // Shift+click or Shift+drag pins/toggles the item
-        doc.nodes[idx].locked = runtime.dragMoved ? true : !runtime.dragWasLocked;
+        const nextLocked = runtime.dragMoved ? true : !runtime.dragWasLocked;
+        doc.nodes[idx].locked = nextLocked;
+        if (nextLocked && runtime.dragMoved) {
+          runtime.movedWhilePinned.add(idx);
+        } else if (!nextLocked && runtime.movedWhilePinned.delete(idx)) {
+          physics.wake(1.0);
+        }
         recordHistory();
         markDirty();
         renderInspector();
@@ -1128,7 +1149,10 @@ export function bootApp() {
     if (!doc) return;
     for (const n of doc.nodes) n.locked = false;
     syncPhysicsLocks();
-    physics.wake(1.0);
+    if (runtime.movedWhilePinned.size > 0) {
+      runtime.movedWhilePinned.clear();
+      physics.wake(1.0);
+    }
     recordHistory();
     markDirty();
     renderInspector();
@@ -1327,8 +1351,10 @@ export function bootApp() {
 
   function frame() {
     if (doc) {
-      const holdEnergy = runtime.draggingIndex !== -1 || (runtime.panning && runtime.shookDuringPan);
-      physics.step({ cool: !holdEnergy });
+      if (!doc.view.lockAll) {
+        const holdEnergy = runtime.draggingIndex !== -1 || (runtime.panning && runtime.shookDuringPan);
+        physics.step({ cool: !holdEnergy });
+      }
 
       if (runtime.animating && doc.nodes.length > 0) {
         runtime.animateTick++;
