@@ -465,10 +465,9 @@ test('computeVisibleMask filters matching items while keeping pinned items visib
   assert.ok(pinnedSvg.includes('Espresso'), 'pinned node exported in pinnedOnly SVG');
   assert.ok(!pinnedSvg.includes('Olive Oil'), 'unpinned node excluded in pinnedOnly SVG');
 
-  // With 0 pinned items and pinnedOnly enabled, all map items are hidden
+  // With 0 pinned items, pinnedOnly is inactive and falls back to normal full-map visibility
   doc.nodes[0].locked = false;
-  const emptyMask = computeVisibleMask(doc, '');
-  assert.equal(Array.from(emptyMask).reduce((a, b) => a + b, 0), 0);
+  assert.equal(computeVisibleMask(doc, ''), null);
 });
 
 test('buildInspectorModel partitions pinned, linked, and other items cleanly across pin/unpin transitions', () => {

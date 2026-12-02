@@ -307,14 +307,14 @@ export function queryInspectorNeighbors(doc, lockedIndices) {
 
 /**
  * Compute a fast Uint8Array visibility mask for the map (canvas, hit-test, Spotlight, SVG).
- * - When doc.view.pinnedOnly is enabled, hides every item unless it is pinned.
+ * - When doc.view.pinnedOnly is enabled AND at least one item is pinned, hides every unpinned item.
  * - Otherwise returns null when the query is empty (all items visible — zero-cost fast path),
  *   or keeps pinned items visible alongside items matching the Inspector search query.
  */
 export function computeVisibleMask(doc, rawQuery = '') {
   if (!doc) return null;
   const n = doc.nodes.length;
-  if (doc.view?.pinnedOnly) {
+  if (doc.view?.pinnedOnly && doc.nodes.some(node => node.locked)) {
     const mask = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       if (doc.nodes[i].locked) mask[i] = 1;

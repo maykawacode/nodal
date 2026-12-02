@@ -68,16 +68,15 @@ export function bootApp() {
     chkNodes: document.getElementById('chk-nodes'),
     chkEdges: document.getElementById('chk-edges'),
     chkLabels: document.getElementById('chk-labels'),
+    chkPinnedOnly: document.getElementById('chk-pinned-only'),
+    lblPinnedOnly: document.getElementById('lbl-pinned-only'),
     scrubberLowVal: document.getElementById('scrubber-low-val'),
     scrubberHighVal: document.getElementById('scrubber-high-val'),
     scrubberTrack: document.getElementById('scrubber-track'),
     scrubberBand: document.getElementById('scrubber-band'),
     scrubberLowHandle: document.getElementById('scrubber-low-handle'),
     scrubberHighHandle: document.getElementById('scrubber-high-handle'),
-    btnPinnedOnly: document.getElementById('btn-pinned-only'),
     btnFit: document.getElementById('btn-fit'),
-    btnTwilight: document.getElementById('btn-twilight'),
-    btnAnimate: document.getElementById('btn-animate'),
     onboardingStrip: document.getElementById('onboarding-strip'),
     onboardingEdit: document.getElementById('onboarding-edit'),
     onboardingDismiss: document.getElementById('onboarding-dismiss'),
@@ -407,9 +406,16 @@ export function bootApp() {
     els.chkEdges.checked = v.showEdges;
     els.chkLabels.checked = v.showLabels;
 
-    els.btnPinnedOnly.classList.toggle('active', Boolean(v.pinnedOnly));
-    els.btnTwilight.classList.toggle('active', v.twilight);
-    els.btnAnimate.classList.toggle('active', runtime.animating);
+    const hasPinned = doc.nodes.some(n => n.locked);
+    if (!hasPinned && v.pinnedOnly) {
+      v.pinnedOnly = false;
+    }
+    els.chkPinnedOnly.disabled = !hasPinned;
+    els.chkPinnedOnly.checked = Boolean(v.pinnedOnly);
+    els.lblPinnedOnly.classList.toggle('disabled', !hasPinned);
+    els.lblPinnedOnly.title = hasPinned
+      ? 'Hide unpinned items on the map (O)'
+      : 'Pin at least one item to show pinned only (O)';
     document.body.classList.toggle('twilight', v.twilight);
 
     updateScrubberUI();
@@ -478,6 +484,7 @@ export function bootApp() {
   function unpinAllItems() {
     if (!doc) return;
     for (const n of doc.nodes) n.locked = false;
+    doc.view.pinnedOnly = false;
     syncPhysicsLocks();
     if (runtime.movedWhilePinned.size > 0) {
       runtime.movedWhilePinned.clear();
@@ -485,9 +492,9 @@ export function bootApp() {
     }
     recordHistory();
     markDirty();
+    syncChromeFromDoc();
     renderInspector();
     scoreEditor.refresh();
-    updateTopInfoText();
   }
 
   function toggleSingleNodeLock(idx, forceState = null) {
@@ -495,15 +502,18 @@ export function bootApp() {
     const node = doc.nodes[idx];
     const nextLocked = forceState !== null ? forceState : !node.locked;
     node.locked = nextLocked;
+    if (!nextLocked && !doc.nodes.some(n => n.locked)) {
+      doc.view.pinnedOnly = false;
+    }
     syncPhysicsLocks();
     if (!nextLocked && runtime.movedWhilePinned.delete(idx)) {
       physics.wake(1.0);
     }
     recordHistory();
     markDirty();
+    syncChromeFromDoc();
     renderInspector();
     scoreEditor.refresh();
-    updateTopInfoText();
   }
 
   // --- Inline Node Popover (Rename + Custom Color) ---
@@ -700,13 +710,18 @@ export function bootApp() {
 
   function togglePinnedOnly() {
     if (!doc) return;
+    if (!doc.nodes.some(n => n.locked)) {
+      if (doc.view.pinnedOnly) {
+        doc.view.pinnedOnly = false;
+        syncChromeFromDoc();
+        renderInspector();
+      }
+      return;
+    }
     doc.view.pinnedOnly = !doc.view.pinnedOnly;
     syncChromeFromDoc();
     renderInspector();
     markDirty();
-    if (doc.view.pinnedOnly && !doc.nodes.some(n => n.locked)) {
-      showToast('Showing pinned items only — pin items in the sidebar to reveal them', 2800);
-    }
   }
 
   function toggleLockAll() {
@@ -1094,17 +1109,18 @@ export function bootApp() {
     doc.view.showLabels = els.chkLabels.checked;
     markDirty();
   });
-
-  els.btnPinnedOnly.addEventListener('click', togglePinnedOnly);
-  els.btnFit.addEventListener('click', fitToWindow);
-  els.btnTwilight.addEventListener('click', () => {
-    if (!doc) return;
-    doc.view.twilight = !doc.view.twilight;
+  els.chkPinnedOnly.addEventListener('change', () => {
+    if (!doc || !doc.nodes.some(n => n.locked)) {
+      els.chkPinnedOnly.checked = false;
+      return;
+    }
+    doc.view.pinnedOnly = els.chkPinnedOnly.checked;
     syncChromeFromDoc();
-    scoreEditor.refresh();
+    renderInspector();
     markDirty();
   });
-  els.btnAnimate.addEventListener('click', toggleAnimate);
+
+  els.btnFit.addEventListener('click', fitToWindow);
 
   // --- Drag & Drop files onto window ---
   let dragDepth = 0;

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+linke strenght form the checkma<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -124,6 +124,7 @@
       <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Items</label>
       <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
       <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
+      <label id="lbl-pinned-only" class="check-toggle disabled" title="Pin at least one item to show pinned only (O)"><input id="chk-pinned-only" type="checkbox" disabled /> Pinned Only</label>
     </div>
 
     <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">
@@ -143,10 +144,7 @@
     </div>
 
     <div class="pill-group">
-      <button id="btn-pinned-only" class="pill-btn" title="Hide unpinned items on the map (O)">Pinned Only</button>
       <button id="btn-fit" class="pill-btn" title="Center and fit map to window (=)">Fit</button>
-      <button id="btn-twilight" class="pill-btn" title="Toggle Twilight dark mode (V)">Twilight</button>
-      <button id="btn-animate" class="pill-btn" title="Step through items one by one (A)">Spotlight</button>
     </div>
   </footer>
 
