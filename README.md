@@ -30,6 +30,7 @@ node --test tests/core.test.mjs
 - `src/document.js` — Canonical JSON project model, node metrics, HSB color/size mapping, Inspector queries, live editor mutations
 - `src/history.js` — Bounded snapshot undo/redo stack (`Cmd/Ctrl+Z`)
 - `src/editor.js` — Built-in spreadsheet matrix editor (`<=20` items) with constrained `[0, 1]` cells
+- `src/inspector.js` — Batched Inspector sidebar controller keeping map visibility synchronized with filter queries
 - `src/renderer.js` — HiDPI HTML5 Canvas2D viewport
 - `src/sound.js` — Subtle zero-dependency Web Audio pentatonic bell for Spotlight mode
 - `src/file-io.js` — Feature-detected File System Access API + Download-a-Copy fallback + `sessionStorage` recovery

@@ -34,7 +34,7 @@ function scoreToWeight(score) {
 /**
  * Generate a standalone vector SVG matching the current canvas state and viewport.
  */
-export function buildSvgString(doc, physics, width, height) {
+export function buildSvgString(doc, physics, width, height, visibleMask = null) {
   const view = doc.view;
   const labelFill = view.twilight ? '#F4F1EA' : '#1E1D1B';
   const neutralEdge = view.twilight ? '#8B877E' : '#B5B1A8';
@@ -66,6 +66,7 @@ export function buildSvgString(doc, physics, width, height) {
   const { edgeLower, edgeUpper, showEdges } = view;
   for (const e of doc.edges) {
     if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+    if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
     const na = doc.nodes[e.i];
     const nb = doc.nodes[e.j];
     const active = na.locked || nb.locked;
@@ -97,6 +98,7 @@ export function buildSvgString(doc, physics, width, height) {
     const strokeCol = view.lockAll ? '#D2D2D2' : '#FFFFFF';
     const strokeW = (view.lockAll ? 1.2 : 2) / Math.max(z, 0.35);
     for (const idx of doc.drawOrder) {
+      if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       const r = getNodeDiameter(node, doc) * 0.5;
       const fill = getNodeColor(node, doc);
@@ -113,6 +115,7 @@ export function buildSvgString(doc, physics, width, height) {
   if (view.showLabels) {
     const fontSize = (11.5 / Math.max(z, 0.25)).toFixed(2);
     for (const idx of doc.drawOrder) {
+      if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       lines.push(
         `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
@@ -127,9 +130,9 @@ export function buildSvgString(doc, physics, width, height) {
   return lines.join('\n');
 }
 
-export function exportSvg(doc, physics, width, height, baseName) {
+export function exportSvg(doc, physics, width, height, baseName, visibleMask = null) {
   const stem = (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
-  const svg = buildSvgString(doc, physics, width, height);
+  const svg = buildSvgString(doc, physics, width, height, visibleMask);
   downloadBlob(`${stem}.svg`, svg, 'image/svg+xml;charset=utf-8');
 }
 

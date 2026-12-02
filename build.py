@@ -23,6 +23,7 @@ MODULE_ORDER = [
     "exporter.js",
     "renderer.js",
     "sound.js",
+    "inspector.js",
     "editor.js",
     "ui.js",
 ]

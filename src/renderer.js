@@ -68,14 +68,16 @@ export class CanvasRenderer {
 
   /**
    * Exact radius hit-testing in reverse drawOrder (smaller front nodes win over large hubs).
+   * Skips nodes currently hidden by the Inspector filter mask.
    */
-  hitTest(sx, sy, doc, physics) {
+  hitTest(sx, sy, doc, physics, visibleMask = null) {
     if (!doc) return -1;
     const { x: wx, y: wy } = this.screenToWorld(sx, sy, doc.view);
     const minTapWorld = 10 / Math.max(doc.view.zoom, 0.25);
 
     for (let k = doc.drawOrder.length - 1; k >= 0; k--) {
       const idx = doc.drawOrder[k];
+      if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       const radius = Math.max(this.getNodeDiameter(node, doc.view) * 0.5, minTapWorld);
       const dx = wx - physics.x[idx];
@@ -123,6 +125,7 @@ export class CanvasRenderer {
     const animateIdx = runtime.animateIndex;
     const editorFocusIdx = runtime.editorFocusIndex ?? -1;
     const editorPairIdx = runtime.editorPairIndex ?? -1;
+    const visibleMask = runtime.visibleMask || null;
 
     const isHighlighted = idx =>
       doc.nodes[idx].locked ||
@@ -143,6 +146,7 @@ export class CanvasRenderer {
       for (let k = 0; k < doc.edges.length; k++) {
         const e = doc.edges[k];
         if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+        if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
         if (isHighlighted(e.i) || isHighlighted(e.j)) continue;
         ctx.lineWidth = minEdgeWeight + e.score * (maxEdgeWeight - minEdgeWeight);
         ctx.beginPath();
@@ -156,6 +160,7 @@ export class CanvasRenderer {
     for (let k = 0; k < doc.edges.length; k++) {
       const e = doc.edges[k];
       if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+      if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
       const hiA = isHighlighted(e.i);
       const hiB = isHighlighted(e.j);
       if (!hiA && !hiB) continue;
@@ -184,6 +189,7 @@ export class CanvasRenderer {
       const borderWidth = (view.lockAll ? 1.2 : 1.8) / Math.max(view.zoom, 0.35);
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
+        if (visibleMask && !visibleMask[idx]) continue;
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
@@ -241,6 +247,7 @@ export class CanvasRenderer {
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
+        if (visibleMask && !visibleMask[idx]) continue;
         const node = doc.nodes[idx];
         ctx.fillText(node.label, physics.x[idx], physics.y[idx]);
       }

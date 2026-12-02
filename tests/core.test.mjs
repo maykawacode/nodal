@@ -20,6 +20,7 @@ import {
   serializeDocument,
   deserializeDocument,
   queryInspectorNeighbors,
+  computeVisibleMask,
 } from '../src/document.js';
 import { suggestProjectFilename } from '../src/file-io.js';
 import { HistoryStack } from '../src/history.js';
@@ -406,6 +407,30 @@ test('SpotlightBell maps node importance onto a warm pentatonic scale and degrad
     bell.unlock();
     bell.ring({ importance: 10 }, { minMetric: 0, maxMetric: 20 });
   });
+});
+
+test('computeVisibleMask filters matching items while keeping pinned items visible, and SVG honors it', () => {
+  const doc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME);
+  // Empty query returns null fast-path (all visible)
+  assert.equal(computeVisibleMask(doc, ''), null);
+  assert.equal(computeVisibleMask(doc, '   '), null);
+
+  // Pin Espresso (index 0), filter for "oil" (matches Olive Oil, index 4)
+  doc.nodes[0].locked = true;
+  const mask = computeVisibleMask(doc, 'OIL');
+  assert.ok(mask instanceof Uint8Array);
+  assert.equal(mask[0], 1, 'pinned item stays visible');
+  assert.equal(mask[4], 1, 'matching item is visible');
+  assert.equal(mask[1], 0, 'unpinned non-matching item is hidden');
+  assert.equal(mask[7], 0, 'unpinned non-matching item is hidden');
+
+  const physics = new VerletEngine();
+  physics.load(doc.nodes, doc.edges);
+  physics.step();
+  const svg = buildSvgString(doc, physics, 800, 600, mask);
+  assert.ok(svg.includes('Espresso'), 'pinned node included in filtered SVG');
+  assert.ok(svg.includes('Olive Oil'), 'matching node included in filtered SVG');
+  assert.ok(!svg.includes('Basil'), 'hidden node excluded from filtered SVG');
 });
 
 test('assembled single-file HTML contains valid inline JS with zero placeholders and Nodal branding', () => {

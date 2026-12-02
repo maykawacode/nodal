@@ -387,10 +387,10 @@ button, input, select, textarea {
 .inspector-search {
   width: 100%;
   padding: 5px 8px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   border: 1px solid var(--drawer-border);
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.72);
   color: var(--bokraa);
   font-size: 11px;
   font-family: inherit;
@@ -400,6 +400,18 @@ body.twilight .inspector-search {
   background: rgba(255, 255, 255, 0.1);
   color: var(--linen);
 }
+
+.inspector-filter-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: -2px 0 8px;
+  padding: 2px 4px;
+  font-size: 10px;
+  color: var(--drawer-muted);
+}
+.inspector-filter-status.hidden { display: none; }
 
 .inspector-scroll {
   flex: 1;

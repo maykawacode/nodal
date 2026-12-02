@@ -47,7 +47,11 @@
 
   <!-- Left Inspector Drawer -->
   <aside id="inspector" class="inspector" aria-label="Item Inspector">
-    <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
+    <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter map &amp; list…" />
+    <div id="inspector-filter-status" class="inspector-filter-status hidden">
+      <span id="inspector-filter-count"></span>
+      <button id="inspector-filter-clear" class="inspector-mini-btn" type="button">Clear</button>
+    </div>
     <div class="inspector-scroll">
       <div class="inspector-section">
         <div class="inspector-heading-row">

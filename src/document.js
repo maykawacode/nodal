@@ -305,6 +305,26 @@ export function queryInspectorNeighbors(doc, lockedIndices) {
 }
 
 /**
+ * Compute a fast Uint8Array visibility mask for the current Inspector filter query.
+ * Returns null when the query is empty (all items visible — zero-cost fast path).
+ * When filtering, pinned items always stay visible alongside items matching the query.
+ */
+export function computeVisibleMask(doc, rawQuery) {
+  if (!doc) return null;
+  const q = String(rawQuery || '').trim().toLowerCase();
+  if (!q) return null;
+  const n = doc.nodes.length;
+  const mask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const node = doc.nodes[i];
+    if (node.locked || node.label.toLowerCase().includes(q)) {
+      mask[i] = 1;
+    }
+  }
+  return mask;
+}
+
+/**
  * Return true when a document is within the inline score editor's item cap (<=20).
  */
 export function canUseInlineEditor(doc) {

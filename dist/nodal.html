@@ -395,10 +395,10 @@ button, input, select, textarea {
 .inspector-search {
   width: 100%;
   padding: 5px 8px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   border: 1px solid var(--drawer-border);
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.72);
   color: var(--bokraa);
   font-size: 11px;
   font-family: inherit;
@@ -408,6 +408,18 @@ body.twilight .inspector-search {
   background: rgba(255, 255, 255, 0.1);
   color: var(--linen);
 }
+
+.inspector-filter-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: -2px 0 8px;
+  padding: 2px 4px;
+  font-size: 10px;
+  color: var(--drawer-muted);
+}
+.inspector-filter-status.hidden { display: none; }
 
 .inspector-scroll {
   flex: 1;
@@ -1509,7 +1521,11 @@ body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.
 
   <!-- Left Inspector Drawer -->
   <aside id="inspector" class="inspector" aria-label="Item Inspector">
-    <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
+    <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter map &amp; list…" />
+    <div id="inspector-filter-status" class="inspector-filter-status hidden">
+      <span id="inspector-filter-count"></span>
+      <button id="inspector-filter-clear" class="inspector-mini-btn" type="button">Clear</button>
+    </div>
     <div class="inspector-scroll">
       <div class="inspector-section">
         <div class="inspector-heading-row">
@@ -2740,6 +2756,26 @@ function queryInspectorNeighbors(doc, lockedIndices) {
 }
 
 /**
+ * Compute a fast Uint8Array visibility mask for the current Inspector filter query.
+ * Returns null when the query is empty (all items visible — zero-cost fast path).
+ * When filtering, pinned items always stay visible alongside items matching the query.
+ */
+function computeVisibleMask(doc, rawQuery) {
+  if (!doc) return null;
+  const q = String(rawQuery || '').trim().toLowerCase();
+  if (!q) return null;
+  const n = doc.nodes.length;
+  const mask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const node = doc.nodes[i];
+    if (node.locked || node.label.toLowerCase().includes(q)) {
+      mask[i] = 1;
+    }
+  }
+  return mask;
+}
+
+/**
  * Return true when a document is within the inline score editor's item cap (<=20).
  */
 function canUseInlineEditor(doc) {
@@ -3278,7 +3314,7 @@ function scoreToWeight(score) {
 /**
  * Generate a standalone vector SVG matching the current canvas state and viewport.
  */
-function buildSvgString(doc, physics, width, height) {
+function buildSvgString(doc, physics, width, height, visibleMask = null) {
   const view = doc.view;
   const labelFill = view.twilight ? '#F4F1EA' : '#1E1D1B';
   const neutralEdge = view.twilight ? '#8B877E' : '#B5B1A8';
@@ -3310,6 +3346,7 @@ function buildSvgString(doc, physics, width, height) {
   const { edgeLower, edgeUpper, showEdges } = view;
   for (const e of doc.edges) {
     if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+    if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
     const na = doc.nodes[e.i];
     const nb = doc.nodes[e.j];
     const active = na.locked || nb.locked;
@@ -3341,6 +3378,7 @@ function buildSvgString(doc, physics, width, height) {
     const strokeCol = view.lockAll ? '#D2D2D2' : '#FFFFFF';
     const strokeW = (view.lockAll ? 1.2 : 2) / Math.max(z, 0.35);
     for (const idx of doc.drawOrder) {
+      if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       const r = getNodeDiameter(node, doc) * 0.5;
       const fill = getNodeColor(node, doc);
@@ -3357,6 +3395,7 @@ function buildSvgString(doc, physics, width, height) {
   if (view.showLabels) {
     const fontSize = (11.5 / Math.max(z, 0.25)).toFixed(2);
     for (const idx of doc.drawOrder) {
+      if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       lines.push(
         `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
@@ -3371,9 +3410,9 @@ function buildSvgString(doc, physics, width, height) {
   return lines.join('\n');
 }
 
-function exportSvg(doc, physics, width, height, baseName) {
+function exportSvg(doc, physics, width, height, baseName, visibleMask = null) {
   const stem = (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
-  const svg = buildSvgString(doc, physics, width, height);
+  const svg = buildSvgString(doc, physics, width, height, visibleMask);
   downloadBlob(`${stem}.svg`, svg, 'image/svg+xml;charset=utf-8');
 }
 
@@ -3464,14 +3503,16 @@ class CanvasRenderer {
 
   /**
    * Exact radius hit-testing in reverse drawOrder (smaller front nodes win over large hubs).
+   * Skips nodes currently hidden by the Inspector filter mask.
    */
-  hitTest(sx, sy, doc, physics) {
+  hitTest(sx, sy, doc, physics, visibleMask = null) {
     if (!doc) return -1;
     const { x: wx, y: wy } = this.screenToWorld(sx, sy, doc.view);
     const minTapWorld = 10 / Math.max(doc.view.zoom, 0.25);
 
     for (let k = doc.drawOrder.length - 1; k >= 0; k--) {
       const idx = doc.drawOrder[k];
+      if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       const radius = Math.max(this.getNodeDiameter(node, doc.view) * 0.5, minTapWorld);
       const dx = wx - physics.x[idx];
@@ -3519,6 +3560,7 @@ class CanvasRenderer {
     const animateIdx = runtime.animateIndex;
     const editorFocusIdx = runtime.editorFocusIndex ?? -1;
     const editorPairIdx = runtime.editorPairIndex ?? -1;
+    const visibleMask = runtime.visibleMask || null;
 
     const isHighlighted = idx =>
       doc.nodes[idx].locked ||
@@ -3539,6 +3581,7 @@ class CanvasRenderer {
       for (let k = 0; k < doc.edges.length; k++) {
         const e = doc.edges[k];
         if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+        if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
         if (isHighlighted(e.i) || isHighlighted(e.j)) continue;
         ctx.lineWidth = minEdgeWeight + e.score * (maxEdgeWeight - minEdgeWeight);
         ctx.beginPath();
@@ -3552,6 +3595,7 @@ class CanvasRenderer {
     for (let k = 0; k < doc.edges.length; k++) {
       const e = doc.edges[k];
       if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+      if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
       const hiA = isHighlighted(e.i);
       const hiB = isHighlighted(e.j);
       if (!hiA && !hiB) continue;
@@ -3580,6 +3624,7 @@ class CanvasRenderer {
       const borderWidth = (view.lockAll ? 1.2 : 1.8) / Math.max(view.zoom, 0.35);
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
+        if (visibleMask && !visibleMask[idx]) continue;
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
@@ -3637,6 +3682,7 @@ class CanvasRenderer {
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
+        if (visibleMask && !visibleMask[idx]) continue;
         const node = doc.nodes[idx];
         ctx.fillText(node.label, physics.x[idx], physics.y[idx]);
       }
@@ -3752,6 +3798,235 @@ class SpotlightBell {
     osc2.start(now);
     osc1.stop(now + 0.72);
     osc2.stop(now + 0.28);
+  }
+}
+
+// === inspector.js ===
+// Inspector sidebar controller for Nodal.
+// Batches DOM updates with DocumentFragment for responsive filtering on 200+ items
+// and keeps the canvas visibility mask synchronized with the sidebar filter.
+
+class InspectorPanel {
+  constructor(callbacks) {
+    this.cb = callbacks;
+    this.openState = false;
+    this.query = '';
+    this.visibleMask = null;
+
+    this.els = {
+      panel: document.getElementById('inspector'),
+      toggleBtn: document.getElementById('btn-inspector'),
+      search: document.getElementById('inspector-search'),
+      filterStatus: document.getElementById('inspector-filter-status'),
+      filterCount: document.getElementById('inspector-filter-count'),
+      filterClear: document.getElementById('inspector-filter-clear'),
+      unlockAllBtn: document.getElementById('btn-unlock-all'),
+      lockedList: document.getElementById('locked-list'),
+      linkedSection: document.getElementById('linked-section'),
+      linkedHeading: document.getElementById('linked-heading'),
+      linkedList: document.getElementById('linked-list'),
+      allItemsList: document.getElementById('all-items-list'),
+    };
+
+    this._bindEvents();
+  }
+
+  isOpen() {
+    return this.openState;
+  }
+
+  toggle() {
+    this.openState = !this.openState;
+    this.els.panel.classList.toggle('open', this.openState);
+    this.els.toggleBtn.classList.toggle('active', this.openState);
+  }
+
+  setBottomBarHidden(hidden) {
+    this.els.panel.classList.toggle('bar-hidden', hidden);
+  }
+
+  getVisibleMask() {
+    return this.visibleMask;
+  }
+
+  hasActiveFilter() {
+    return this.query.trim().length > 0;
+  }
+
+  clearFilter() {
+    if (!this.query && !this.els.search.value) return;
+    this.query = '';
+    this.els.search.value = '';
+    this.render();
+  }
+
+  _bindEvents() {
+    const e = this.els;
+
+    e.search.addEventListener('input', () => {
+      this.query = e.search.value;
+      this.render();
+    });
+
+    e.search.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape' && e.search.value) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.clearFilter();
+      }
+    });
+
+    e.filterClear.addEventListener('click', () => {
+      this.clearFilter();
+      e.search.focus();
+    });
+
+    e.linkedHeading.addEventListener('click', () => {
+      this.cb.onToggleCommonOnly?.();
+    });
+
+    e.unlockAllBtn.addEventListener('click', () => {
+      this.cb.onUnlockAll?.();
+    });
+  }
+
+  render() {
+    const doc = this.cb.getDoc();
+    if (!doc) return;
+
+    const q = this.query.trim().toLowerCase();
+    const mask = computeVisibleMask(doc, q);
+    this.visibleMask = mask;
+    this.cb.onMaskChange?.(mask, q);
+
+    // Update compact filter status bar
+    if (mask) {
+      let shown = 0;
+      for (let i = 0; i < mask.length; i++) if (mask[i]) shown++;
+      this.els.filterCount.textContent = `Showing ${shown} of ${doc.nodes.length}`;
+      this.els.filterStatus.classList.remove('hidden');
+    } else {
+      this.els.filterStatus.classList.add('hidden');
+    }
+
+    const lockedIndices = [];
+    for (let i = 0; i < doc.nodes.length; i++) {
+      if (doc.nodes[i].locked) lockedIndices.push(i);
+    }
+
+    // 1. Pinned items
+    this.els.unlockAllBtn.classList.toggle('hidden', lockedIndices.length === 0);
+    this.els.lockedList.textContent = '';
+    if (lockedIndices.length === 0) {
+      this.els.lockedList.appendChild(
+        this._makeEmptyRow('Double-click an item on the map to pin it and see its connections')
+      );
+    } else {
+      const frag = document.createDocumentFragment();
+      for (const idx of lockedIndices) {
+        frag.appendChild(this._makeRow(doc, idx, null, true));
+      }
+      this.els.lockedList.appendChild(frag);
+    }
+
+    // 2. Linked neighbors of pinned items (Linked to Any vs Shared by All)
+    if (lockedIndices.length > 0) {
+      this.els.linkedSection.classList.remove('hidden');
+      this.els.linkedHeading.textContent = doc.view.commonOnly
+        ? 'Shared by All Pinned'
+        : 'Linked to Any Pinned';
+
+      const neighbors = queryInspectorNeighbors(doc, lockedIndices)
+        .filter(item => !mask || mask[item.index] === 1);
+
+      this.els.linkedList.textContent = '';
+      if (neighbors.length === 0) {
+        this.els.linkedList.appendChild(
+          this._makeEmptyRow(q ? 'No matching linked items' : 'No linked items in this strength range')
+        );
+      } else {
+        const frag = document.createDocumentFragment();
+        for (const item of neighbors) {
+          frag.appendChild(this._makeRow(doc, item.index, item.score, false));
+        }
+        this.els.linkedList.appendChild(frag);
+      }
+    } else {
+      this.els.linkedSection.classList.add('hidden');
+    }
+
+    // 3. Other unpinned items (alphabetical)
+    const lockedSet = new Set(lockedIndices);
+    const others = [];
+    for (let idx = 0; idx < doc.nodes.length; idx++) {
+      if (lockedSet.has(idx)) continue;
+      if (mask && mask[idx] === 0) continue;
+      others.push({ idx, label: doc.nodes[idx].label });
+    }
+    others.sort((a, b) => a.label.localeCompare(b.label));
+
+    this.els.allItemsList.textContent = '';
+    if (others.length === 0) {
+      this.els.allItemsList.appendChild(this._makeEmptyRow('No matching items'));
+    } else {
+      const frag = document.createDocumentFragment();
+      for (const o of others) {
+        frag.appendChild(this._makeRow(doc, o.idx, null, false));
+      }
+      this.els.allItemsList.appendChild(frag);
+    }
+  }
+
+  _makeEmptyRow(text) {
+    const li = document.createElement('li');
+    li.className = 'inspector-empty';
+    li.textContent = text;
+    return li;
+  }
+
+  _makeRow(doc, idx, score, isLocked) {
+    const node = doc.nodes[idx];
+    const li = document.createElement('li');
+    li.className = 'inspector-item';
+
+    const left = document.createElement('span');
+    left.className = 'inspector-item-left';
+
+    const dot = document.createElement('span');
+    dot.className = 'swatch-dot';
+    dot.style.background = node.customColor || node.autoColor;
+
+    const lbl = document.createElement('span');
+    lbl.className = 'inspector-label';
+    lbl.textContent = node.label;
+    lbl.title = node.label;
+
+    left.appendChild(dot);
+    left.appendChild(lbl);
+    li.appendChild(left);
+
+    if (score !== null) {
+      const sc = document.createElement('span');
+      sc.className = 'inspector-score';
+      sc.textContent = score.toFixed(2);
+      li.appendChild(sc);
+    }
+
+    const editBtn = document.createElement('button');
+    editBtn.className = 'inspector-edit-btn';
+    editBtn.textContent = '✎';
+    editBtn.title = 'Rename or recolor';
+    editBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      this.cb.onEditItem?.(idx);
+    });
+    li.appendChild(editBtn);
+
+    li.addEventListener('mouseenter', () => this.cb.onHoverItem?.(idx));
+    li.addEventListener('mouseleave', () => this.cb.onLeaveItem?.(idx));
+    li.addEventListener('click', () => this.cb.onTogglePin?.(idx, !isLocked));
+
+    return li;
   }
 }
 
@@ -4418,6 +4693,7 @@ class ScoreEditor {
 
 
 
+
 function bootApp() {
   document.title = APP_CONFIG.name;
 
@@ -4448,14 +4724,6 @@ function bootApp() {
     btnInspector: document.getElementById('btn-inspector'),
     btnControls: document.getElementById('btn-controls'),
     btnHelp: document.getElementById('btn-help'),
-    inspector: document.getElementById('inspector'),
-    inspectorSearch: document.getElementById('inspector-search'),
-    btnUnlockAll: document.getElementById('btn-unlock-all'),
-    lockedList: document.getElementById('locked-list'),
-    linkedSection: document.getElementById('linked-section'),
-    linkedHeading: document.getElementById('linked-heading'),
-    linkedList: document.getElementById('linked-list'),
-    allItemsList: document.getElementById('all-items-list'),
     helpOverlay: document.getElementById('help-overlay'),
     bottomBar: document.getElementById('bottom-bar'),
     chkNodes: document.getElementById('chk-nodes'),
@@ -4502,7 +4770,6 @@ function bootApp() {
   let doc = null;
   let displayFileName = '';
   let dirty = false;
-  let showInspector = false;
   let showControls = true;
   let showHelp = false;
   let recoveryTimer = null;
@@ -4530,6 +4797,7 @@ function bootApp() {
     editorFocusIndex: -1,
     editorPairIndex: -1,
     movedWhilePinned: new Set(),
+    visibleMask: null,
   };
 
   // --- Studio Confirm Dialog ---
@@ -4760,6 +5028,7 @@ function bootApp() {
     els.btnExport.disabled = false;
 
     syncChromeFromDoc();
+    inspectorPanel.clearFilter();
     renderInspector();
     physics.syncToNodes(doc.nodes);
     history.reset(serializeDocument(doc));
@@ -4819,112 +5088,58 @@ function bootApp() {
     els.scrubberBand.style.width = `${Math.max(0, (hi - lo) * 100)}%`;
   }
 
-  // --- Inspector Drawer ---
-  function renderInspector() {
-    if (!doc) return;
-    const query = els.inspectorSearch.value.trim().toLowerCase();
-    const lockedIndices = [];
-    for (let i = 0; i < doc.nodes.length; i++) {
-      if (doc.nodes[i].locked) lockedIndices.push(i);
-    }
-
-    // 1. Pinned items
-    els.btnUnlockAll.classList.toggle('hidden', lockedIndices.length === 0);
-    els.lockedList.innerHTML = '';
-    if (lockedIndices.length === 0) {
-      els.lockedList.innerHTML = '<li class="inspector-empty">Double-click an item on the map to pin it and see its connections</li>';
-    } else {
-      for (const idx of lockedIndices) {
-        els.lockedList.appendChild(makeInspectorRow(idx, null, true));
-      }
-    }
-
-    // 2. Linked neighbors of pinned items (Linked to Any vs Shared by All)
-    if (lockedIndices.length > 0) {
-      els.linkedSection.classList.remove('hidden');
-      els.linkedHeading.textContent = doc.view.commonOnly
-        ? 'Shared by All Pinned'
-        : 'Linked to Any Pinned';
-      const neighbors = queryInspectorNeighbors(doc, lockedIndices)
-        .filter(item => !query || doc.nodes[item.index].label.toLowerCase().includes(query));
-
-      els.linkedList.innerHTML = '';
-      if (neighbors.length === 0) {
-        els.linkedList.innerHTML = '<li class="inspector-empty">No linked items in this strength range</li>';
-      } else {
-        for (const item of neighbors) {
-          els.linkedList.appendChild(makeInspectorRow(item.index, item.score, false));
+  // --- Inspector Drawer (delegated to InspectorPanel) ---
+  const inspectorPanel = new InspectorPanel({
+    getDoc: () => doc,
+    onMaskChange: mask => {
+      runtime.visibleMask = mask;
+      if (mask) {
+        if (runtime.hoveredIndex >= 0 && !mask[runtime.hoveredIndex]) {
+          runtime.hoveredIndex = -1;
+          updateTopInfoText();
+        }
+        if (runtime.inspectorHoverIndex >= 0 && !mask[runtime.inspectorHoverIndex]) {
+          runtime.inspectorHoverIndex = -1;
+        }
+        if (runtime.popoverNodeIndex >= 0 && !mask[runtime.popoverNodeIndex]) {
+          closePopover();
         }
       }
-    } else {
-      els.linkedSection.classList.add('hidden');
-    }
-
-    // 3. Find other items (alphabetical)
-    const lockedSet = new Set(lockedIndices);
-    const others = doc.nodes
-      .map((n, idx) => ({ idx, label: n.label }))
-      .filter(o => !lockedSet.has(o.idx) && (!query || o.label.toLowerCase().includes(query)))
-      .sort((a, b) => a.label.localeCompare(b.label));
-
-    els.allItemsList.innerHTML = '';
-    if (others.length === 0) {
-      els.allItemsList.innerHTML = '<li class="inspector-empty">No matching items</li>';
-    } else {
-      for (const o of others) {
-        els.allItemsList.appendChild(makeInspectorRow(o.idx, null, false));
-      }
-    }
-  }
-
-  function makeInspectorRow(idx, score, isLocked) {
-    const node = doc.nodes[idx];
-    const li = document.createElement('li');
-    li.className = 'inspector-item';
-
-    const left = document.createElement('span');
-    left.className = 'inspector-item-left';
-
-    const dot = document.createElement('span');
-    dot.className = 'swatch-dot';
-    dot.style.background = node.customColor || node.autoColor;
-
-    const lbl = document.createElement('span');
-    lbl.className = 'inspector-label';
-    lbl.textContent = node.label;
-    lbl.title = node.label;
-
-    left.appendChild(dot);
-    left.appendChild(lbl);
-    li.appendChild(left);
-
-    if (score !== null) {
-      const sc = document.createElement('span');
-      sc.className = 'inspector-score';
-      sc.textContent = score.toFixed(2);
-      li.appendChild(sc);
-    }
-
-    const editBtn = document.createElement('button');
-    editBtn.className = 'inspector-edit-btn';
-    editBtn.textContent = '✎';
-    editBtn.title = 'Rename or recolor';
-    editBtn.addEventListener('click', e => {
-      e.stopPropagation();
+    },
+    onTogglePin: (idx, nextLocked) => toggleSingleNodeLock(idx, nextLocked),
+    onEditItem: idx => {
+      if (!doc) return;
       const pos = renderer.worldToScreen(physics.x[idx], physics.y[idx], doc.view);
       openPopover(idx, Math.max(250, pos.x), Math.max(50, pos.y));
-    });
-    li.appendChild(editBtn);
-
-    li.addEventListener('mouseenter', () => { runtime.inspectorHoverIndex = idx; });
-    li.addEventListener('mouseleave', () => {
+    },
+    onHoverItem: idx => { runtime.inspectorHoverIndex = idx; },
+    onLeaveItem: idx => {
       if (runtime.inspectorHoverIndex === idx) runtime.inspectorHoverIndex = -1;
-    });
-    li.addEventListener('click', () => {
-      toggleSingleNodeLock(idx, !isLocked);
-    });
+    },
+    onToggleCommonOnly: () => {
+      if (!doc) return;
+      doc.view.commonOnly = !doc.view.commonOnly;
+      renderInspector();
+      markDirty();
+    },
+    onUnlockAll: () => {
+      if (!doc) return;
+      for (const n of doc.nodes) n.locked = false;
+      syncPhysicsLocks();
+      if (runtime.movedWhilePinned.size > 0) {
+        runtime.movedWhilePinned.clear();
+        physics.wake(1.0);
+      }
+      recordHistory();
+      markDirty();
+      renderInspector();
+      scoreEditor.refresh();
+      updateTopInfoText();
+    },
+  });
 
-    return li;
+  function renderInspector() {
+    inspectorPanel.render();
   }
 
   function toggleSingleNodeLock(idx, forceState = null) {
@@ -5144,28 +5359,37 @@ function bootApp() {
     markDirty();
   }
 
+  function nextVisibleSpotlightIndex(startIdx) {
+    if (!doc || doc.nodes.length === 0) return -1;
+    const n = doc.nodes.length;
+    const mask = runtime.visibleMask;
+    for (let step = 0; step < n; step++) {
+      const idx = (startIdx + step) % n;
+      if (!mask || mask[idx]) return idx;
+    }
+    return -1;
+  }
+
   function toggleAnimate() {
     if (!doc) return;
     runtime.animating = !runtime.animating;
-    runtime.animateIndex = runtime.animating ? 0 : -1;
+    runtime.animateIndex = runtime.animating ? nextVisibleSpotlightIndex(0) : -1;
     runtime.animateTick = 0;
-    if (runtime.animating && doc.nodes.length > 0) {
+    if (runtime.animating && runtime.animateIndex >= 0) {
       spotlightBell.unlock();
-      spotlightBell.ring(doc.nodes[0], doc);
+      spotlightBell.ring(doc.nodes[runtime.animateIndex], doc);
     }
     syncChromeFromDoc();
   }
 
   function toggleInspectorPanel() {
-    showInspector = !showInspector;
-    els.inspector.classList.toggle('open', showInspector);
-    els.btnInspector.classList.toggle('active', showInspector);
+    inspectorPanel.toggle();
   }
 
   function toggleControlsBar() {
     showControls = !showControls;
     els.bottomBar.classList.toggle('collapsed', !showControls);
-    els.inspector.classList.toggle('bar-hidden', !showControls);
+    inspectorPanel.setBottomBarHidden(!showControls);
     els.helpOverlay.classList.toggle('bar-hidden', !showControls);
     els.btnControls.classList.toggle('active', showControls);
   }
@@ -5276,7 +5500,7 @@ function bootApp() {
       return;
     }
 
-    const hit = renderer.hitTest(sx, sy, doc, physics);
+    const hit = renderer.hitTest(sx, sy, doc, physics, runtime.visibleMask);
     if (hit !== -1) {
       runtime.draggingIndex = hit;
       runtime.dragMoved = false;
@@ -5339,7 +5563,7 @@ function bootApp() {
       return;
     }
 
-    const hit = renderer.hitTest(sx, sy, doc, physics);
+    const hit = renderer.hitTest(sx, sy, doc, physics, runtime.visibleMask);
     if (hit !== runtime.hoveredIndex) {
       runtime.hoveredIndex = hit;
       updateTopInfoText();
@@ -5394,7 +5618,7 @@ function bootApp() {
   canvas.addEventListener('dblclick', e => {
     if (!doc) return;
     const rect = canvas.getBoundingClientRect();
-    const hit = renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, doc, physics);
+    const hit = renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, doc, physics, runtime.visibleMask);
     if (hit !== -1) {
       toggleSingleNodeLock(hit);
     }
@@ -5404,7 +5628,7 @@ function bootApp() {
   canvas.addEventListener('contextmenu', e => {
     if (!doc) return;
     const rect = canvas.getBoundingClientRect();
-    const hit = renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, doc, physics);
+    const hit = renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, doc, physics, runtime.visibleMask);
     if (hit !== -1) {
       e.preventDefault();
       openPopover(hit, e.clientX, e.clientY);
@@ -5455,7 +5679,7 @@ function bootApp() {
 
   els.expSvg.addEventListener('click', () => {
     if (!doc) return;
-    exportSvg(doc, physics, renderer.width, renderer.height, displayFileName);
+    exportSvg(doc, physics, renderer.width, renderer.height, displayFileName, runtime.visibleMask);
     showToast('Exported vector SVG');
   });
   els.expPng.addEventListener('click', () => {
@@ -5522,28 +5746,6 @@ function bootApp() {
     markDirty();
   });
   els.btnAnimate.addEventListener('click', toggleAnimate);
-
-  els.inspectorSearch.addEventListener('input', renderInspector);
-  els.linkedHeading.addEventListener('click', () => {
-    if (!doc) return;
-    doc.view.commonOnly = !doc.view.commonOnly;
-    renderInspector();
-    markDirty();
-  });
-  els.btnUnlockAll.addEventListener('click', () => {
-    if (!doc) return;
-    for (const n of doc.nodes) n.locked = false;
-    syncPhysicsLocks();
-    if (runtime.movedWhilePinned.size > 0) {
-      runtime.movedWhilePinned.clear();
-      physics.wake(1.0);
-    }
-    recordHistory();
-    markDirty();
-    renderInspector();
-    scoreEditor.refresh();
-    updateTopInfoText();
-  });
 
   // --- Drag & Drop files onto window ---
   let dragDepth = 0;
@@ -5628,6 +5830,7 @@ function bootApp() {
       if (!els.exportMenu.classList.contains('hidden')) { els.exportMenu.classList.add('hidden'); return; }
       if (scoreEditor.isOpen()) { scoreEditor.close(); return; }
       if (showHelp) { toggleHelpOverlay(); return; }
+      if (inspectorPanel.hasActiveFilter()) { inspectorPanel.clearFilter(); return; }
       return;
     }
 
@@ -5745,8 +5948,9 @@ function bootApp() {
         runtime.animateTick++;
         if (runtime.animateTick >= 22) {
           runtime.animateTick = 0;
-          runtime.animateIndex = (runtime.animateIndex + 1) % doc.nodes.length;
-          spotlightBell.ring(doc.nodes[runtime.animateIndex], doc);
+          const nextIdx = nextVisibleSpotlightIndex((runtime.animateIndex + 1) % doc.nodes.length);
+          runtime.animateIndex = nextIdx;
+          if (nextIdx >= 0) spotlightBell.ring(doc.nodes[nextIdx], doc);
         }
       }
 

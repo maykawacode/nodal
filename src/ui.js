@@ -9,7 +9,6 @@ import {
   applySymmetryMode,
   serializeDocument,
   deserializeDocument,
-  queryInspectorNeighbors,
 } from './document.js';
 import { HistoryStack } from './history.js';
 import {
@@ -32,6 +31,7 @@ import {
   SAMPLE_DATASET_CSV,
 } from './sample-data.js';
 import { ScoreEditor } from './editor.js';
+import { InspectorPanel } from './inspector.js';
 
 export function bootApp() {
   document.title = APP_CONFIG.name;
@@ -63,14 +63,6 @@ export function bootApp() {
     btnInspector: document.getElementById('btn-inspector'),
     btnControls: document.getElementById('btn-controls'),
     btnHelp: document.getElementById('btn-help'),
-    inspector: document.getElementById('inspector'),
-    inspectorSearch: document.getElementById('inspector-search'),
-    btnUnlockAll: document.getElementById('btn-unlock-all'),
-    lockedList: document.getElementById('locked-list'),
-    linkedSection: document.getElementById('linked-section'),
-    linkedHeading: document.getElementById('linked-heading'),
-    linkedList: document.getElementById('linked-list'),
-    allItemsList: document.getElementById('all-items-list'),
     helpOverlay: document.getElementById('help-overlay'),
     bottomBar: document.getElementById('bottom-bar'),
     chkNodes: document.getElementById('chk-nodes'),
@@ -117,7 +109,6 @@ export function bootApp() {
   let doc = null;
   let displayFileName = '';
   let dirty = false;
-  let showInspector = false;
   let showControls = true;
   let showHelp = false;
   let recoveryTimer = null;
@@ -145,6 +136,7 @@ export function bootApp() {
     editorFocusIndex: -1,
     editorPairIndex: -1,
     movedWhilePinned: new Set(),
+    visibleMask: null,
   };
 
   // --- Studio Confirm Dialog ---
@@ -375,6 +367,7 @@ export function bootApp() {
     els.btnExport.disabled = false;
 
     syncChromeFromDoc();
+    inspectorPanel.clearFilter();
     renderInspector();
     physics.syncToNodes(doc.nodes);
     history.reset(serializeDocument(doc));
@@ -434,112 +427,58 @@ export function bootApp() {
     els.scrubberBand.style.width = `${Math.max(0, (hi - lo) * 100)}%`;
   }
 
-  // --- Inspector Drawer ---
-  function renderInspector() {
-    if (!doc) return;
-    const query = els.inspectorSearch.value.trim().toLowerCase();
-    const lockedIndices = [];
-    for (let i = 0; i < doc.nodes.length; i++) {
-      if (doc.nodes[i].locked) lockedIndices.push(i);
-    }
-
-    // 1. Pinned items
-    els.btnUnlockAll.classList.toggle('hidden', lockedIndices.length === 0);
-    els.lockedList.innerHTML = '';
-    if (lockedIndices.length === 0) {
-      els.lockedList.innerHTML = '<li class="inspector-empty">Double-click an item on the map to pin it and see its connections</li>';
-    } else {
-      for (const idx of lockedIndices) {
-        els.lockedList.appendChild(makeInspectorRow(idx, null, true));
-      }
-    }
-
-    // 2. Linked neighbors of pinned items (Linked to Any vs Shared by All)
-    if (lockedIndices.length > 0) {
-      els.linkedSection.classList.remove('hidden');
-      els.linkedHeading.textContent = doc.view.commonOnly
-        ? 'Shared by All Pinned'
-        : 'Linked to Any Pinned';
-      const neighbors = queryInspectorNeighbors(doc, lockedIndices)
-        .filter(item => !query || doc.nodes[item.index].label.toLowerCase().includes(query));
-
-      els.linkedList.innerHTML = '';
-      if (neighbors.length === 0) {
-        els.linkedList.innerHTML = '<li class="inspector-empty">No linked items in this strength range</li>';
-      } else {
-        for (const item of neighbors) {
-          els.linkedList.appendChild(makeInspectorRow(item.index, item.score, false));
+  // --- Inspector Drawer (delegated to InspectorPanel) ---
+  const inspectorPanel = new InspectorPanel({
+    getDoc: () => doc,
+    onMaskChange: mask => {
+      runtime.visibleMask = mask;
+      if (mask) {
+        if (runtime.hoveredIndex >= 0 && !mask[runtime.hoveredIndex]) {
+          runtime.hoveredIndex = -1;
+          updateTopInfoText();
+        }
+        if (runtime.inspectorHoverIndex >= 0 && !mask[runtime.inspectorHoverIndex]) {
+          runtime.inspectorHoverIndex = -1;
+        }
+        if (runtime.popoverNodeIndex >= 0 && !mask[runtime.popoverNodeIndex]) {
+          closePopover();
         }
       }
-    } else {
-      els.linkedSection.classList.add('hidden');
-    }
-
-    // 3. Find other items (alphabetical)
-    const lockedSet = new Set(lockedIndices);
-    const others = doc.nodes
-      .map((n, idx) => ({ idx, label: n.label }))
-      .filter(o => !lockedSet.has(o.idx) && (!query || o.label.toLowerCase().includes(query)))
-      .sort((a, b) => a.label.localeCompare(b.label));
-
-    els.allItemsList.innerHTML = '';
-    if (others.length === 0) {
-      els.allItemsList.innerHTML = '<li class="inspector-empty">No matching items</li>';
-    } else {
-      for (const o of others) {
-        els.allItemsList.appendChild(makeInspectorRow(o.idx, null, false));
-      }
-    }
-  }
-
-  function makeInspectorRow(idx, score, isLocked) {
-    const node = doc.nodes[idx];
-    const li = document.createElement('li');
-    li.className = 'inspector-item';
-
-    const left = document.createElement('span');
-    left.className = 'inspector-item-left';
-
-    const dot = document.createElement('span');
-    dot.className = 'swatch-dot';
-    dot.style.background = node.customColor || node.autoColor;
-
-    const lbl = document.createElement('span');
-    lbl.className = 'inspector-label';
-    lbl.textContent = node.label;
-    lbl.title = node.label;
-
-    left.appendChild(dot);
-    left.appendChild(lbl);
-    li.appendChild(left);
-
-    if (score !== null) {
-      const sc = document.createElement('span');
-      sc.className = 'inspector-score';
-      sc.textContent = score.toFixed(2);
-      li.appendChild(sc);
-    }
-
-    const editBtn = document.createElement('button');
-    editBtn.className = 'inspector-edit-btn';
-    editBtn.textContent = '✎';
-    editBtn.title = 'Rename or recolor';
-    editBtn.addEventListener('click', e => {
-      e.stopPropagation();
+    },
+    onTogglePin: (idx, nextLocked) => toggleSingleNodeLock(idx, nextLocked),
+    onEditItem: idx => {
+      if (!doc) return;
       const pos = renderer.worldToScreen(physics.x[idx], physics.y[idx], doc.view);
       openPopover(idx, Math.max(250, pos.x), Math.max(50, pos.y));
-    });
-    li.appendChild(editBtn);
-
-    li.addEventListener('mouseenter', () => { runtime.inspectorHoverIndex = idx; });
-    li.addEventListener('mouseleave', () => {
+    },
+    onHoverItem: idx => { runtime.inspectorHoverIndex = idx; },
+    onLeaveItem: idx => {
       if (runtime.inspectorHoverIndex === idx) runtime.inspectorHoverIndex = -1;
-    });
-    li.addEventListener('click', () => {
-      toggleSingleNodeLock(idx, !isLocked);
-    });
+    },
+    onToggleCommonOnly: () => {
+      if (!doc) return;
+      doc.view.commonOnly = !doc.view.commonOnly;
+      renderInspector();
+      markDirty();
+    },
+    onUnlockAll: () => {
+      if (!doc) return;
+      for (const n of doc.nodes) n.locked = false;
+      syncPhysicsLocks();
+      if (runtime.movedWhilePinned.size > 0) {
+        runtime.movedWhilePinned.clear();
+        physics.wake(1.0);
+      }
+      recordHistory();
+      markDirty();
+      renderInspector();
+      scoreEditor.refresh();
+      updateTopInfoText();
+    },
+  });
 
-    return li;
+  function renderInspector() {
+    inspectorPanel.render();
   }
 
   function toggleSingleNodeLock(idx, forceState = null) {
@@ -759,28 +698,37 @@ export function bootApp() {
     markDirty();
   }
 
+  function nextVisibleSpotlightIndex(startIdx) {
+    if (!doc || doc.nodes.length === 0) return -1;
+    const n = doc.nodes.length;
+    const mask = runtime.visibleMask;
+    for (let step = 0; step < n; step++) {
+      const idx = (startIdx + step) % n;
+      if (!mask || mask[idx]) return idx;
+    }
+    return -1;
+  }
+
   function toggleAnimate() {
     if (!doc) return;
     runtime.animating = !runtime.animating;
-    runtime.animateIndex = runtime.animating ? 0 : -1;
+    runtime.animateIndex = runtime.animating ? nextVisibleSpotlightIndex(0) : -1;
     runtime.animateTick = 0;
-    if (runtime.animating && doc.nodes.length > 0) {
+    if (runtime.animating && runtime.animateIndex >= 0) {
       spotlightBell.unlock();
-      spotlightBell.ring(doc.nodes[0], doc);
+      spotlightBell.ring(doc.nodes[runtime.animateIndex], doc);
     }
     syncChromeFromDoc();
   }
 
   function toggleInspectorPanel() {
-    showInspector = !showInspector;
-    els.inspector.classList.toggle('open', showInspector);
-    els.btnInspector.classList.toggle('active', showInspector);
+    inspectorPanel.toggle();
   }
 
   function toggleControlsBar() {
     showControls = !showControls;
     els.bottomBar.classList.toggle('collapsed', !showControls);
-    els.inspector.classList.toggle('bar-hidden', !showControls);
+    inspectorPanel.setBottomBarHidden(!showControls);
     els.helpOverlay.classList.toggle('bar-hidden', !showControls);
     els.btnControls.classList.toggle('active', showControls);
   }
@@ -891,7 +839,7 @@ export function bootApp() {
       return;
     }
 
-    const hit = renderer.hitTest(sx, sy, doc, physics);
+    const hit = renderer.hitTest(sx, sy, doc, physics, runtime.visibleMask);
     if (hit !== -1) {
       runtime.draggingIndex = hit;
       runtime.dragMoved = false;
@@ -954,7 +902,7 @@ export function bootApp() {
       return;
     }
 
-    const hit = renderer.hitTest(sx, sy, doc, physics);
+    const hit = renderer.hitTest(sx, sy, doc, physics, runtime.visibleMask);
     if (hit !== runtime.hoveredIndex) {
       runtime.hoveredIndex = hit;
       updateTopInfoText();
@@ -1009,7 +957,7 @@ export function bootApp() {
   canvas.addEventListener('dblclick', e => {
     if (!doc) return;
     const rect = canvas.getBoundingClientRect();
-    const hit = renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, doc, physics);
+    const hit = renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, doc, physics, runtime.visibleMask);
     if (hit !== -1) {
       toggleSingleNodeLock(hit);
     }
@@ -1019,7 +967,7 @@ export function bootApp() {
   canvas.addEventListener('contextmenu', e => {
     if (!doc) return;
     const rect = canvas.getBoundingClientRect();
-    const hit = renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, doc, physics);
+    const hit = renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top, doc, physics, runtime.visibleMask);
     if (hit !== -1) {
       e.preventDefault();
       openPopover(hit, e.clientX, e.clientY);
@@ -1070,7 +1018,7 @@ export function bootApp() {
 
   els.expSvg.addEventListener('click', () => {
     if (!doc) return;
-    exportSvg(doc, physics, renderer.width, renderer.height, displayFileName);
+    exportSvg(doc, physics, renderer.width, renderer.height, displayFileName, runtime.visibleMask);
     showToast('Exported vector SVG');
   });
   els.expPng.addEventListener('click', () => {
@@ -1137,28 +1085,6 @@ export function bootApp() {
     markDirty();
   });
   els.btnAnimate.addEventListener('click', toggleAnimate);
-
-  els.inspectorSearch.addEventListener('input', renderInspector);
-  els.linkedHeading.addEventListener('click', () => {
-    if (!doc) return;
-    doc.view.commonOnly = !doc.view.commonOnly;
-    renderInspector();
-    markDirty();
-  });
-  els.btnUnlockAll.addEventListener('click', () => {
-    if (!doc) return;
-    for (const n of doc.nodes) n.locked = false;
-    syncPhysicsLocks();
-    if (runtime.movedWhilePinned.size > 0) {
-      runtime.movedWhilePinned.clear();
-      physics.wake(1.0);
-    }
-    recordHistory();
-    markDirty();
-    renderInspector();
-    scoreEditor.refresh();
-    updateTopInfoText();
-  });
 
   // --- Drag & Drop files onto window ---
   let dragDepth = 0;
@@ -1243,6 +1169,7 @@ export function bootApp() {
       if (!els.exportMenu.classList.contains('hidden')) { els.exportMenu.classList.add('hidden'); return; }
       if (scoreEditor.isOpen()) { scoreEditor.close(); return; }
       if (showHelp) { toggleHelpOverlay(); return; }
+      if (inspectorPanel.hasActiveFilter()) { inspectorPanel.clearFilter(); return; }
       return;
     }
 
@@ -1360,8 +1287,9 @@ export function bootApp() {
         runtime.animateTick++;
         if (runtime.animateTick >= 22) {
           runtime.animateTick = 0;
-          runtime.animateIndex = (runtime.animateIndex + 1) % doc.nodes.length;
-          spotlightBell.ring(doc.nodes[runtime.animateIndex], doc);
+          const nextIdx = nextVisibleSpotlightIndex((runtime.animateIndex + 1) % doc.nodes.length);
+          runtime.animateIndex = nextIdx;
+          if (nextIdx >= 0) spotlightBell.ring(doc.nodes[nextIdx], doc);
         }
       }
 
