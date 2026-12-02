@@ -16,22 +16,22 @@
   --bokraa: #292726;
   --tiara: #BAC1BE;
   --surface-canvas: #FFFFFF;
-  --drawer-bg: rgba(188, 184, 175, 0.88);
-  --drawer-border: rgba(86, 86, 85, 0.22);
-  --drawer-heading: #FFFFFF;
+  --drawer-bg: rgba(226, 222, 214, 0.86);
+  --drawer-border: rgba(86, 86, 85, 0.18);
+  --drawer-heading: #565655;
   --drawer-text: #292726;
-  --drawer-muted: #565655;
+  --drawer-muted: #6A6864;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace;
 }
 
 body.twilight {
   --surface-canvas: linear-gradient(180deg, #161A24 0%, #1E2330 58%, #312D38 82%, #463735 100%);
-  --drawer-bg: rgba(30, 35, 48, 0.88);
-  --drawer-border: rgba(232, 227, 216, 0.14);
+  --drawer-bg: rgba(48, 55, 72, 0.86);
+  --drawer-border: rgba(232, 227, 216, 0.16);
   --drawer-heading: #E8E3D8;
   --drawer-text: #E8E3D8;
-  --drawer-muted: #A6A198;
+  --drawer-muted: #B6B1A8;
 }
 
 *, *::before, *::after {
@@ -46,10 +46,16 @@ html, body {
   overflow: hidden;
   background: var(--surface-canvas);
   color: var(--bokraa);
-  font-family: var(--font-sans);
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   user-select: none;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
 }
 
 /* Canvas viewport */
@@ -93,7 +99,7 @@ html, body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .dirty-dot {
@@ -136,8 +142,8 @@ html, body {
   color: var(--linen);
   border: 1px solid rgba(232, 227, 216, 0.22);
   border-radius: 4px;
-  padding: 4px 9px;
-  font-size: 11px;
+  padding: 4px 8px;
+  font-size: 10.5px;
   font-family: inherit;
   cursor: pointer;
   line-height: 1.2;
@@ -183,7 +189,7 @@ html, body {
   position: absolute;
   top: 30px;
   right: 0;
-  min-width: 150px;
+  min-width: 176px;
   background: var(--linen);
   color: var(--bokraa);
   border: 1px solid var(--westar);
@@ -200,7 +206,7 @@ html, body {
   background: transparent;
   border: none;
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: 11px;
   font-family: inherit;
   color: var(--bokraa);
   border-radius: 4px;
@@ -243,7 +249,7 @@ html, body {
   align-items: center;
   gap: 5px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--bokraa);
 }
 
@@ -261,14 +267,14 @@ html, body {
 }
 
 .scrubber-caption {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--dark-gray);
   margin-right: 2px;
 }
 
 .scrubber-val {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   width: 30px;
   color: var(--bokraa);
 }
@@ -348,7 +354,7 @@ html, body {
   border: 1px solid var(--nickel);
   border-radius: 4px;
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-family: inherit;
   cursor: pointer;
 }
@@ -406,7 +412,50 @@ body.twilight .inspector-search {
 .inspector-scroll {
   flex: 1;
   overflow-y: auto;
-  padding-right: 2px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(86, 86, 85, 0.26) transparent;
+}
+
+.inspector-scroll::-webkit-scrollbar,
+.editor-matrix-container::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.inspector-scroll::-webkit-scrollbar-track,
+.editor-matrix-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.inspector-scroll::-webkit-scrollbar-thumb,
+.editor-matrix-container::-webkit-scrollbar-thumb {
+  background: rgba(86, 86, 85, 0.24);
+  border-radius: 999px;
+}
+
+.inspector-scroll::-webkit-scrollbar-thumb:hover,
+.editor-matrix-container::-webkit-scrollbar-thumb:hover {
+  background: rgba(86, 86, 85, 0.46);
+}
+
+.inspector-scroll::-webkit-scrollbar-button,
+.editor-matrix-container::-webkit-scrollbar-button {
+  display: none;
+}
+
+body.twilight .inspector-scroll {
+  scrollbar-color: rgba(232, 227, 216, 0.22) transparent;
+}
+
+body.twilight .inspector-scroll::-webkit-scrollbar-thumb,
+body.twilight .editor-matrix-container::-webkit-scrollbar-thumb {
+  background: rgba(232, 227, 216, 0.22);
+}
+
+body.twilight .inspector-scroll::-webkit-scrollbar-thumb:hover,
+body.twilight .editor-matrix-container::-webkit-scrollbar-thumb:hover {
+  background: rgba(232, 227, 216, 0.42);
 }
 
 .inspector-section {
@@ -459,7 +508,7 @@ body.twilight .inspector-search {
   padding: 3px 5px;
   border-radius: 3px;
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.35;
 }
 
@@ -575,9 +624,9 @@ body.twilight .inspector-item:hover {
 
 .help-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(155px, 1fr));
-  gap: 5px 18px;
-  font-size: 11px;
+  grid-template-columns: repeat(4, minmax(165px, 1fr));
+  gap: 5px 16px;
+  font-size: 10.5px;
 }
 
 .help-overlay kbd {
@@ -661,7 +710,7 @@ body.twilight .onboarding-action { background: var(--linen); color: var(--bokraa
 .onboarding-close:hover { color: var(--bokraa); }
 body.twilight .onboarding-close { color: var(--nickel); }
 
-/* Welcome Empty State */
+/* Welcome Empty State (keeps warm sans-serif landing card typography) */
 .welcome-overlay {
   position: fixed;
   inset: 36px 0 38px 0;
@@ -670,6 +719,9 @@ body.twilight .onboarding-close { color: var(--nickel); }
   justify-content: center;
   z-index: 15;
   pointer-events: auto;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: 0;
 }
 .welcome-overlay.hidden { display: none; }
 
