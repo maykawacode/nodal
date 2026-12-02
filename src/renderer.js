@@ -12,6 +12,20 @@ export class CanvasRenderer {
     this.width = 800;
     this.height = 600;
     this.dpr = 1;
+    this._twilightGrad = null;
+    this._twilightGradH = 0;
+  }
+
+  _getTwilightFill(height) {
+    if (!this._twilightGrad || this._twilightGradH !== height) {
+      const grad = this.ctx.createLinearGradient(0, 0, 0, height);
+      for (const [stop, color] of PALETTE.twilightStops) {
+        grad.addColorStop(stop, color);
+      }
+      this._twilightGrad = grad;
+      this._twilightGradH = height;
+    }
+    return this._twilightGrad;
   }
 
   resize() {
@@ -93,8 +107,8 @@ export class CanvasRenderer {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Background
-    ctx.fillStyle = view.twilight ? PALETTE.twilightBg : PALETTE.lightBg;
+    // Background (crisp white in Light mode, mellow horizon gradient in Twilight)
+    ctx.fillStyle = view.twilight ? this._getTwilightFill(height) : PALETTE.lightBg;
     ctx.fillRect(0, 0, width, height);
 
     // World transform

@@ -18,8 +18,8 @@
 }
 
 body.twilight {
-  --surface-canvas: #242221;
-  --drawer-bg: rgba(48, 45, 43, 0.9);
+  --surface-canvas: linear-gradient(180deg, #161A24 0%, #1E2330 58%, #312D38 82%, #463735 100%);
+  --drawer-bg: rgba(30, 35, 48, 0.88);
   --drawer-border: rgba(232, 227, 216, 0.14);
   --drawer-heading: #E8E3D8;
   --drawer-text: #E8E3D8;

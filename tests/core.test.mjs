@@ -178,6 +178,11 @@ test('CSV export and vector SVG export produce valid output', () => {
   assert.ok(svg.includes('<circle '));
   assert.ok(svg.includes('<line '));
   assert.ok(svg.includes('lay out plans'));
+
+  doc.view.twilight = true;
+  const twilightSvg = buildSvgString(doc, physics, 1000, 700);
+  assert.ok(twilightSvg.includes('<linearGradient id="twilight-bg"'));
+  assert.ok(twilightSvg.includes('fill="url(#twilight-bg)"'));
 });
 
 test('inline editor document APIs enforce <=20 item cap, min 2 items, and re-index edges accurately', () => {

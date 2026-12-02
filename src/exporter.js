@@ -36,7 +36,6 @@ function scoreToWeight(score) {
  */
 export function buildSvgString(doc, physics, width, height) {
   const view = doc.view;
-  const bg = view.twilight ? PALETTE.twilightBg : PALETTE.lightBg;
   const labelFill = view.twilight ? '#F4F1EA' : '#1E1D1B';
   const neutralEdge = view.twilight ? '#8B877E' : '#B5B1A8';
 
@@ -48,12 +47,19 @@ export function buildSvgString(doc, physics, width, height) {
   lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
   lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
   lines.push(`  <defs>`);
+  if (view.twilight) {
+    lines.push(`    <linearGradient id="twilight-bg" x1="0" y1="0" x2="0" y2="1">`);
+    for (const [stop, color] of PALETTE.twilightStops) {
+      lines.push(`      <stop offset="${Math.round(stop * 100)}%" stop-color="${color}"/>`);
+    }
+    lines.push(`    </linearGradient>`);
+  }
   lines.push(`    <filter id="node-glow" x="-60%" y="-60%" width="220%" height="220%">`);
   lines.push(`      <feGaussianBlur stdDeviation="8" result="blur"/>`);
   lines.push(`      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>`);
   lines.push(`    </filter>`);
   lines.push(`  </defs>`);
-  lines.push(`  <rect width="100%" height="100%" fill="${bg}"/>`);
+  lines.push(`  <rect width="100%" height="100%" fill="${view.twilight ? 'url(#twilight-bg)' : PALETTE.lightBg}"/>`);
   lines.push(`  <g transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${z.toFixed(4)})">`);
 
   // Edges

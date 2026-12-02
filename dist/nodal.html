@@ -26,8 +26,8 @@
 }
 
 body.twilight {
-  --surface-canvas: #242221;
-  --drawer-bg: rgba(48, 45, 43, 0.9);
+  --surface-canvas: linear-gradient(180deg, #161A24 0%, #1E2330 58%, #312D38 82%, #463735 100%);
+  --drawer-bg: rgba(30, 35, 48, 0.88);
   --drawer-border: rgba(232, 227, 216, 0.14);
   --drawer-heading: #E8E3D8;
   --drawer-text: #E8E3D8;
@@ -1696,7 +1696,13 @@ const PALETTE = {
   bokraaGray: '#292726',
   tiara: '#BAC1BE',
   lightBg: '#FFFFFF',
-  twilightBg: '#242221',
+  twilightBg: '#1C202B',
+  twilightStops: [
+    [0.0, '#161A24'],  // calm deep twilight sky
+    [0.58, '#1E2330'], // quiet dusk slate
+    [0.82, '#312D38'], // soft horizon mauve-slate
+    [1.0, '#463735'],  // mellow warm horizon glow
+  ],
   neutralNode: '#DCDCDC',
   uniformNode: '#464646',
 };
@@ -3222,7 +3228,6 @@ function scoreToWeight(score) {
  */
 function buildSvgString(doc, physics, width, height) {
   const view = doc.view;
-  const bg = view.twilight ? PALETTE.twilightBg : PALETTE.lightBg;
   const labelFill = view.twilight ? '#F4F1EA' : '#1E1D1B';
   const neutralEdge = view.twilight ? '#8B877E' : '#B5B1A8';
 
@@ -3234,12 +3239,19 @@ function buildSvgString(doc, physics, width, height) {
   lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
   lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
   lines.push(`  <defs>`);
+  if (view.twilight) {
+    lines.push(`    <linearGradient id="twilight-bg" x1="0" y1="0" x2="0" y2="1">`);
+    for (const [stop, color] of PALETTE.twilightStops) {
+      lines.push(`      <stop offset="${Math.round(stop * 100)}%" stop-color="${color}"/>`);
+    }
+    lines.push(`    </linearGradient>`);
+  }
   lines.push(`    <filter id="node-glow" x="-60%" y="-60%" width="220%" height="220%">`);
   lines.push(`      <feGaussianBlur stdDeviation="8" result="blur"/>`);
   lines.push(`      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>`);
   lines.push(`    </filter>`);
   lines.push(`  </defs>`);
-  lines.push(`  <rect width="100%" height="100%" fill="${bg}"/>`);
+  lines.push(`  <rect width="100%" height="100%" fill="${view.twilight ? 'url(#twilight-bg)' : PALETTE.lightBg}"/>`);
   lines.push(`  <g transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${z.toFixed(4)})">`);
 
   // Edges
@@ -3344,6 +3356,20 @@ class CanvasRenderer {
     this.width = 800;
     this.height = 600;
     this.dpr = 1;
+    this._twilightGrad = null;
+    this._twilightGradH = 0;
+  }
+
+  _getTwilightFill(height) {
+    if (!this._twilightGrad || this._twilightGradH !== height) {
+      const grad = this.ctx.createLinearGradient(0, 0, 0, height);
+      for (const [stop, color] of PALETTE.twilightStops) {
+        grad.addColorStop(stop, color);
+      }
+      this._twilightGrad = grad;
+      this._twilightGradH = height;
+    }
+    return this._twilightGrad;
   }
 
   resize() {
@@ -3425,8 +3451,8 @@ class CanvasRenderer {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Background
-    ctx.fillStyle = view.twilight ? PALETTE.twilightBg : PALETTE.lightBg;
+    // Background (crisp white in Light mode, mellow horizon gradient in Twilight)
+    ctx.fillStyle = view.twilight ? this._getTwilightFill(height) : PALETTE.lightBg;
     ctx.fillRect(0, 0, width, height);
 
     // World transform
