@@ -8,11 +8,11 @@
   --bokraa: #292726;
   --tiara: #BAC1BE;
   --surface-canvas: #FFFFFF;
-  --drawer-bg: rgba(226, 222, 214, 0.86);
-  --drawer-border: rgba(86, 86, 85, 0.18);
-  --drawer-heading: #565655;
-  --drawer-text: #292726;
-  --drawer-muted: #6A6864;
+  --drawer-bg: rgba(222, 222, 222, 0.86);
+  --drawer-border: rgba(0, 0, 0, 0.14);
+  --drawer-heading: #555555;
+  --drawer-text: #262626;
+  --drawer-muted: #666666;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace;
 }
@@ -217,9 +217,11 @@ button, input, select, textarea {
   right: 0;
   bottom: 0;
   height: 38px;
-  background: var(--linen);
-  border-top: 1px solid var(--westar);
-  color: var(--bokraa);
+  background: var(--drawer-bg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-top: 1px solid var(--drawer-border);
+  color: var(--drawer-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -246,7 +248,7 @@ button, input, select, textarea {
   gap: 5px;
   cursor: pointer;
   font-size: 11px;
-  color: var(--bokraa);
+  color: var(--drawer-text);
 }
 
 .check-toggle input {
@@ -264,7 +266,7 @@ button, input, select, textarea {
 
 .scrubber-caption {
   font-size: 10.5px;
-  color: var(--dark-gray);
+  color: var(--drawer-muted);
   margin-right: 2px;
 }
 
@@ -272,7 +274,7 @@ button, input, select, textarea {
   font-family: var(--font-mono);
   font-size: 10.5px;
   width: 30px;
-  color: var(--bokraa);
+  color: var(--drawer-text);
 }
 .scrubber-val.low { text-align: right; }
 .scrubber-val.high { text-align: left; }
@@ -291,7 +293,7 @@ button, input, select, textarea {
   right: 0;
   top: 50%;
   height: 1px;
-  background: var(--bokraa);
+  background: var(--drawer-text);
   transform: translateY(-50%);
 }
 
@@ -310,7 +312,7 @@ button, input, select, textarea {
   width: 2px;
   height: 2px;
   border-radius: 50%;
-  background: var(--bokraa);
+  background: var(--drawer-text);
 }
 
 .scrubber-band {
@@ -336,6 +338,22 @@ button, input, select, textarea {
 .scrubber-handle.dragging,
 .scrubber-handle:hover {
   background: var(--dark-gray);
+}
+
+body.twilight .check-toggle input { accent-color: var(--linen); }
+body.twilight .scrubber-band { background: rgba(232, 227, 216, 0.34); }
+body.twilight .scrubber-handle { background: var(--linen); border-color: var(--bokraa); }
+body.twilight .scrubber-handle.dragging,
+body.twilight .scrubber-handle:hover { background: #FFFFFF; }
+body.twilight .bottom-bar .pill-btn {
+  color: var(--linen);
+  border-color: rgba(232, 227, 216, 0.28);
+}
+body.twilight .bottom-bar .pill-btn:hover { background: rgba(255, 255, 255, 0.12); }
+body.twilight .bottom-bar .pill-btn.active {
+  background: var(--linen);
+  color: var(--bokraa);
+  border-color: var(--linen);
 }
 
 .pill-group {
@@ -550,10 +568,12 @@ body.twilight .inspector-item:hover {
   left: 0;
   right: 0;
   bottom: 38px;
-  background: rgba(232, 227, 216, 0.96);
-  border-top: 1px solid var(--nickel);
+  background: var(--drawer-bg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-top: 1px solid var(--drawer-border);
   box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.1);
-  color: var(--bokraa);
+  color: var(--drawer-text);
   padding: 14px 24px 16px;
   z-index: 24;
   display: flex;
@@ -622,9 +642,9 @@ body.twilight .inspector-item:hover {
 }
 
 body.twilight .help-overlay {
-  background: rgba(48, 45, 43, 0.96);
-  color: var(--linen);
-  border-top-color: rgba(232, 227, 216, 0.18);
+  background: var(--drawer-bg);
+  color: var(--drawer-text);
+  border-top-color: var(--drawer-border);
 }
 body.twilight .help-section-title,
 body.twilight .help-beat span { color: var(--nickel); }
