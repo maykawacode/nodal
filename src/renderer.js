@@ -59,11 +59,9 @@ export class CanvasRenderer {
     return node.autoDiameter;
   }
 
-  getNodeHex(node, view, isActive) {
-    if (view.uniformSize && !isActive && !node.customColor) return PALETTE.uniformNode;
-    if (node.customColor) return node.customColor;
-    if (view.showColors || isActive) return node.autoColor;
-    return PALETTE.neutralNode;
+  getNodeHex(node, view) {
+    if (!view.showColors) return PALETTE.neutralNode;
+    return node.customColor || node.autoColor;
   }
 
   /**

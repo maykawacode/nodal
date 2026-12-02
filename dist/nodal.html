@@ -18,8 +18,8 @@
   --surface-canvas: #FFFFFF;
   --topbar-bg: #3D3D3D;
   --topbar-text: #EBEBEB;
-  --drawer-bg: rgba(222, 222, 222, 0.86);
-  --drawer-border: rgba(0, 0, 0, 0.14);
+  --drawer-bg: #E2E2E2;
+  --drawer-border: #C4C4C4;
   --drawer-heading: #555555;
   --drawer-text: #262626;
   --drawer-muted: #666666;
@@ -29,10 +29,10 @@
 
 body.twilight {
   --surface-canvas: linear-gradient(180deg, #161A24 0%, #1E2330 58%, #312D38 82%, #463735 100%);
-  --topbar-bg: rgba(24, 28, 38, 0.94);
+  --topbar-bg: #181C26;
   --topbar-text: #E8E3D8;
-  --drawer-bg: rgba(48, 55, 72, 0.86);
-  --drawer-border: rgba(232, 227, 216, 0.16);
+  --drawer-bg: #2D3444;
+  --drawer-border: #434B5E;
   --drawer-heading: #E8E3D8;
   --drawer-text: #E8E3D8;
   --drawer-muted: #B6B1A8;
@@ -230,8 +230,6 @@ button, input, select, textarea {
   bottom: 0;
   height: 38px;
   background: var(--drawer-bg);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border-top: 1px solid var(--drawer-border);
   color: var(--drawer-text);
   display: flex;
@@ -397,8 +395,6 @@ body.twilight .bottom-bar .pill-btn.active {
   left: 0;
   width: 236px;
   background: var(--drawer-bg);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border-right: 1px solid var(--drawer-border);
   color: var(--drawer-text);
   display: flex;
@@ -424,14 +420,14 @@ body.twilight .bottom-bar .pill-btn.active {
   margin-bottom: 16px;
   border: 1px solid var(--drawer-border);
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.72);
+  background: #F7F7F7;
   color: var(--bokraa);
   font-size: 11px;
   font-family: inherit;
   outline: none;
 }
 body.twilight .inspector-search {
-  background: rgba(255, 255, 255, 0.1);
+  background: #3D4557;
   color: var(--linen);
 }
 
@@ -581,8 +577,6 @@ body.twilight .inspector-item:hover {
   right: 0;
   bottom: 38px;
   background: var(--drawer-bg);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border-top: 1px solid var(--drawer-border);
   box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.1);
   color: var(--drawer-text);
@@ -646,7 +640,7 @@ body.twilight .inspector-item:hover {
   margin-right: 3px;
   font-family: var(--font-mono);
   font-size: 10px;
-  background: rgba(255, 255, 255, 0.78);
+  background: #F5F5F5;
   border: 1px solid var(--nickel);
   border-radius: 3px;
   text-align: center;
@@ -660,10 +654,10 @@ body.twilight .help-overlay {
 }
 body.twilight .help-section-title,
 body.twilight .help-beat span { color: var(--nickel); }
-body.twilight .help-beats { border-bottom-color: rgba(232, 227, 216, 0.14); }
+body.twilight .help-beats { border-bottom-color: var(--drawer-border); }
 body.twilight .help-overlay kbd {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(232, 227, 216, 0.24);
+  background: #3D4557;
+  border-color: #545D73;
   color: var(--linen);
 }
 
@@ -678,9 +672,9 @@ body.twilight .help-overlay kbd {
   align-items: center;
   gap: 10px;
   padding: 5px 10px 5px 12px;
-  background: rgba(232, 227, 216, 0.94);
-  color: var(--bokraa);
-  border: 1px solid var(--nickel);
+  background: var(--drawer-bg);
+  color: var(--drawer-text);
+  border: 1px solid var(--drawer-border);
   border-radius: 999px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
   font-size: 11px;
@@ -688,9 +682,9 @@ body.twilight .help-overlay kbd {
 }
 .onboarding-strip.hidden { display: none; }
 body.twilight .onboarding-strip {
-  background: rgba(48, 45, 43, 0.94);
-  color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.2);
+  background: var(--drawer-bg);
+  color: var(--drawer-text);
+  border-color: var(--drawer-border);
 }
 
 .onboarding-action {
@@ -738,16 +732,16 @@ body.twilight .onboarding-close { color: var(--nickel); }
 .welcome-card {
   max-width: 490px;
   padding: 28px 32px;
-  background: rgba(255, 255, 255, 0.95);
+  background: #FFFFFF;
   border: 1px solid var(--westar);
   border-radius: 10px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
   text-align: center;
 }
 body.twilight .welcome-card {
-  background: rgba(48, 45, 43, 0.96);
+  background: #302D2B;
   color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.16);
+  border-color: #4A4643;
 }
 
 .welcome-eyebrow {
@@ -925,26 +919,26 @@ body.twilight .welcome-hints { color: var(--nickel); }
 }
 
 body.twilight .node-popover {
-  background: rgba(48, 45, 43, 0.96);
+  background: #302D2B;
   color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.18);
+  border-color: #4A4643;
 }
 body.twilight .node-popover .popover-label { color: var(--nickel); }
 body.twilight .node-popover .popover-input {
-  background: rgba(255, 255, 255, 0.09);
+  background: #3E3B38;
   color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.22);
+  border-color: #56524E;
 }
-body.twilight .node-popover .popover-footer { border-top-color: rgba(232, 227, 216, 0.14); }
+body.twilight .node-popover .popover-footer { border-top-color: #44403D; }
 body.twilight .node-popover .pill-btn {
   color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.24);
+  border-color: #56524E;
 }
-body.twilight .node-popover .pill-btn:hover { background: rgba(255, 255, 255, 0.1); }
+body.twilight .node-popover .pill-btn:hover { background: #3E3B38; }
 body.twilight .node-popover .swatch-auto {
-  background: rgba(255, 255, 255, 0.1);
+  background: #3E3B38;
   color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.24);
+  border-color: #56524E;
 }
 body.twilight .node-popover .swatch-btn.selected { border-color: var(--linen); }
 
@@ -1169,7 +1163,7 @@ body.twilight .node-popover .swatch-btn.selected { border-color: var(--linen); }
 }
 
 .matrix-diag {
-  background: rgba(188, 184, 175, 0.24);
+  background: #ECEAE5;
   color: var(--nickel);
   font-size: 10.5px;
 }
@@ -1243,7 +1237,7 @@ body.twilight .node-popover .swatch-btn.selected { border-color: var(--linen); }
 }
 
 .matrix-add-blank {
-  background: rgba(232, 227, 216, 0.3);
+  background: #F4F2ED;
   color: var(--dark-gray);
   font-size: 10.5px;
   font-style: italic;
@@ -1296,42 +1290,42 @@ body.twilight .node-popover .swatch-btn.selected { border-color: var(--linen); }
 
 /* Editor Dialog Twilight Mode */
 body.twilight .editor-dialog {
-  background: rgba(48, 45, 43, 0.96);
+  background: #302D2B;
   color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.18);
+  border-color: #4A4643;
 }
-body.twilight .editor-header { border-bottom-color: rgba(232, 227, 216, 0.14); }
-body.twilight .editor-footer { border-top-color: rgba(232, 227, 216, 0.14); }
+body.twilight .editor-header { border-bottom-color: #44403D; }
+body.twilight .editor-footer { border-top-color: #44403D; }
 body.twilight .editor-dialog .popover-label,
 body.twilight .editor-summary,
 body.twilight .editor-matrix-hint,
 body.twilight .editor-overcap-text,
 body.twilight .editor-close-btn { color: var(--nickel); }
-body.twilight .editor-close-btn:hover { background: rgba(255, 255, 255, 0.1); color: var(--linen); }
+body.twilight .editor-close-btn:hover { background: #3E3B38; color: var(--linen); }
 body.twilight .editor-count-badge {
-  background: rgba(255, 255, 255, 0.1);
+  background: #3E3B38;
   color: var(--linen);
 }
 body.twilight .editor-count-badge.over-cap {
-  background: rgba(217, 79, 79, 0.25);
+  background: #532D2D;
   color: #F4A6A6;
 }
 body.twilight .editor-dialog .popover-input {
-  background: rgba(255, 255, 255, 0.09);
+  background: #3E3B38;
   color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.22);
+  border-color: #56524E;
 }
 body.twilight .editor-dialog .pill-btn {
   color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.24);
+  border-color: #56524E;
 }
-body.twilight .editor-dialog .pill-btn:hover { background: rgba(255, 255, 255, 0.1); }
+body.twilight .editor-dialog .pill-btn:hover { background: #3E3B38; }
 body.twilight .editor-matrix-container {
-  background: rgba(24, 22, 21, 0.72);
-  border-color: rgba(232, 227, 216, 0.18);
+  background: #1F1D1C;
+  border-color: #4A4643;
 }
 body.twilight .editor-matrix-table th,
-body.twilight .editor-matrix-table td { border-color: rgba(232, 227, 216, 0.12); }
+body.twilight .editor-matrix-table td { border-color: #3D3936; }
 body.twilight .matrix-corner,
 body.twilight .matrix-col-hdr,
 body.twilight .matrix-row-hdr,
@@ -1348,16 +1342,16 @@ body.twilight .matrix-add-input:focus {
   box-shadow: inset 0 0 0 1.5px var(--linen);
 }
 body.twilight .matrix-del-btn { color: var(--nickel); }
-body.twilight .matrix-del-btn:hover { color: #F4A6A6; background: rgba(217, 79, 79, 0.22); }
-body.twilight .matrix-diag { background: rgba(255, 255, 255, 0.04); color: rgba(232, 227, 216, 0.25); }
+body.twilight .matrix-del-btn:hover { color: #F4A6A6; background: #532D2D; }
+body.twilight .matrix-diag { background: #282524; color: #5C5854; }
 body.twilight .matrix-input { color: var(--linen); }
-body.twilight .matrix-input::placeholder { color: rgba(232, 227, 216, 0.28); }
+body.twilight .matrix-input::placeholder { color: #5C5854; }
 body.twilight .matrix-input:focus {
-  background: rgba(48, 45, 43, 0.98);
+  background: #302D2B;
   box-shadow: inset 0 0 0 1.5px var(--linen);
 }
 body.twilight .matrix-add-blank {
-  background: rgba(255, 255, 255, 0.03);
+  background: #252321;
   color: var(--nickel);
 }
 
@@ -1408,17 +1402,17 @@ body.twilight .matrix-add-blank {
 }
 
 body.twilight .confirm-card {
-  background: rgba(48, 45, 43, 0.98);
+  background: #302D2B;
   color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.18);
+  border-color: #4A4643;
 }
 body.twilight .confirm-message { color: var(--nickel); }
-body.twilight .confirm-card .popover-footer { border-top-color: rgba(232, 227, 216, 0.14); }
+body.twilight .confirm-card .popover-footer { border-top-color: #44403D; }
 body.twilight .confirm-card .pill-btn {
   color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.24);
+  border-color: #56524E;
 }
-body.twilight .confirm-card .pill-btn:hover { background: rgba(255, 255, 255, 0.1); }
+body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
 
 /* Drop target highlight */
 .drop-overlay {
@@ -3373,10 +3367,8 @@ function xmlEscape(str) {
 }
 
 function getNodeColor(node, doc) {
-  if (doc.view.uniformSize) return PALETTE.uniformNode;
-  if (node.customColor) return node.customColor;
-  if (doc.view.showColors || node.locked) return node.autoColor;
-  return PALETTE.neutralNode;
+  if (!doc.view.showColors) return PALETTE.neutralNode;
+  return node.customColor || node.autoColor;
 }
 
 function getNodeDiameter(node, doc) {
@@ -3572,11 +3564,9 @@ class CanvasRenderer {
     return node.autoDiameter;
   }
 
-  getNodeHex(node, view, isActive) {
-    if (view.uniformSize && !isActive && !node.customColor) return PALETTE.uniformNode;
-    if (node.customColor) return node.customColor;
-    if (view.showColors || isActive) return node.autoColor;
-    return PALETTE.neutralNode;
+  getNodeHex(node, view) {
+    if (!view.showColors) return PALETTE.neutralNode;
+    return node.customColor || node.autoColor;
   }
 
   /**

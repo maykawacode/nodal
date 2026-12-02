@@ -186,6 +186,19 @@ test('CSV export and vector SVG export produce valid output', () => {
   const twilightSvg = buildSvgString(doc, physics, 1000, 700);
   assert.ok(twilightSvg.includes('<linearGradient id="twilight-bg"'));
   assert.ok(twilightSvg.includes('fill="url(#twilight-bg)"'));
+
+  // Uniform size keeps colors visible; hiding colors strips both auto and custom colors
+  doc.nodes[0].customColor = '#E07A38';
+  doc.nodes[0].locked = true;
+  doc.view.uniformSize = true;
+  doc.view.showColors = true;
+  const uniformColoredSvg = buildSvgString(doc, physics, 1000, 700);
+  assert.ok(uniformColoredSvg.includes('fill="#E07A38"'), 'uniform size keeps custom color visible');
+
+  doc.view.showColors = false;
+  const noColorsSvg = buildSvgString(doc, physics, 1000, 700);
+  assert.ok(!noColorsSvg.includes('fill="#E07A38"'), 'hiding colors hides manual custom colors too');
+  assert.ok(noColorsSvg.includes('fill="#DCDCDC"'), 'hidden colors render neutral gray');
 });
 
 test('inline editor document APIs enforce <=20 item cap, min 2 items, and re-index edges accurately', () => {

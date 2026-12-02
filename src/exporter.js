@@ -15,10 +15,8 @@ function xmlEscape(str) {
 }
 
 function getNodeColor(node, doc) {
-  if (doc.view.uniformSize) return PALETTE.uniformNode;
-  if (node.customColor) return node.customColor;
-  if (doc.view.showColors || node.locked) return node.autoColor;
-  return PALETTE.neutralNode;
+  if (!doc.view.showColors) return PALETTE.neutralNode;
+  return node.customColor || node.autoColor;
 }
 
 function getNodeDiameter(node, doc) {
