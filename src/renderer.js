@@ -5,6 +5,132 @@
 import { PALETTE, PHYSICS_DEFAULTS } from './config.js';
 import { hexToRgb } from './document.js';
 
+/**
+ * Compute a comfortable camera { zoom, xpan, ypan } that fits ONLY the currently
+ * displayed items (honoring visibleMask, node radii, and screen-space labels)
+ * inside the unobstructed viewport area left by open bars/drawers.
+ * Returns null if no items are visible.
+ */
+export function computeFitView(doc, physics, viewport, options = {}) {
+  if (!doc || !physics || physics.n === 0) return null;
+  const n = Math.min(doc.nodes.length, physics.n);
+  const visibleMask = options.visibleMask || null;
+
+  const visible = [];
+  for (let i = 0; i < n; i++) {
+    if (!visibleMask || visibleMask[i]) visible.push(i);
+  }
+  if (visible.length === 0) return null;
+
+  const vw = Math.max(1, viewport?.width || 800);
+  const vh = Math.max(1, viewport?.height || 600);
+  const insets = viewport?.insets || {};
+  const insetLeft = Math.max(0, insets.left || 0);
+  const insetRight = Math.max(0, insets.right || 0);
+  const insetTop = Math.max(0, insets.top || 0);
+  const insetBottom = Math.max(0, insets.bottom || 0);
+
+  const usableW = Math.max(60, vw - insetLeft - insetRight);
+  const usableH = Math.max(60, vh - insetTop - insetBottom);
+  const usableCenterX = insetLeft + usableW * 0.5;
+  const usableCenterY = insetTop + usableH * 0.5;
+
+  const fillRatio = options.fillRatio ?? 0.80;
+  const minMarginPx = options.minMarginPx ?? 32;
+  const minZoom = options.minZoom ?? 0.12;
+  const maxZoom = options.maxZoom ?? 1.8;
+  const singleItemZoom = options.singleItemZoom ?? 1.25;
+  const measureLabel = options.measureLabel || null;
+
+  // Comfortable inner target box so displayed items have breathing room on every edge
+  const targetW = Math.max(36, Math.min(usableW * fillRatio, usableW - minMarginPx * 2));
+  const targetH = Math.max(36, Math.min(usableH * fillRatio, usableH - minMarginPx * 2));
+
+  const view = doc.view || {};
+  const showNodes = view.showNodes !== false;
+  const showLabels = view.showLabels !== false;
+  const uniformSize = Boolean(view.uniformSize);
+  const minR = PHYSICS_DEFAULTS.minNodeSize * 0.5;
+  const labelHalfH = showLabels ? 8 : 0;
+
+  const items = visible.map(idx => {
+    const node = doc.nodes[idx];
+    const baseR = showNodes
+      ? (uniformSize ? minR : (node.autoDiameter || PHYSICS_DEFAULTS.minNodeSize) * 0.5)
+      : 0;
+    const labelW = showLabels
+      ? (measureLabel ? measureLabel(node.label) : String(node.label || '').length * 6.5)
+      : 0;
+    return {
+      x: physics.x[idx],
+      y: physics.y[idx],
+      baseR,
+      labelW,
+    };
+  });
+
+  function measureVisualBounds(z) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    const labelScale = z < 0.25 ? z / 0.25 : 1;
+    const lh = labelHalfH * labelScale;
+    for (let k = 0; k < items.length; k++) {
+      const it = items[k];
+      const sx = it.x * z;
+      const sy = it.y * z;
+      const sr = showNodes ? (uniformSize && z < 0.55 ? minR : it.baseR * z) : 0;
+      const lw = it.labelW * labelScale;
+      const left = sx - sr;
+      const right = sx + Math.max(sr, lw);
+      const top = sy - Math.max(sr, lh);
+      const bottom = sy + Math.max(sr, lh);
+      if (left < minX) minX = left;
+      if (right > maxX) maxX = right;
+      if (top < minY) minY = top;
+      if (bottom > maxY) maxY = bottom;
+    }
+    return {
+      minX,
+      maxX,
+      minY,
+      maxY,
+      width: maxX - minX,
+      height: maxY - minY,
+    };
+  }
+
+  const zoomCeiling = items.length === 1 ? Math.min(maxZoom, singleItemZoom) : maxZoom;
+  let zoom = zoomCeiling;
+  const atCeiling = measureVisualBounds(zoomCeiling);
+  if (atCeiling.width > targetW || atCeiling.height > targetH) {
+    const atFloor = measureVisualBounds(minZoom);
+    if (atFloor.width >= targetW || atFloor.height >= targetH) {
+      zoom = minZoom;
+    } else {
+      let lo = minZoom;
+      let hi = zoomCeiling;
+      for (let iter = 0; iter < 24; iter++) {
+        const mid = (lo + hi) * 0.5;
+        const b = measureVisualBounds(mid);
+        if (b.width <= targetW && b.height <= targetH) lo = mid;
+        else hi = mid;
+      }
+      zoom = lo;
+    }
+  }
+
+  const finalBounds = measureVisualBounds(zoom);
+  const visCenterX = (finalBounds.minX + finalBounds.maxX) * 0.5;
+  const visCenterY = (finalBounds.minY + finalBounds.maxY) * 0.5;
+  return {
+    zoom,
+    xpan: usableCenterX - vw * 0.5 - visCenterX,
+    ypan: usableCenterY - vh * 0.5 - visCenterY,
+  };
+}
+
 export class CanvasRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -87,16 +213,29 @@ export class CanvasRenderer {
     return -1;
   }
 
+  measureLabelWidth(text) {
+    if (!text) return 0;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.font = '400 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
+    const w = ctx.measureText(String(text)).width;
+    ctx.restore();
+    return w;
+  }
+
   /**
-   * Fit the entire graph comfortably into the viewport with padding.
+   * Fit the currently displayed items comfortably into the unobstructed viewport.
    */
-  computeFitZoom(physics, padding = 150) {
-    const bounds = physics.getBounds();
-    const usableW = Math.max(120, this.width - padding);
-    const usableH = Math.max(120, this.height - padding);
-    const zx = usableW / Math.max(bounds.width + 120, 120);
-    const zy = usableH / Math.max(bounds.height + 120, 120);
-    return Math.max(0.12, Math.min(2.2, Math.min(zx, zy)));
+  computeFitView(doc, physics, { insets = null, visibleMask = null } = {}) {
+    return computeFitView(
+      doc,
+      physics,
+      { width: this.width, height: this.height, insets },
+      {
+        visibleMask,
+        measureLabel: text => this.measureLabelWidth(text),
+      }
+    );
   }
 
   draw(doc, physics, runtime) {

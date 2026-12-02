@@ -27,6 +27,7 @@ import { suggestProjectFilename } from '../src/file-io.js';
 import { HistoryStack } from '../src/history.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString } from '../src/exporter.js';
+import { computeFitView } from '../src/renderer.js';
 import { sanitizeMatrixScoreInput } from '../src/editor.js';
 import {
   STARTER_DATASET_CSV,
@@ -518,6 +519,93 @@ test('buildInspectorModel partitions pinned, linked, and other items cleanly acr
   assert.equal(m.showLinked, false);
   assert.deepEqual(m.linked, []);
   assert.equal(m.others.length, 5);
+});
+
+test('computeFitView fits only displayed items comfortably and respects open chrome insets', () => {
+  // 4 nodes: A & B sit in a compact pair on the left, C & D sit far away on the right
+  const doc = createBlankDocument('fit', ['Alpha', 'Beta', 'Gamma Far Away', 'Delta Long Rightmost Label']);
+  const physics = new VerletEngine();
+  physics.load(doc.nodes, doc.edges);
+  physics.setNodePosition(0, -400, -100);
+  physics.setNodePosition(1, -200, 100);
+  physics.setNodePosition(2, 600, -300);
+  physics.setNodePosition(3, 800, 300);
+
+  const vw = 1200;
+  const vh = 800;
+
+  // 1. Full graph fit with Top Bar (36) and Bottom Bar (38) open, Inspector closed
+  const fitAllClosed = computeFitView(doc, physics, {
+    width: vw,
+    height: vh,
+    insets: { top: 36, right: 0, bottom: 38, left: 0 },
+  });
+  assert.ok(fitAllClosed);
+
+  // Verify every node circle and right-extending label fits inside usable area with comfortable margin
+  for (let i = 0; i < doc.nodes.length; i++) {
+    const sx = physics.x[i] * fitAllClosed.zoom + vw * 0.5 + fitAllClosed.xpan;
+    const sy = physics.y[i] * fitAllClosed.zoom + vh * 0.5 + fitAllClosed.ypan;
+    const r = (doc.nodes[i].autoDiameter * 0.5) * fitAllClosed.zoom;
+    const lw = doc.nodes[i].label.length * 6.5;
+    assert.ok(sx - r >= 30, `node ${i} left edge has comfortable margin (${sx - r})`);
+    assert.ok(sx + Math.max(r, lw) <= vw - 30, `node ${i} right edge + label inside viewport`);
+    assert.ok(sy - r >= 36 + 25, `node ${i} top edge below top bar`);
+    assert.ok(sy + r <= vh - 38 - 25, `node ${i} bottom edge above bottom bar`);
+  }
+
+  // 2. Open Inspector (left: 236): zoom shrinks / pans right so nothing overlaps the sidebar
+  const fitInspectorOpen = computeFitView(doc, physics, {
+    width: vw,
+    height: vh,
+    insets: { top: 36, right: 0, bottom: 38, left: 236 },
+  });
+  assert.ok(fitInspectorOpen.zoom < fitAllClosed.zoom, 'opening inspector reduces fit zoom on wide graph');
+  assert.ok(fitInspectorOpen.xpan > fitAllClosed.xpan, 'opening inspector shifts graph right');
+  const leftMostX = physics.x[0] * fitInspectorOpen.zoom + vw * 0.5 + fitInspectorOpen.xpan
+    - (doc.nodes[0].autoDiameter * 0.5) * fitInspectorOpen.zoom;
+  assert.ok(leftMostX >= 236 + 30, `leftmost node clears open inspector (${leftMostX.toFixed(1)})`);
+
+  // 3. Closing bottom control bar frees vertical height for taller graphs
+  const fitBarHidden = computeFitView(doc, physics, {
+    width: vw,
+    height: vh,
+    insets: { top: 36, right: 0, bottom: 0, left: 0 },
+  });
+  assert.ok(fitBarHidden.ypan > fitAllClosed.ypan, 'hiding bottom bar shifts vertical center downward');
+
+  // 4. Pinned Only (only nodes 0 & 1 visible): zooms in significantly on just A & B and centers them
+  doc.nodes[0].locked = true;
+  doc.nodes[1].locked = true;
+  doc.view.pinnedOnly = true;
+  const pinnedMask = computeVisibleMask(doc, '');
+  const fitPinned = computeFitView(
+    doc,
+    physics,
+    { width: vw, height: vh, insets: { top: 36, right: 0, bottom: 38, left: 236 } },
+    { visibleMask: pinnedMask }
+  );
+  assert.ok(fitPinned.zoom > fitInspectorOpen.zoom * 1.5, 'fitting 2 pinned items zooms in substantially');
+  assert.ok(fitPinned.zoom <= 1.8, 'multi-item fit respects comfortable maxZoom ceiling');
+  // Center of A & B should land near the center of the open canvas [236..1200] -> ~718
+  const midABx = ((physics.x[0] + physics.x[1]) * 0.5) * fitPinned.zoom + vw * 0.5 + fitPinned.xpan;
+  assert.ok(Math.abs(midABx - 718) < 40, `pinned pair centered in open canvas (got ${midABx.toFixed(1)})`);
+  // World positions were NOT mutated
+  assert.equal(physics.x[0], -400);
+
+  // 5. Single displayed item caps zoom at comfortable single-item level
+  const singleMask = new Uint8Array([1, 0, 0, 0]);
+  const fitOne = computeFitView(
+    doc,
+    physics,
+    { width: vw, height: vh, insets: { top: 36, right: 0, bottom: 38, left: 0 } },
+    { visibleMask: singleMask }
+  );
+  assert.equal(fitOne.zoom, 1.25);
+
+  // 6. Zero visible items returns null safely
+  const noneMask = new Uint8Array([0, 0, 0, 0]);
+  assert.equal(computeFitView(doc, physics, { width: vw, height: vh }, { visibleMask: noneMask }), null);
 });
 
 test('assembled single-file HTML contains valid inline JS with zero placeholders and Nodal branding', () => {

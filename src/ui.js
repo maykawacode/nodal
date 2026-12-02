@@ -353,9 +353,15 @@ export function bootApp() {
       const steps = doc.nodes.length <= 60 ? 55 : 25;
       for (let s = 0; s < steps; s++) physics.step({ cool: false });
       physics.recenter();
-      doc.view.zoom = renderer.computeFitZoom(physics, 150);
-      doc.view.xpan = 0;
-      doc.view.ypan = 0;
+      const fitted = renderer.computeFitView(doc, physics, {
+        insets: getViewportInsets(),
+        visibleMask: null,
+      });
+      if (fitted) {
+        doc.view.zoom = fitted.zoom;
+        doc.view.xpan = fitted.xpan;
+        doc.view.ypan = fitted.ypan;
+      }
     }
 
     dirty = isDirty;
@@ -690,12 +696,37 @@ export function bootApp() {
   }
 
   // --- Viewport Controls ---
+  function getViewportInsets() {
+    const topBar = document.querySelector('.top-bar');
+    const top = topBar ? Math.ceil(topBar.getBoundingClientRect().height) : 36;
+
+    let left = 0;
+    if (inspectorPanel.isOpen()) {
+      const inspEl = document.getElementById('inspector');
+      left = inspEl ? Math.ceil(inspEl.getBoundingClientRect().width) : 236;
+    }
+
+    let bottom = 0;
+    if (showControls) {
+      bottom += els.bottomBar ? Math.ceil(els.bottomBar.getBoundingClientRect().height) : 38;
+    }
+    if (showHelp && els.helpOverlay && !els.helpOverlay.classList.contains('hidden')) {
+      bottom += Math.ceil(els.helpOverlay.getBoundingClientRect().height);
+    }
+
+    return { top, right: 0, bottom, left };
+  }
+
   function fitToWindow() {
     if (!doc) return;
-    physics.recenter();
-    doc.view.zoom = renderer.computeFitZoom(physics, 150);
-    doc.view.xpan = 0;
-    doc.view.ypan = 0;
+    const fitted = renderer.computeFitView(doc, physics, {
+      insets: getViewportInsets(),
+      visibleMask: runtime.visibleMask,
+    });
+    if (!fitted) return;
+    doc.view.zoom = fitted.zoom;
+    doc.view.xpan = fitted.xpan;
+    doc.view.ypan = fitted.ypan;
     markDirty();
   }
 
