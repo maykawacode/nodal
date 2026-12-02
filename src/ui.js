@@ -74,7 +74,7 @@ export function bootApp() {
     scrubberBand: document.getElementById('scrubber-band'),
     scrubberLowHandle: document.getElementById('scrubber-low-handle'),
     scrubberHighHandle: document.getElementById('scrubber-high-handle'),
-    btnLockAll: document.getElementById('btn-lock-all'),
+    btnPinnedOnly: document.getElementById('btn-pinned-only'),
     btnFit: document.getElementById('btn-fit'),
     btnTwilight: document.getElementById('btn-twilight'),
     btnAnimate: document.getElementById('btn-animate'),
@@ -407,7 +407,7 @@ export function bootApp() {
     els.chkEdges.checked = v.showEdges;
     els.chkLabels.checked = v.showLabels;
 
-    els.btnLockAll.classList.toggle('active', v.lockAll);
+    els.btnPinnedOnly.classList.toggle('active', Boolean(v.pinnedOnly));
     els.btnTwilight.classList.toggle('active', v.twilight);
     els.btnAnimate.classList.toggle('active', runtime.animating);
     document.body.classList.toggle('twilight', v.twilight);
@@ -442,6 +442,9 @@ export function bootApp() {
         }
         if (runtime.popoverNodeIndex >= 0 && !mask[runtime.popoverNodeIndex]) {
           closePopover();
+        }
+        if (runtime.animating && runtime.animateIndex >= 0 && !mask[runtime.animateIndex]) {
+          runtime.animateIndex = nextVisibleSpotlightIndex(0);
         }
       }
     },
@@ -577,10 +580,13 @@ export function bootApp() {
 
   els.popoverLock.addEventListener('click', () => {
     if (!doc || runtime.popoverNodeIndex < 0) return;
-    toggleSingleNodeLock(runtime.popoverNodeIndex);
-    els.popoverLock.textContent = doc.nodes[runtime.popoverNodeIndex].locked
-      ? 'Unpin Item'
-      : 'Pin Item';
+    const idx = runtime.popoverNodeIndex;
+    toggleSingleNodeLock(idx);
+    if (runtime.popoverNodeIndex === idx) {
+      els.popoverLock.textContent = doc.nodes[idx].locked
+        ? 'Unpin Item'
+        : 'Pin Item';
+    }
   });
 
   els.popoverClose.addEventListener('click', closePopover);
@@ -692,6 +698,17 @@ export function bootApp() {
     doc.view.ypan = sy - renderer.height * 0.5 - before.y * nextZoom;
   }
 
+  function togglePinnedOnly() {
+    if (!doc) return;
+    doc.view.pinnedOnly = !doc.view.pinnedOnly;
+    syncChromeFromDoc();
+    renderInspector();
+    markDirty();
+    if (doc.view.pinnedOnly && !doc.nodes.some(n => n.locked)) {
+      showToast('Showing pinned items only — pin items in the sidebar to reveal them', 2800);
+    }
+  }
+
   function toggleLockAll() {
     if (!doc) return;
     doc.view.lockAll = !doc.view.lockAll;
@@ -702,6 +719,7 @@ export function bootApp() {
     }
     syncChromeFromDoc();
     markDirty();
+    showToast(doc.view.lockAll ? 'Physics paused (L to resume)' : 'Physics resumed', 1800);
   }
 
   function nextVisibleSpotlightIndex(startIdx) {
@@ -1077,7 +1095,7 @@ export function bootApp() {
     markDirty();
   });
 
-  els.btnLockAll.addEventListener('click', toggleLockAll);
+  els.btnPinnedOnly.addEventListener('click', togglePinnedOnly);
   els.btnFit.addEventListener('click', fitToWindow);
   els.btnTwilight.addEventListener('click', () => {
     if (!doc) return;
@@ -1240,6 +1258,9 @@ export function bootApp() {
         syncChromeFromDoc();
         scoreEditor.refresh();
         markDirty();
+        break;
+      case 'o':
+        togglePinnedOnly();
         break;
       case 'l':
         toggleLockAll();

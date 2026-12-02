@@ -15,6 +15,7 @@ export function defaultViewState() {
     uniformSize: false,
     twilight: false,
     lockAll: false,
+    pinnedOnly: false,
     commonOnly: false,
     zoom: 1.0,
     xpan: 0.0,
@@ -305,15 +306,23 @@ export function queryInspectorNeighbors(doc, lockedIndices) {
 }
 
 /**
- * Compute a fast Uint8Array visibility mask for the current Inspector filter query.
- * Returns null when the query is empty (all items visible — zero-cost fast path).
- * When filtering, pinned items always stay visible alongside items matching the query.
+ * Compute a fast Uint8Array visibility mask for the map (canvas, hit-test, Spotlight, SVG).
+ * - When doc.view.pinnedOnly is enabled, hides every item unless it is pinned.
+ * - Otherwise returns null when the query is empty (all items visible — zero-cost fast path),
+ *   or keeps pinned items visible alongside items matching the Inspector search query.
  */
-export function computeVisibleMask(doc, rawQuery) {
+export function computeVisibleMask(doc, rawQuery = '') {
   if (!doc) return null;
+  const n = doc.nodes.length;
+  if (doc.view?.pinnedOnly) {
+    const mask = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (doc.nodes[i].locked) mask[i] = 1;
+    }
+    return mask;
+  }
   const q = String(rawQuery || '').trim().toLowerCase();
   if (!q) return null;
-  const n = doc.nodes.length;
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const node = doc.nodes[i];
@@ -369,6 +378,8 @@ export function buildInspectorModel(doc, rawQuery = '') {
   const canToggleCommon = pinned.length > 1;
   const effectiveCommonOnly = canToggleCommon && Boolean(doc.view.commonOnly);
 
+  const matchesQuery = idx => !query || doc.nodes[idx].label.toLowerCase().includes(query);
+
   const linked = [];
   const linkedSet = new Set();
   if (showLinked) {
@@ -379,7 +390,7 @@ export function buildInspectorModel(doc, rawQuery = '') {
     doc.view.commonOnly = prevCommon;
 
     for (const item of neighbors) {
-      if (visibleMask && !visibleMask[item.index]) continue;
+      if (!matchesQuery(item.index)) continue;
       linked.push(item.index);
       linkedSet.add(item.index);
     }
@@ -388,7 +399,7 @@ export function buildInspectorModel(doc, rawQuery = '') {
   const others = [];
   for (let i = 0; i < n; i++) {
     if (pinnedSet.has(i) || linkedSet.has(i)) continue;
-    if (visibleMask && !visibleMask[i]) continue;
+    if (!matchesQuery(i)) continue;
     others.push(i);
   }
   others.sort((a, b) => doc.nodes[a].label.localeCompare(doc.nodes[b].label));

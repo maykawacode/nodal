@@ -129,6 +129,7 @@ test('JSON project round-trip preserves positions, locks, custom colors, labels,
   doc.view.twilight = true;
   doc.view.edgeLower = 0.45;
   doc.view.commonOnly = true;
+  doc.view.pinnedOnly = true;
 
   const json = serializeDocument(doc);
   const restored = deserializeDocument(json, 'Shop.nodal.json');
@@ -142,6 +143,7 @@ test('JSON project round-trip preserves positions, locks, custom colors, labels,
   assert.equal(restored.view.twilight, true);
   assert.equal(restored.view.edgeLower, 0.45);
   assert.equal(restored.view.commonOnly, true);
+  assert.equal(restored.view.pinnedOnly, true);
 });
 
 test('Inspector neighbor queries support union (ALL LINKED) and intersection (ONLY IN COMMON)', () => {
@@ -445,6 +447,28 @@ test('computeVisibleMask filters matching items while keeping pinned items visib
   assert.ok(svg.includes('Espresso'), 'pinned node included in filtered SVG');
   assert.ok(svg.includes('Olive Oil'), 'matching node included in filtered SVG');
   assert.ok(!svg.includes('Basil'), 'hidden node excluded from filtered SVG');
+
+  // pinnedOnly hides every unpinned item on the map (even when query matches them),
+  // while keeping unpinned items accessible in the Inspector sidebar lists
+  doc.view.pinnedOnly = true;
+  const pinnedMask = computeVisibleMask(doc, 'OIL');
+  assert.ok(pinnedMask instanceof Uint8Array);
+  assert.equal(pinnedMask[0], 1, 'pinned Espresso stays visible in pinnedOnly mode');
+  assert.equal(pinnedMask[4], 0, 'unpinned Olive Oil hidden on map in pinnedOnly mode');
+
+  const pinnedModel = buildInspectorModel(doc, '');
+  assert.deepEqual(pinnedModel.pinned, [0]);
+  assert.ok(pinnedModel.linked.length + pinnedModel.others.length === doc.nodes.length - 1,
+    'Inspector sidebar keeps unpinned items accessible to pin/unpin');
+
+  const pinnedSvg = buildSvgString(doc, physics, 800, 600, pinnedMask);
+  assert.ok(pinnedSvg.includes('Espresso'), 'pinned node exported in pinnedOnly SVG');
+  assert.ok(!pinnedSvg.includes('Olive Oil'), 'unpinned node excluded in pinnedOnly SVG');
+
+  // With 0 pinned items and pinnedOnly enabled, all map items are hidden
+  doc.nodes[0].locked = false;
+  const emptyMask = computeVisibleMask(doc, '');
+  assert.equal(Array.from(emptyMask).reduce((a, b) => a + b, 0), 0);
 });
 
 test('buildInspectorModel partitions pinned, linked, and other items cleanly across pin/unpin transitions', () => {
