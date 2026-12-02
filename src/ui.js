@@ -824,6 +824,9 @@ export function bootApp() {
   // --- Canvas Pointer & Wheel Events ---
   canvas.addEventListener('pointerdown', e => {
     if (!doc) return;
+    if (document.activeElement && document.activeElement !== document.body) {
+      document.activeElement.blur?.();
+    }
     closePopover();
     els.exportMenu.classList.add('hidden');
     if (e.button === 2) return; // handled by contextmenu
@@ -1136,9 +1139,20 @@ export function bootApp() {
   });
 
   // --- Keyboard Shortcuts (Preserving Classic Network Explorer Keys) ---
+  function isEditableElement(el) {
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag === 'INPUT') {
+      const type = (el.type || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color'].includes(type);
+    }
+    return false;
+  }
+
   window.addEventListener('keydown', e => {
-    const tag = document.activeElement?.tagName;
-    const inTextField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    const inTextField = isEditableElement(document.activeElement);
 
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
@@ -1173,6 +1187,8 @@ export function bootApp() {
     }
 
     if (inTextField) return;
+    // Never hijack Cmd/Ctrl/Alt browser combos (e.g. Cmd+T, Cmd+R, Cmd+C, Cmd+W)
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
 
     if (e.code === 'Space') {
       e.preventDefault();
@@ -1182,60 +1198,81 @@ export function bootApp() {
     }
 
     const k = e.key.toLowerCase();
-    if (k === 'f') { handleOpenFile(); return; }
-    if (k === 'h' || e.key === '?') { toggleHelpOverlay(); return; }
+    if (k === 'f') {
+      e.preventDefault();
+      handleOpenFile();
+      return;
+    }
+    if (k === 'h' || e.key === '?') {
+      e.preventDefault();
+      toggleHelpOverlay();
+      return;
+    }
     if (!doc) return;
 
     switch (k) {
       case 'd':
+        e.preventDefault();
         scoreEditor.toggle();
         break;
       case 'n':
+        e.preventDefault();
         doc.view.showNodes = !doc.view.showNodes;
         syncChromeFromDoc();
         markDirty();
         break;
       case 'e':
+        e.preventDefault();
         doc.view.showEdges = !doc.view.showEdges;
         syncChromeFromDoc();
         markDirty();
         break;
       case 't':
+        e.preventDefault();
         doc.view.showLabels = !doc.view.showLabels;
         syncChromeFromDoc();
         markDirty();
         break;
       case 'c':
+        e.preventDefault();
         doc.view.showColors = !doc.view.showColors;
         markDirty();
         break;
       case 'm':
+        e.preventDefault();
         doc.view.uniformSize = !doc.view.uniformSize;
         markDirty();
         break;
       case 'v':
+        e.preventDefault();
         doc.view.twilight = !doc.view.twilight;
         syncChromeFromDoc();
         scoreEditor.refresh();
         markDirty();
         break;
       case 'l':
+        e.preventDefault();
         toggleLockAll();
         break;
       case 'i':
+        e.preventDefault();
         toggleInspectorPanel();
         break;
       case 'b':
+        e.preventDefault();
         toggleControlsBar();
         break;
       case 'a':
+        e.preventDefault();
         toggleAnimate();
         break;
       case '=':
       case '+':
+        e.preventDefault();
         fitToWindow();
         break;
       case 'p':
+        e.preventDefault();
         window.print();
         break;
       case 'arrowup':
