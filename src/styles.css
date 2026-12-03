@@ -1,4 +1,4 @@
-c/* Nodal — Warm Studio UI Styles (Zero Dependencies) */
+/* Nodal — Warm Studio UI Styles (Zero Dependencies) */
 
 :root {
   --linen: #E8E3D8;
@@ -230,7 +230,7 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 36px;
+  gap: 24px;
   padding: 0 16px;
   z-index: 25;
   transform: translateY(0);

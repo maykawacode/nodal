@@ -35,10 +35,10 @@ export function computeFitView(doc, physics, viewport, options = {}) {
   const usableCenterX = insetLeft + usableW * 0.5;
   const usableCenterY = insetTop + usableH * 0.5;
 
-  const fillRatio = options.fillRatio ?? 0.80;
-  const minMarginPx = options.minMarginPx ?? 32;
+  const fillRatio = options.fillRatio ?? 0.90;
+  const minMarginPx = options.minMarginPx ?? 22;
   const minZoom = options.minZoom ?? 0.12;
-  const maxZoom = options.maxZoom ?? 1.8;
+  const maxZoom = options.maxZoom ?? 2.2;
   const singleItemZoom = options.singleItemZoom ?? 1.25;
   const measureLabel = options.measureLabel || null;
 

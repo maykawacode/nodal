@@ -556,10 +556,10 @@ test('computeFitView fits only displayed items comfortably and respects open chr
     const sy = physics.y[i] * fitAllClosed.zoom + vh * 0.5 + fitAllClosed.ypan;
     const r = (doc.nodes[i].autoDiameter * 0.5) * fitAllClosed.zoom;
     const lw = doc.nodes[i].label.length * 6.5;
-    assert.ok(sx - r >= 30, `node ${i} left edge has comfortable margin (${sx - r})`);
-    assert.ok(sx + Math.max(r, lw) <= vw - 30, `node ${i} right edge + label inside viewport`);
-    assert.ok(sy - r >= 36 + 25, `node ${i} top edge below top bar`);
-    assert.ok(sy + r <= vh - 38 - 25, `node ${i} bottom edge above bottom bar`);
+    assert.ok(sx - r >= 20, `node ${i} left edge has clean margin (${sx - r})`);
+    assert.ok(sx + Math.max(r, lw) <= vw - 20, `node ${i} right edge + label inside viewport`);
+    assert.ok(sy - r >= 36 + 20, `node ${i} top edge below top bar`);
+    assert.ok(sy + r <= vh - 38 - 20, `node ${i} bottom edge above bottom bar`);
   }
 
   // 2. Open Inspector (left: 236): zoom shrinks / pans right so nothing overlaps the sidebar
@@ -572,7 +572,7 @@ test('computeFitView fits only displayed items comfortably and respects open chr
   assert.ok(fitInspectorOpen.xpan > fitAllClosed.xpan, 'opening inspector shifts graph right');
   const leftMostX = physics.x[0] * fitInspectorOpen.zoom + vw * 0.5 + fitInspectorOpen.xpan
     - (doc.nodes[0].autoDiameter * 0.5) * fitInspectorOpen.zoom;
-  assert.ok(leftMostX >= 236 + 30, `leftmost node clears open inspector (${leftMostX.toFixed(1)})`);
+  assert.ok(leftMostX >= 236 + 20, `leftmost node clears open inspector (${leftMostX.toFixed(1)})`);
 
   // 3. Closing bottom control bar frees vertical height for taller graphs
   const fitBarHidden = computeFitView(doc, physics, {
@@ -594,7 +594,7 @@ test('computeFitView fits only displayed items comfortably and respects open chr
     { visibleMask: pinnedMask }
   );
   assert.ok(fitPinned.zoom > fitInspectorOpen.zoom * 1.5, 'fitting 2 pinned items zooms in substantially');
-  assert.ok(fitPinned.zoom <= 1.8, 'multi-item fit respects comfortable maxZoom ceiling');
+  assert.ok(fitPinned.zoom <= 2.2, 'multi-item fit respects maxZoom ceiling');
   // Center of A & B should land near the center of the open canvas [236..1200] -> ~718
   const midABx = ((physics.x[0] + physics.x[1]) * 0.5) * fitPinned.zoom + vw * 0.5 + fitPinned.xpan;
   assert.ok(Math.abs(midABx - 718) < 40, `pinned pair centered in open canvas (got ${midABx.toFixed(1)})`);

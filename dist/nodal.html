@@ -238,7 +238,7 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 36px;
+  gap: 24px;
   padding: 0 16px;
   z-index: 25;
   transform: translateY(0);
@@ -1479,6 +1479,10 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
 
   <!-- Bottom Control Bar -->
   <footer id="bottom-bar" class="bottom-bar">
+    <div class="pill-group">
+      <button id="btn-fit" class="pill-btn" title="Fit displayed items comfortably in view (=)">Fit</button>
+    </div>
+
     <div class="toggle-group">
       <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Items</label>
       <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
@@ -1500,10 +1504,6 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
         <div id="scrubber-high-handle" class="scrubber-handle" role="slider" aria-label="Maximum link strength"></div>
       </div>
       <span id="scrubber-high-val" class="scrubber-val high">1.00</span>
-    </div>
-
-    <div class="pill-group">
-      <button id="btn-fit" class="pill-btn" title="Fit displayed items comfortably in view (=)">Fit</button>
     </div>
   </footer>
 
@@ -3450,10 +3450,10 @@ function computeFitView(doc, physics, viewport, options = {}) {
   const usableCenterX = insetLeft + usableW * 0.5;
   const usableCenterY = insetTop + usableH * 0.5;
 
-  const fillRatio = options.fillRatio ?? 0.80;
-  const minMarginPx = options.minMarginPx ?? 32;
+  const fillRatio = options.fillRatio ?? 0.90;
+  const minMarginPx = options.minMarginPx ?? 22;
   const minZoom = options.minZoom ?? 0.12;
-  const maxZoom = options.maxZoom ?? 1.8;
+  const maxZoom = options.maxZoom ?? 2.2;
   const singleItemZoom = options.singleItemZoom ?? 1.25;
   const measureLabel = options.measureLabel || null;
 
