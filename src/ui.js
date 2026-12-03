@@ -253,9 +253,8 @@ export function bootApp() {
   // --- Sync physics locks from doc ---
   function syncPhysicsLocks() {
     if (!doc) return;
-    const freezeAll = doc.view.lockAll;
     for (let i = 0; i < doc.nodes.length; i++) {
-      const shouldLock = freezeAll || doc.nodes[i].locked || i === runtime.draggingIndex;
+      const shouldLock = doc.nodes[i].locked || i === runtime.draggingIndex;
       physics.setNodeLock(i, shouldLock);
     }
   }
@@ -346,8 +345,8 @@ export function bootApp() {
     els.chkPinnedOnly.checked = Boolean(v.pinnedOnly);
     els.lblPinnedOnly.classList.toggle('disabled', !hasPinned);
     els.lblPinnedOnly.title = hasPinned
-      ? 'Hide unpinned items on the map (O)'
-      : 'Pin at least one item to show pinned only (O)';
+      ? 'Hide unpinned items on the map (I)'
+      : 'Pin at least one item to show pinned only (I)';
     document.body.classList.toggle('twilight', v.twilight);
 
     updateScrubberUI();
@@ -714,19 +713,6 @@ export function bootApp() {
     markDirty();
   }
 
-  function toggleLockAll() {
-    if (!doc) return;
-    doc.view.lockAll = !doc.view.lockAll;
-    syncPhysicsLocks();
-    if (!doc.view.lockAll && runtime.movedWhilePinned.size > 0) {
-      runtime.movedWhilePinned.clear();
-      physics.wake(1.0);
-    }
-    syncChromeFromDoc();
-    markDirty();
-    showToast(doc.view.lockAll ? 'Physics paused (L to resume)' : 'Physics resumed', 1800);
-  }
-
   function nextVisibleSpotlightIndex(startIdx) {
     if (!doc || doc.nodes.length === 0) return -1;
     const n = doc.nodes.length;
@@ -925,12 +911,10 @@ export function bootApp() {
       if (runtime.dragMoved) {
         const w = renderer.screenToWorld(sx, sy, doc.view);
         physics.setNodePosition(runtime.draggingIndex, w.x, w.y);
-        if (doc.view.lockAll || doc.nodes[runtime.draggingIndex].locked) {
+        if (doc.nodes[runtime.draggingIndex].locked) {
           runtime.movedWhilePinned.add(runtime.draggingIndex);
         }
-        if (!doc.view.lockAll) {
-          physics.wake(1.0);
-        }
+        physics.wake(1.0);
       }
       return;
     }
@@ -1227,13 +1211,15 @@ export function bootApp() {
     }
 
     const k = e.key.toLowerCase();
-    if (k === 'f') { handleOpenFile(); return; }
     if (k === 'h' || e.key === '?') { toggleHelpOverlay(); return; }
     if (!doc) return;
 
     switch (k) {
-      case 'd':
+      case 't':
         inspectorPanel.toggleScores();
+        break;
+      case 'd':
+        toggleInspectorPanel();
         break;
       case 'n':
         doc.view.showNodes = !doc.view.showNodes;
@@ -1245,10 +1231,13 @@ export function bootApp() {
         syncChromeFromDoc();
         markDirty();
         break;
-      case 't':
+      case 'l':
         doc.view.showLabels = !doc.view.showLabels;
         syncChromeFromDoc();
         markDirty();
+        break;
+      case 'i':
+        togglePinnedOnly();
         break;
       case 'c':
         doc.view.showColors = !doc.view.showColors;
@@ -1264,15 +1253,6 @@ export function bootApp() {
         renderInspector();
         markDirty();
         break;
-      case 'o':
-        togglePinnedOnly();
-        break;
-      case 'l':
-        toggleLockAll();
-        break;
-      case 'i':
-        toggleInspectorPanel();
-        break;
       case 'b':
         toggleControlsBar();
         break;
@@ -1282,9 +1262,6 @@ export function bootApp() {
       case '=':
       case '+':
         fitToWindow();
-        break;
-      case 'p':
-        window.print();
         break;
       case 'arrowup':
         e.preventDefault();
@@ -1325,10 +1302,8 @@ export function bootApp() {
 
   function frame() {
     if (doc) {
-      if (!doc.view.lockAll) {
-        const holdEnergy = runtime.draggingIndex !== -1 || (runtime.panning && runtime.shookDuringPan);
-        physics.step({ cool: !holdEnergy });
-      }
+      const holdEnergy = runtime.draggingIndex !== -1 || (runtime.panning && runtime.shookDuringPan);
+      physics.step({ cool: !holdEnergy });
 
       if (runtime.animating && doc.nodes.length > 0) {
         runtime.animateTick++;

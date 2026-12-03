@@ -14,7 +14,6 @@ export function defaultViewState() {
     showColors: true,
     uniformSize: false,
     twilight: false,
-    lockAll: false,
     pinnedOnly: false,
     commonOnly: false,
     zoom: 1.0,

@@ -338,7 +338,7 @@ export class CanvasRenderer {
 
     // 2. Draw Nodes
     if (view.showNodes) {
-      const borderWidth = (view.lockAll ? 0.6 : 0.9) / Math.max(view.zoom, 0.35);
+      const borderWidth = 0.9 / Math.max(view.zoom, 0.35);
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
         if (visibleMask && !visibleMask[idx]) continue;
@@ -383,7 +383,7 @@ export class CanvasRenderer {
         ctx.arc(nx, ny, radius, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = view.lockAll ? 'rgba(215,215,215,0.85)' : 'rgba(255,255,255,0.92)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
         ctx.lineWidth = borderWidth;
         ctx.stroke();
       }

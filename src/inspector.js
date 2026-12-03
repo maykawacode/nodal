@@ -653,7 +653,7 @@ export class InspectorPanel {
     scoresBtn.type = 'button';
     scoresBtn.className = 'sidebar-scores-btn' + (this.scoresOpen ? ' active' : '');
     scoresBtn.textContent = this.scoresOpen ? '◂ Scores' : 'Scores ▸';
-    scoresBtn.title = 'Show or hide score columns (D)';
+    scoresBtn.title = 'Show or hide score columns (T)';
     this._scoresBtnEl = scoresBtn;
 
     cornerActions.appendChild(unpinBtn);

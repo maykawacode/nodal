@@ -24,8 +24,8 @@
 
     <div class="top-actions">
       <button id="btn-new" class="bar-btn" title="Start a new editable map (≤30 items)">New</button>
-      <button id="btn-open" class="bar-btn" title="Open a CSV/TSV table or saved Nodal file (F)">Open</button>
-      <button id="btn-table" class="bar-btn" disabled title="Show or hide score table in sidebar (D)">Table</button>
+      <button id="btn-open" class="bar-btn" title="Open a CSV/TSV table or saved Nodal file (Cmd/Ctrl+O)">Open</button>
+      <button id="btn-table" class="bar-btn" disabled title="Show or hide score table in sidebar (T)">Table</button>
       <button id="btn-save" class="bar-btn" disabled title="Save local Nodal file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
         <button id="btn-export" class="bar-btn" disabled title="Export map or table">Export ▾</button>
@@ -39,7 +39,7 @@
         </div>
       </div>
       <span class="sep"></span>
-      <button id="btn-inspector" class="icon-btn" title="Toggle Inspector (I)">◧</button>
+      <button id="btn-inspector" class="icon-btn" title="Toggle Sidebar (D)">◧</button>
       <button id="btn-controls" class="icon-btn active" title="Toggle Control Bar (B)">⬓</button>
       <button id="btn-help" class="icon-btn help-btn" title="Quick Start &amp; Shortcuts (H)">?</button>
     </div>
@@ -61,7 +61,7 @@
       <div class="help-beats">
         <div class="help-beat">
           <strong>1. Score pairs (0–1)</strong>
-          <span>Open <em>Table</em> (<kbd>D</kbd>) to edit scores for up to 30 items at a time, or paste from Excel/Sheets (<kbd>Cmd/Ctrl+V</kbd>).</span>
+          <span>Open <em>Table</em> (<kbd>T</kbd>) to edit scores for up to 30 items at a time, or paste from Excel/Sheets (<kbd>Cmd/Ctrl+V</kbd>).</span>
         </div>
         <div class="help-beat">
           <strong>2. Reveal the core</strong>
@@ -73,26 +73,29 @@
         </div>
         <div class="help-beat">
           <strong>4. Filter &amp; inspect</strong>
-          <span>Open the sidebar (<kbd>I</kbd>) to filter the map, click items to pin, and expand scores right alongside the list.</span>
+          <span>Open the sidebar (<kbd>D</kbd>) to filter the map, click items to pin, and expand scores right alongside the list.</span>
         </div>
       </div>
 
       <div class="help-section-title help-shortcuts-title">Shortcuts &amp; gestures</div>
       <div class="help-grid">
-        <div><kbd>F</kbd> Open file</div>
-        <div><kbd>D</kbd> Toggle score table</div>
+        <div><kbd>Cmd+O</kbd> Open file</div>
+        <div><kbd>Cmd+S</kbd> Save</div>
+        <div><kbd>Cmd+P</kbd> Print / PDF</div>
         <div><kbd>Cmd+Z</kbd> Undo edit</div>
+        <div><kbd>T</kbd> Toggle table</div>
+        <div><kbd>D</kbd> Toggle sidebar</div>
         <div><kbd>N</kbd> Toggle items</div>
         <div><kbd>E</kbd> Toggle links</div>
-        <div><kbd>T</kbd> Toggle labels</div>
-        <div><kbd>O</kbd> Pinned only</div>
+        <div><kbd>L</kbd> Toggle labels</div>
+        <div><kbd>I</kbd> Pinned only</div>
         <div><kbd>C</kbd> Toggle colors</div>
         <div><kbd>M</kbd> Uniform size</div>
         <div><kbd>V</kbd> Twilight mode</div>
-        <div><kbd>I</kbd> Toggle inspector</div>
         <div><kbd>B</kbd> Control bar</div>
         <div><kbd>=</kbd> Fit to window</div>
         <div><kbd>A</kbd> Spotlight tour</div>
+        <div><kbd>H</kbd> Toggle help</div>
         <div><kbd>Right</kbd>-Click Style item</div>
         <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
       </div>
@@ -105,7 +108,7 @@
       <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Items</label>
       <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
       <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
-      <label id="lbl-pinned-only" class="check-toggle disabled" title="Pin at least one item to show pinned only (O)"><input id="chk-pinned-only" type="checkbox" disabled /> Pinned Only</label>
+      <label id="lbl-pinned-only" class="check-toggle disabled" title="Pin at least one item to show pinned only (I)"><input id="chk-pinned-only" type="checkbox" disabled /> Pinned Only</label>
     </div>
 
     <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">

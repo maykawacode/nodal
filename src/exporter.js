@@ -93,8 +93,8 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null) 
 
   // Nodes
   if (view.showNodes) {
-    const strokeCol = view.lockAll ? '#D2D2D2' : '#FFFFFF';
-    const strokeW = (view.lockAll ? 0.6 : 0.9) / Math.max(z, 0.35);
+    const strokeCol = '#FFFFFF';
+    const strokeW = 0.9 / Math.max(z, 0.35);
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
