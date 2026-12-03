@@ -102,16 +102,19 @@ button, input, select, textarea {
   font-size: 11px;
 }
 
-.dirty-dot {
+.dirty-flag {
   display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #F0B45B;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #B93D3D;
+  color: #FFFFFF;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: 1.2;
   flex-shrink: 0;
 }
 
-.dirty-dot.hidden { display: none; }
+.dirty-flag.hidden { display: none; }
 
 .info-text {
   overflow: hidden;

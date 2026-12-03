@@ -110,16 +110,19 @@ button, input, select, textarea {
   font-size: 11px;
 }
 
-.dirty-dot {
+.dirty-flag {
   display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #F0B45B;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #B93D3D;
+  color: #FFFFFF;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: 1.2;
   flex-shrink: 0;
 }
 
-.dirty-dot.hidden { display: none; }
+.dirty-flag.hidden { display: none; }
 
 .info-text {
   overflow: hidden;
@@ -1428,8 +1431,8 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
   <!-- Top Status & File Bar -->
   <header class="top-bar">
     <div class="top-info">
-      <span id="dirty-dot" class="dirty-dot hidden" title="Unsaved changes"></span>
       <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
+      <span id="dirty-dot" class="dirty-flag hidden" title="Unsaved changes">unsaved</span>
       <select id="symmetry-select" class="symmetry-select hidden" title="This table has different A→B and B→A scores — choose how to combine them">
         <option value="average">Paired scores: Average</option>
         <option value="max">Paired scores: Higher</option>
@@ -3383,7 +3386,7 @@ function buildSvgString(doc, physics, width, height, visibleMask = null) {
   // Nodes
   if (view.showNodes) {
     const strokeCol = view.lockAll ? '#D2D2D2' : '#FFFFFF';
-    const strokeW = (view.lockAll ? 1.2 : 2) / Math.max(z, 0.35);
+    const strokeW = (view.lockAll ? 0.6 : 0.9) / Math.max(z, 0.35);
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
@@ -3780,7 +3783,7 @@ class CanvasRenderer {
 
     // 2. Draw Nodes
     if (view.showNodes) {
-      const borderWidth = (view.lockAll ? 1.2 : 1.8) / Math.max(view.zoom, 0.35);
+      const borderWidth = (view.lockAll ? 0.6 : 0.9) / Math.max(view.zoom, 0.35);
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
         if (visibleMask && !visibleMask[idx]) continue;

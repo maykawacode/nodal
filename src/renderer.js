@@ -338,7 +338,7 @@ export class CanvasRenderer {
 
     // 2. Draw Nodes
     if (view.showNodes) {
-      const borderWidth = (view.lockAll ? 1.2 : 1.8) / Math.max(view.zoom, 0.35);
+      const borderWidth = (view.lockAll ? 0.6 : 0.9) / Math.max(view.zoom, 0.35);
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
         if (visibleMask && !visibleMask[idx]) continue;
