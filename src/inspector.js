@@ -110,6 +110,8 @@ export class InspectorPanel {
     this._colHdrs = [];            // colIdx -> { th, inner }
     this._cellRefs = new Map();    // "r:c" -> { td, inp }
     this._addInputEl = null;
+    this._scoresBtnEl = null;
+    this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
     this._pinClickTimer = null;
 
@@ -117,10 +119,7 @@ export class InspectorPanel {
       panel: document.getElementById('inspector'),
       toggleBtn: document.getElementById('btn-inspector'),
       tableBtn: document.getElementById('btn-table'),
-      scoresBtn: document.getElementById('btn-toggle-scores'),
       search: document.getElementById('inspector-search'),
-      unpinRow: document.getElementById('sidebar-unpin-row'),
-      unlockAllBtn: document.getElementById('btn-unlock-all'),
       capNotice: document.getElementById('sidebar-cap-notice'),
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
@@ -203,24 +202,22 @@ export class InspectorPanel {
     e.panel.classList.toggle('scores-open', this.openState && this.scoresOpen);
     e.toggleBtn?.classList.toggle('active', this.openState);
     e.tableBtn?.classList.toggle('active', this.openState && this.scoresOpen);
-    if (e.scoresBtn) {
-      e.scoresBtn.textContent = this.scoresOpen ? '◂ Scores' : 'Scores ▸';
-      e.scoresBtn.classList.toggle('active', this.scoresOpen);
-    }
-    if (!this.openState || !this.scoresOpen) {
-      e.panel.style.width = '';
+    if (this._scoresBtnEl) {
+      this._scoresBtnEl.textContent = this.scoresOpen ? '◂ Scores' : 'Scores ▸';
+      this._scoresBtnEl.classList.toggle('active', this.scoresOpen);
     }
   }
 
   _syncPanelWidth(doc, showScores) {
-    if (!this.openState || !showScores || !doc) {
+    if (!this.openState) return;
+    if (!showScores || !doc) {
       this.els.panel.style.width = '';
       return;
     }
     const n = doc.nodes.length;
-    const desired = 190 + n * 52 + 24;
-    const maxW = Math.max(320, Math.min(window.innerWidth - 260, 880));
-    const width = Math.max(280, Math.min(desired, maxW));
+    const desired = 210 + n * 52 + 28;
+    const maxW = Math.max(340, Math.min(window.innerWidth - 260, 900));
+    const width = Math.max(290, Math.min(desired, maxW));
     this.els.panel.style.width = `${width}px`;
   }
 
@@ -247,12 +244,6 @@ export class InspectorPanel {
       }
     });
 
-    e.scoresBtn.addEventListener('click', () => this.toggleScores());
-
-    e.unlockAllBtn.addEventListener('click', () => {
-      this.cb.onUnlockAll?.();
-    });
-
     window.addEventListener('resize', () => {
       if (this.openState && this._scoresRendered) {
         this._syncPanelWidth(this.cb.getDoc(), true);
@@ -263,6 +254,17 @@ export class InspectorPanel {
     const wrap = e.tableWrap;
 
     wrap.addEventListener('click', ev => {
+      if (ev.target.closest('.sidebar-scores-btn')) {
+        ev.stopPropagation();
+        this.toggleScores();
+        return;
+      }
+      if (ev.target.closest('.sidebar-unpin-btn')) {
+        ev.stopPropagation();
+        this.cb.onUnlockAll?.();
+        return;
+      }
+
       const doc = this.cb.getDoc();
       if (!doc) return;
 
@@ -599,8 +601,8 @@ export class InspectorPanel {
     this._colHdrs = [];
     this._cellRefs.clear();
     this._addInputEl = null;
-
-    this.els.unpinRow.classList.toggle('hidden', !model.showUnpinAll);
+    this._scoresBtnEl = null;
+    this._unlockAllBtnEl = null;
 
     if (this.scoresOpen && model.overScoreCap) {
       this.els.capNotice.textContent =
@@ -623,16 +625,45 @@ export class InspectorPanel {
     const table = document.createElement('table');
     table.className = 'sidebar-table' + (showScores ? ' with-scores' : '');
 
-    // Sticky column headers (only when scores are expanded)
+    // Always render sticky header row so row 0 starts at the exact same Y
+    // in both collapsed list mode and expanded score-table mode
+    const thead = document.createElement('thead');
+    const htr = document.createElement('tr');
+
+    const corner = document.createElement('th');
+    corner.className = 'matrix-corner';
+
+    const cornerInner = document.createElement('div');
+    cornerInner.className = 'matrix-corner-inner';
+
+    const cornerLabel = document.createElement('span');
+    cornerLabel.className = 'matrix-corner-label';
+    cornerLabel.textContent = 'Item';
+
+    const cornerActions = document.createElement('span');
+    cornerActions.className = 'matrix-corner-actions';
+
+    const unpinBtn = document.createElement('button');
+    unpinBtn.type = 'button';
+    unpinBtn.className = 'inspector-mini-btn sidebar-unpin-btn' + (model.showUnpinAll ? '' : ' hidden');
+    unpinBtn.textContent = 'Unpin all';
+    this._unlockAllBtnEl = unpinBtn;
+
+    const scoresBtn = document.createElement('button');
+    scoresBtn.type = 'button';
+    scoresBtn.className = 'sidebar-scores-btn' + (this.scoresOpen ? ' active' : '');
+    scoresBtn.textContent = this.scoresOpen ? '◂ Scores' : 'Scores ▸';
+    scoresBtn.title = 'Show or hide score columns (D)';
+    this._scoresBtnEl = scoresBtn;
+
+    cornerActions.appendChild(unpinBtn);
+    cornerActions.appendChild(scoresBtn);
+    cornerInner.appendChild(cornerLabel);
+    cornerInner.appendChild(cornerActions);
+    corner.appendChild(cornerInner);
+    htr.appendChild(corner);
+
     if (showScores) {
-      const thead = document.createElement('thead');
-      const htr = document.createElement('tr');
-
-      const corner = document.createElement('th');
-      corner.className = 'matrix-corner';
-      corner.textContent = 'Item';
-      htr.appendChild(corner);
-
       for (let j = 0; j < n; j++) {
         const th = document.createElement('th');
         th.className = 'matrix-col-hdr';
@@ -648,9 +679,9 @@ export class InspectorPanel {
         htr.appendChild(th);
         this._colHdrs.push({ th, inner });
       }
-      thead.appendChild(htr);
-      table.appendChild(thead);
     }
+    thead.appendChild(htr);
+    table.appendChild(thead);
 
     const tbody = document.createElement('tbody');
 
@@ -816,7 +847,8 @@ export class InspectorPanel {
   }
 
   _patchDOM(doc, model, showScores) {
-    this.els.unpinRow.classList.toggle('hidden', !model.showUnpinAll);
+    this._syncPanelWidth(doc, showScores);
+    this._unlockAllBtnEl?.classList.toggle('hidden', !model.showUnpinAll);
     const isTwilight = Boolean(doc.view.twilight);
     const { edgeLower, edgeUpper } = doc.view;
 

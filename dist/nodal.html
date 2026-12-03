@@ -399,6 +399,7 @@ body.twilight .bottom-bar .pill-btn.active {
 
 /* Left Expandable Sidebar & Editable Score Table */
 .inspector {
+  --item-col-w: 208px;
   position: fixed;
   top: 36px;
   bottom: 38px;
@@ -432,13 +433,12 @@ body.twilight .bottom-bar .pill-btn.active {
 .sidebar-head {
   display: flex;
   align-items: center;
-  gap: 6px;
   flex-shrink: 0;
 }
 
 .inspector-search {
-  flex: 1;
-  min-width: 0;
+  width: var(--item-col-w);
+  flex: 0 0 var(--item-col-w);
   padding: 5px 7px;
   border: 1px solid var(--drawer-border);
   border-radius: 4px;
@@ -456,12 +456,15 @@ body.twilight .inspector-search {
 
 .sidebar-scores-btn {
   flex-shrink: 0;
-  padding: 4px 7px;
+  padding: 2px 6px;
   border: 1px solid var(--drawer-border);
-  border-radius: 4px;
+  border-radius: 3px;
   background: rgba(255, 255, 255, 0.55);
   color: var(--drawer-text);
-  font-size: 10.5px;
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
@@ -485,18 +488,14 @@ body.twilight .sidebar-scores-btn.active {
   border-color: var(--linen);
 }
 
-.sidebar-subbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-shrink: 0;
-}
-
 .inspector-mini-btn {
   background: none;
   border: none;
   color: var(--drawer-muted);
   font-size: 10px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
   cursor: pointer;
   padding: 0 2px;
   text-decoration: underline;
@@ -505,6 +504,7 @@ body.twilight .sidebar-scores-btn.active {
 
 .sidebar-cap-notice {
   flex-shrink: 0;
+  width: var(--item-col-w);
   padding: 5px 7px;
   border-radius: 4px;
   background: rgba(78, 147, 184, 0.14);
@@ -521,51 +521,67 @@ body.twilight .sidebar-cap-notice {
 .sidebar-table-wrap {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(86, 86, 85, 0.26) transparent;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--drawer-bg);
 }
 .inspector.scores-open .sidebar-table-wrap {
-  background: #FFFFFF;
-  border: 1px solid var(--drawer-border);
-  border-radius: 4px;
-}
-body.twilight .inspector.scores-open .sidebar-table-wrap {
-  background: #1F2430;
-  border-color: var(--drawer-border);
+  overflow: auto;
 }
 
 .sidebar-table-wrap::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  -webkit-appearance: none;
+  width: 7px;
+  height: 7px;
+  background: #E2E2E2;
 }
-.sidebar-table-wrap::-webkit-scrollbar-track {
-  background: transparent;
+.sidebar-table-wrap::-webkit-scrollbar-track,
+.sidebar-table-wrap::-webkit-scrollbar-track-piece {
+  background: #E2E2E2;
+  border: none;
+  box-shadow: none;
+}
+.sidebar-table-wrap::-webkit-scrollbar-corner {
+  background: #E2E2E2;
+  border: none;
 }
 .sidebar-table-wrap::-webkit-scrollbar-thumb {
-  background: rgba(86, 86, 85, 0.24);
+  background: #787878;
   border-radius: 999px;
+  border: none;
 }
 .sidebar-table-wrap::-webkit-scrollbar-thumb:hover {
-  background: rgba(86, 86, 85, 0.46);
+  background: #525252;
 }
 .sidebar-table-wrap::-webkit-scrollbar-button {
   display: none;
 }
-body.twilight .sidebar-table-wrap {
-  scrollbar-color: rgba(232, 227, 216, 0.22) transparent;
+body.twilight .sidebar-table-wrap::-webkit-scrollbar,
+body.twilight .sidebar-table-wrap::-webkit-scrollbar-track,
+body.twilight .sidebar-table-wrap::-webkit-scrollbar-track-piece,
+body.twilight .sidebar-table-wrap::-webkit-scrollbar-corner {
+  background: #2D3444;
 }
 body.twilight .sidebar-table-wrap::-webkit-scrollbar-thumb {
-  background: rgba(232, 227, 216, 0.22);
+  background: #5E677D;
 }
 body.twilight .sidebar-table-wrap::-webkit-scrollbar-thumb:hover {
-  background: rgba(232, 227, 216, 0.42);
+  background: #7A859F;
+}
+@supports (-moz-appearance: none) {
+  .sidebar-table-wrap {
+    scrollbar-width: thin;
+    scrollbar-color: #787878 transparent;
+  }
+  body.twilight .sidebar-table-wrap {
+    scrollbar-color: #5E677D transparent;
+  }
 }
 
 .sidebar-table {
   border-collapse: separate;
   border-spacing: 0;
-  width: 100%;
+  width: var(--item-col-w);
   font-size: 11px;
 }
 .sidebar-table.with-scores {
@@ -573,33 +589,53 @@ body.twilight .sidebar-table-wrap::-webkit-scrollbar-thumb:hover {
   min-width: 100%;
 }
 
-.sidebar-table.with-scores th,
-.sidebar-table.with-scores td {
-  border-right: 1px solid #DFDDD8;
-  border-bottom: 1px solid #DFDDD8;
+.sidebar-table th,
+.sidebar-table td {
+  border-right: 1px solid transparent;
+  border-bottom: 1px solid transparent;
   padding: 0;
   text-align: center;
 }
+
+.sidebar-table.with-scores th,
+.sidebar-table.with-scores td {
+  border-right-color: #D2D0CB;
+  border-bottom-color: #D2D0CB;
+}
+.sidebar-table.with-scores th:last-child,
+.sidebar-table.with-scores td:last-child {
+  border-right-color: transparent;
+}
+.sidebar-table.with-scores tbody tr:last-child th,
+.sidebar-table.with-scores tbody tr:last-child td {
+  border-bottom-color: transparent;
+}
 body.twilight .sidebar-table.with-scores th,
 body.twilight .sidebar-table.with-scores td {
-  border-color: #373E4F;
+  border-right-color: #3A4254;
+  border-bottom-color: #3A4254;
+}
+body.twilight .sidebar-table.with-scores th:last-child,
+body.twilight .sidebar-table.with-scores td:last-child {
+  border-right-color: transparent;
+}
+body.twilight .sidebar-table.with-scores tbody tr:last-child th,
+body.twilight .sidebar-table.with-scores tbody tr:last-child td {
+  border-bottom-color: transparent;
 }
 
 .sidebar-row-hdr {
-  padding: 0;
-  text-align: left !important;
-  font-weight: 400;
-  cursor: pointer;
-  border-radius: 3px;
-}
-.sidebar-table.with-scores .sidebar-row-hdr {
   position: sticky;
   left: 0;
   z-index: 2;
   background: var(--drawer-bg);
-  min-width: 158px;
-  max-width: 184px;
-  border-radius: 0;
+  width: var(--item-col-w);
+  min-width: var(--item-col-w);
+  max-width: var(--item-col-w);
+  padding: 0;
+  text-align: left !important;
+  font-weight: 400;
+  cursor: pointer;
 }
 
 .sidebar-row-inner {
@@ -699,13 +735,34 @@ body.twilight .sidebar-del-btn:hover { color: #F4A6A6; background: #532D2D; }
   z-index: 4;
   background: var(--drawer-bg);
   color: var(--drawer-heading);
+  width: var(--item-col-w);
+  min-width: var(--item-col-w);
+  max-width: var(--item-col-w);
+  height: 28px;
+  padding: 0 4px 0 6px !important;
+  text-align: left !important;
+  border-top: 2px solid transparent;
+}
+
+.matrix-corner-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 100%;
+}
+
+.matrix-corner-label {
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  padding: 5px 8px !important;
-  text-align: left !important;
-  min-width: 158px;
+}
+
+.matrix-corner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .matrix-col-hdr {
@@ -715,7 +772,8 @@ body.twilight .sidebar-del-btn:hover { color: #F4A6A6; background: #532D2D; }
   background: var(--drawer-bg);
   min-width: 52px;
   max-width: 72px;
-  padding: 5px 4px !important;
+  height: 28px;
+  padding: 0 4px !important;
   font-weight: 600;
   color: var(--drawer-text);
   border-top: 2px solid transparent;
@@ -748,12 +806,16 @@ body.twilight .matrix-col-hdr.is-related {
 .matrix-cell {
   width: 52px;
   height: 25px;
+  background: #F4F4F4;
   font-family: var(--font-mono);
   font-size: 11px;
 }
+body.twilight .matrix-cell {
+  background: #222836;
+}
 
 .matrix-diag {
-  background: #EFECE7;
+  background: #E8E7E4;
   color: var(--nickel);
   font-size: 10.5px;
 }
@@ -795,7 +857,7 @@ body.twilight .matrix-diag {
   user-select: text;
   transition: box-shadow 0.1s ease;
 }
-.matrix-input::placeholder { color: #C2BEB7; }
+.matrix-input::placeholder { color: #B8B5AE; }
 .matrix-input:focus {
   background: #FFFFFF;
   box-shadow: inset 0 0 0 1.5px var(--dark-gray);
@@ -815,6 +877,9 @@ body.twilight .matrix-input:focus {
   left: 0;
   z-index: 2;
   background: var(--drawer-bg);
+  width: var(--item-col-w);
+  min-width: var(--item-col-w);
+  max-width: var(--item-col-w);
   padding: 0 !important;
   text-align: left !important;
 }
@@ -856,10 +921,7 @@ body.twilight .sidebar-add-btn {
 }
 
 .matrix-add-blank {
-  background: #F4F3F0;
-}
-body.twilight .matrix-add-blank {
-  background: #242A37;
+  background: var(--drawer-bg);
 }
 
 .inspector-empty {
@@ -1402,10 +1464,6 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
   <aside id="inspector" class="inspector" aria-label="Items and Score Table">
     <div class="sidebar-head">
       <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
-      <button id="btn-toggle-scores" class="sidebar-scores-btn" type="button" title="Show or hide score columns (D)">Scores ▸</button>
-    </div>
-    <div id="sidebar-unpin-row" class="sidebar-subbar hidden">
-      <button id="btn-unlock-all" class="inspector-mini-btn" type="button">Unpin all</button>
     </div>
     <div id="sidebar-cap-notice" class="sidebar-cap-notice hidden"></div>
     <div id="sidebar-table-wrap" class="sidebar-table-wrap"></div>
@@ -4006,6 +4064,8 @@ class InspectorPanel {
     this._colHdrs = [];            // colIdx -> { th, inner }
     this._cellRefs = new Map();    // "r:c" -> { td, inp }
     this._addInputEl = null;
+    this._scoresBtnEl = null;
+    this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
     this._pinClickTimer = null;
 
@@ -4013,10 +4073,7 @@ class InspectorPanel {
       panel: document.getElementById('inspector'),
       toggleBtn: document.getElementById('btn-inspector'),
       tableBtn: document.getElementById('btn-table'),
-      scoresBtn: document.getElementById('btn-toggle-scores'),
       search: document.getElementById('inspector-search'),
-      unpinRow: document.getElementById('sidebar-unpin-row'),
-      unlockAllBtn: document.getElementById('btn-unlock-all'),
       capNotice: document.getElementById('sidebar-cap-notice'),
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
@@ -4099,24 +4156,22 @@ class InspectorPanel {
     e.panel.classList.toggle('scores-open', this.openState && this.scoresOpen);
     e.toggleBtn?.classList.toggle('active', this.openState);
     e.tableBtn?.classList.toggle('active', this.openState && this.scoresOpen);
-    if (e.scoresBtn) {
-      e.scoresBtn.textContent = this.scoresOpen ? '◂ Scores' : 'Scores ▸';
-      e.scoresBtn.classList.toggle('active', this.scoresOpen);
-    }
-    if (!this.openState || !this.scoresOpen) {
-      e.panel.style.width = '';
+    if (this._scoresBtnEl) {
+      this._scoresBtnEl.textContent = this.scoresOpen ? '◂ Scores' : 'Scores ▸';
+      this._scoresBtnEl.classList.toggle('active', this.scoresOpen);
     }
   }
 
   _syncPanelWidth(doc, showScores) {
-    if (!this.openState || !showScores || !doc) {
+    if (!this.openState) return;
+    if (!showScores || !doc) {
       this.els.panel.style.width = '';
       return;
     }
     const n = doc.nodes.length;
-    const desired = 190 + n * 52 + 24;
-    const maxW = Math.max(320, Math.min(window.innerWidth - 260, 880));
-    const width = Math.max(280, Math.min(desired, maxW));
+    const desired = 210 + n * 52 + 28;
+    const maxW = Math.max(340, Math.min(window.innerWidth - 260, 900));
+    const width = Math.max(290, Math.min(desired, maxW));
     this.els.panel.style.width = `${width}px`;
   }
 
@@ -4143,12 +4198,6 @@ class InspectorPanel {
       }
     });
 
-    e.scoresBtn.addEventListener('click', () => this.toggleScores());
-
-    e.unlockAllBtn.addEventListener('click', () => {
-      this.cb.onUnlockAll?.();
-    });
-
     window.addEventListener('resize', () => {
       if (this.openState && this._scoresRendered) {
         this._syncPanelWidth(this.cb.getDoc(), true);
@@ -4159,6 +4208,17 @@ class InspectorPanel {
     const wrap = e.tableWrap;
 
     wrap.addEventListener('click', ev => {
+      if (ev.target.closest('.sidebar-scores-btn')) {
+        ev.stopPropagation();
+        this.toggleScores();
+        return;
+      }
+      if (ev.target.closest('.sidebar-unpin-btn')) {
+        ev.stopPropagation();
+        this.cb.onUnlockAll?.();
+        return;
+      }
+
       const doc = this.cb.getDoc();
       if (!doc) return;
 
@@ -4495,8 +4555,8 @@ class InspectorPanel {
     this._colHdrs = [];
     this._cellRefs.clear();
     this._addInputEl = null;
-
-    this.els.unpinRow.classList.toggle('hidden', !model.showUnpinAll);
+    this._scoresBtnEl = null;
+    this._unlockAllBtnEl = null;
 
     if (this.scoresOpen && model.overScoreCap) {
       this.els.capNotice.textContent =
@@ -4519,16 +4579,45 @@ class InspectorPanel {
     const table = document.createElement('table');
     table.className = 'sidebar-table' + (showScores ? ' with-scores' : '');
 
-    // Sticky column headers (only when scores are expanded)
+    // Always render sticky header row so row 0 starts at the exact same Y
+    // in both collapsed list mode and expanded score-table mode
+    const thead = document.createElement('thead');
+    const htr = document.createElement('tr');
+
+    const corner = document.createElement('th');
+    corner.className = 'matrix-corner';
+
+    const cornerInner = document.createElement('div');
+    cornerInner.className = 'matrix-corner-inner';
+
+    const cornerLabel = document.createElement('span');
+    cornerLabel.className = 'matrix-corner-label';
+    cornerLabel.textContent = 'Item';
+
+    const cornerActions = document.createElement('span');
+    cornerActions.className = 'matrix-corner-actions';
+
+    const unpinBtn = document.createElement('button');
+    unpinBtn.type = 'button';
+    unpinBtn.className = 'inspector-mini-btn sidebar-unpin-btn' + (model.showUnpinAll ? '' : ' hidden');
+    unpinBtn.textContent = 'Unpin all';
+    this._unlockAllBtnEl = unpinBtn;
+
+    const scoresBtn = document.createElement('button');
+    scoresBtn.type = 'button';
+    scoresBtn.className = 'sidebar-scores-btn' + (this.scoresOpen ? ' active' : '');
+    scoresBtn.textContent = this.scoresOpen ? '◂ Scores' : 'Scores ▸';
+    scoresBtn.title = 'Show or hide score columns (D)';
+    this._scoresBtnEl = scoresBtn;
+
+    cornerActions.appendChild(unpinBtn);
+    cornerActions.appendChild(scoresBtn);
+    cornerInner.appendChild(cornerLabel);
+    cornerInner.appendChild(cornerActions);
+    corner.appendChild(cornerInner);
+    htr.appendChild(corner);
+
     if (showScores) {
-      const thead = document.createElement('thead');
-      const htr = document.createElement('tr');
-
-      const corner = document.createElement('th');
-      corner.className = 'matrix-corner';
-      corner.textContent = 'Item';
-      htr.appendChild(corner);
-
       for (let j = 0; j < n; j++) {
         const th = document.createElement('th');
         th.className = 'matrix-col-hdr';
@@ -4544,9 +4633,9 @@ class InspectorPanel {
         htr.appendChild(th);
         this._colHdrs.push({ th, inner });
       }
-      thead.appendChild(htr);
-      table.appendChild(thead);
     }
+    thead.appendChild(htr);
+    table.appendChild(thead);
 
     const tbody = document.createElement('tbody');
 
@@ -4712,7 +4801,8 @@ class InspectorPanel {
   }
 
   _patchDOM(doc, model, showScores) {
-    this.els.unpinRow.classList.toggle('hidden', !model.showUnpinAll);
+    this._syncPanelWidth(doc, showScores);
+    this._unlockAllBtnEl?.classList.toggle('hidden', !model.showUnpinAll);
     const isTwilight = Boolean(doc.view.twilight);
     const { edgeLower, edgeUpper } = doc.view;
 
