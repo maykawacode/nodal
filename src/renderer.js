@@ -264,13 +264,27 @@ export class CanvasRenderer {
     const editorPairIdx = runtime.editorPairIndex ?? -1;
     const visibleMask = runtime.visibleMask || null;
 
-    const isHighlighted = idx =>
+    const hasPairFocus = editorFocusIdx >= 0 && editorPairIdx >= 0 && editorFocusIdx !== editorPairIdx;
+    const isSingleEditorFocus = editorFocusIdx >= 0 && !hasPairFocus;
+
+    // Nodes whose full incident link star should highlight
+    const isNodeLinksHighlighted = idx =>
       doc.nodes[idx].locked ||
       idx === draggingIdx ||
       idx === inspectorHoverIdx ||
       idx === animateIdx ||
-      idx === editorFocusIdx ||
-      idx === editorPairIdx;
+      (isSingleEditorFocus && idx === editorFocusIdx);
+
+    // Pair-only cell focus highlights strictly the single link between those two items
+    const isPairEdge = (a, b) =>
+      hasPairFocus && (
+        (a === editorFocusIdx && b === editorPairIdx) ||
+        (a === editorPairIdx && b === editorFocusIdx)
+      );
+
+    const isNodeActive = idx =>
+      isNodeLinksHighlighted(idx) ||
+      (hasPairFocus && (idx === editorFocusIdx || idx === editorPairIdx));
 
     // 1. Draw Edges (O(E) single pass over flat edges array)
     const neutralRgb = view.twilight ? '150,146,138' : '168,165,158';
@@ -284,7 +298,7 @@ export class CanvasRenderer {
         const e = doc.edges[k];
         if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
         if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
-        if (isHighlighted(e.i) || isHighlighted(e.j)) continue;
+        if (isNodeLinksHighlighted(e.i) || isNodeLinksHighlighted(e.j) || isPairEdge(e.i, e.j)) continue;
         ctx.lineWidth = minEdgeWeight + e.score * (maxEdgeWeight - minEdgeWeight);
         ctx.beginPath();
         ctx.moveTo(physics.x[e.i], physics.y[e.i]);
@@ -298,12 +312,13 @@ export class CanvasRenderer {
       const e = doc.edges[k];
       if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
       if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
-      const hiA = isHighlighted(e.i);
-      const hiB = isHighlighted(e.j);
-      if (!hiA && !hiB) continue;
+      const hiA = isNodeLinksHighlighted(e.i);
+      const hiB = isNodeLinksHighlighted(e.j);
+      const pairHit = isPairEdge(e.i, e.j);
+      if (!hiA && !hiB && !pairHit) continue;
 
       let rgb;
-      if (hiA && hiB) {
+      if (pairHit || (hiA && hiB)) {
         const cA = hexToRgb(this.getNodeHex(doc.nodes[e.i], view, true));
         const cB = hexToRgb(this.getNodeHex(doc.nodes[e.j], view, true));
         rgb = `${(cA.r + cB.r) >> 1},${(cA.g + cB.g) >> 1},${(cA.b + cB.b) >> 1}`;
@@ -331,7 +346,7 @@ export class CanvasRenderer {
         const nx = physics.x[idx];
         const ny = physics.y[idx];
         const radius = this.getNodeDiameter(node, view) * 0.5;
-        const active = isHighlighted(idx);
+        const active = isNodeActive(idx);
         const hex = this.getNodeHex(node, view, active);
         const rgb = hexToRgb(hex);
 

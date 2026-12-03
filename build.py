@@ -24,7 +24,6 @@ MODULE_ORDER = [
     "renderer.js",
     "sound.js",
     "inspector.js",
-    "editor.js",
     "ui.js",
 ]
 

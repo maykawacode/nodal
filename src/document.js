@@ -335,37 +335,33 @@ export function queryInspectorNeighbors(doc, lockedIndices) {
 }
 
 /**
- * Compute a fast Uint8Array visibility mask for the map (canvas, hit-test, Spotlight, SVG).
- * - When doc.view.pinnedOnly is enabled AND at least one item is pinned, hides every unpinned item.
- * - Otherwise returns null when the query is empty (all items visible — zero-cost fast path),
- *   or keeps pinned items visible alongside items matching the Inspector search query.
+ * Compute a fast Uint8Array visibility mask for the map (canvas, hit-test, Spotlight, SVG)
+ * that matches the sidebar list identically:
+ * - When doc.view.pinnedOnly is enabled (and >=1 item is pinned), restricts to pinned items.
+ * - When rawQuery is non-empty, restricts to items whose labels match the query.
+ * - Returns null when neither filter is active (all items visible — zero-cost fast path).
  */
 export function computeVisibleMask(doc, rawQuery = '') {
   if (!doc) return null;
   const n = doc.nodes.length;
-  if (doc.view?.pinnedOnly && doc.nodes.some(node => node.locked)) {
-    const mask = new Uint8Array(n);
-    for (let i = 0; i < n; i++) {
-      if (doc.nodes[i].locked) mask[i] = 1;
-    }
-    return mask;
-  }
+  const pinnedOnly = Boolean(doc.view?.pinnedOnly && doc.nodes.some(node => node.locked));
   const q = String(rawQuery || '').trim().toLowerCase();
-  if (!q) return null;
+  if (!pinnedOnly && !q) return null;
+
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const node = doc.nodes[i];
-    if (node.locked || node.label.toLowerCase().includes(q)) {
-      mask[i] = 1;
-    }
+    if (pinnedOnly && !node.locked) continue;
+    if (q && !node.label.toLowerCase().includes(q)) continue;
+    mask[i] = 1;
   }
   return mask;
 }
 
 /**
- * Single source of truth for the Inspector sidebar and map filter state.
- * Partitions visible items cleanly into pinned, linked (when >=1 pinned), and others
- * with zero duplicate items across sections and deterministic visibility flags.
+ * Single source of truth for the unified Sidebar & Score Table and map filter state.
+ * Preserves stable document row order (never moving pinned items), matches visibleMask
+ * identically, and computes pinned/related highlight sets plus the <=30 score-table cap.
  */
 export function buildInspectorModel(doc, rawQuery = '') {
   if (!doc) {
@@ -374,13 +370,13 @@ export function buildInspectorModel(doc, rawQuery = '') {
       visibleMask: null,
       visibleCount: 0,
       totalCount: 0,
+      rows: [],
       pinned: [],
+      pinnedSet: new Set(),
+      relatedSet: new Set(),
       showUnpinAll: false,
-      linked: [],
-      showLinked: false,
-      canToggleCommon: false,
-      linkedHeading: 'Linked to Any Pinned',
-      others: [],
+      overScoreCap: false,
+      canShowScores: false,
     };
   }
 
@@ -388,63 +384,48 @@ export function buildInspectorModel(doc, rawQuery = '') {
   const visibleMask = computeVisibleMask(doc, query);
   const n = doc.nodes.length;
 
-  let visibleCount = n;
-  if (visibleMask) {
-    visibleCount = 0;
-    for (let i = 0; i < n; i++) if (visibleMask[i]) visibleCount++;
-  }
-
+  const rows = [];
   const pinned = [];
   const pinnedSet = new Set();
+
   for (let i = 0; i < n; i++) {
     if (doc.nodes[i].locked) {
       pinned.push(i);
       pinnedSet.add(i);
     }
-  }
-
-  const showLinked = pinned.length > 0;
-  const canToggleCommon = pinned.length > 1;
-  const effectiveCommonOnly = canToggleCommon && Boolean(doc.view.commonOnly);
-
-  const matchesQuery = idx => !query || doc.nodes[idx].label.toLowerCase().includes(query);
-
-  const linked = [];
-  const linkedSet = new Set();
-  if (showLinked) {
-    // Query neighbors using effectiveCommonOnly (1 pinned item always uses union)
-    const prevCommon = doc.view.commonOnly;
-    doc.view.commonOnly = effectiveCommonOnly;
-    const neighbors = queryInspectorNeighbors(doc, pinned);
-    doc.view.commonOnly = prevCommon;
-
-    for (const item of neighbors) {
-      if (!matchesQuery(item.index)) continue;
-      linked.push(item.index);
-      linkedSet.add(item.index);
+    if (!visibleMask || visibleMask[i]) {
+      rows.push(i);
     }
   }
 
-  const others = [];
-  for (let i = 0; i < n; i++) {
-    if (pinnedSet.has(i) || linkedSet.has(i)) continue;
-    if (!matchesQuery(i)) continue;
-    others.push(i);
+  const relatedSet = new Set();
+  if (pinned.length > 0) {
+    const { edgeLower, edgeUpper } = doc.view;
+    for (const pIdx of pinned) {
+      for (const link of doc.nodes[pIdx].links) {
+        if (pinnedSet.has(link.target)) continue;
+        if (link.score > 0 && link.score >= edgeLower && link.score <= edgeUpper) {
+          relatedSet.add(link.target);
+        }
+      }
+    }
   }
-  others.sort((a, b) => doc.nodes[a].label.localeCompare(doc.nodes[b].label));
+
+  const maxRows = APP_CONFIG.maxInlineEditorItems;
+  const overScoreCap = rows.length > maxRows;
 
   return {
     query,
     visibleMask,
-    visibleCount,
+    visibleCount: rows.length,
     totalCount: n,
+    rows,
     pinned,
+    pinnedSet,
+    relatedSet,
     showUnpinAll: pinned.length > 1,
-    linked,
-    showLinked,
-    canToggleCommon,
-    linkedHeading: effectiveCommonOnly ? 'Shared by All Pinned' : 'Linked to Any Pinned',
-    others,
+    overScoreCap,
+    canShowScores: !overScoreCap,
   };
 }
 

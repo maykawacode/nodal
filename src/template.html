@@ -1,4 +1,4 @@
-linke strenght form the checkma<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -23,9 +23,9 @@ linke strenght form the checkma<!DOCTYPE html>
     </div>
 
     <div class="top-actions">
-      <button id="btn-new" class="bar-btn" title="Start a new editable map (≤20 items)">New</button>
+      <button id="btn-new" class="bar-btn" title="Start a new editable map (≤30 items)">New</button>
       <button id="btn-open" class="bar-btn" title="Open a CSV/TSV table or saved Nodal file (F)">Open</button>
-      <button id="btn-edit" class="bar-btn" disabled title="Edit items and link scores in the matrix (D)">Edit</button>
+      <button id="btn-table" class="bar-btn" disabled title="Show or hide score table in sidebar (D)">Table</button>
       <button id="btn-save" class="bar-btn" disabled title="Save local Nodal file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
         <button id="btn-export" class="bar-btn" disabled title="Export map or table">Export ▾</button>
@@ -45,32 +45,17 @@ linke strenght form the checkma<!DOCTYPE html>
     </div>
   </header>
 
-  <!-- Left Inspector Drawer -->
-  <aside id="inspector" class="inspector" aria-label="Item Inspector">
-    <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter map &amp; list…" />
-    <div class="inspector-scroll">
-      <div class="inspector-section">
-        <div class="inspector-heading-row">
-          <span class="inspector-heading">Pinned Items</span>
-          <button id="btn-unlock-all" class="inspector-mini-btn hidden">Unpin all</button>
-        </div>
-        <ul id="locked-list" class="inspector-list"></ul>
-      </div>
-
-      <div id="linked-section" class="inspector-section hidden">
-        <div class="inspector-heading-row">
-          <span id="linked-heading" class="inspector-heading clickable" title="Click to switch between items linked to any pinned item vs. shared by all pinned items">Linked to Any Pinned</span>
-        </div>
-        <ul id="linked-list" class="inspector-list"></ul>
-      </div>
-
-      <div class="inspector-section">
-        <div class="inspector-heading-row">
-          <span class="inspector-heading">Other Items</span>
-        </div>
-        <ul id="all-items-list" class="inspector-list"></ul>
-      </div>
+  <!-- Left Expandable Sidebar & Editable Score Table -->
+  <aside id="inspector" class="inspector" aria-label="Items and Score Table">
+    <div class="sidebar-head">
+      <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
+      <button id="btn-toggle-scores" class="sidebar-scores-btn" type="button" title="Show or hide score columns (D)">Scores ▸</button>
     </div>
+    <div id="sidebar-unpin-row" class="sidebar-subbar hidden">
+      <button id="btn-unlock-all" class="inspector-mini-btn" type="button">Unpin all</button>
+    </div>
+    <div id="sidebar-cap-notice" class="sidebar-cap-notice hidden"></div>
+    <div id="sidebar-table-wrap" class="sidebar-table-wrap"></div>
   </aside>
 
   <!-- Quick-Start & Shortcuts Help Overlay -->
@@ -80,7 +65,7 @@ linke strenght form the checkma<!DOCTYPE html>
       <div class="help-beats">
         <div class="help-beat">
           <strong>1. Score pairs (0–1)</strong>
-          <span>Edit up to 20 items in the Matrix (<kbd>D</kbd>), or paste any table from Excel/Sheets (<kbd>Cmd/Ctrl+V</kbd>).</span>
+          <span>Open <em>Table</em> (<kbd>D</kbd>) to edit scores for up to 30 items at a time, or paste from Excel/Sheets (<kbd>Cmd/Ctrl+V</kbd>).</span>
         </div>
         <div class="help-beat">
           <strong>2. Reveal the core</strong>
@@ -91,15 +76,15 @@ linke strenght form the checkma<!DOCTYPE html>
           <span>Double-click (or <kbd>Shift</kbd>+Click) items to pin them in place and pull overlapping clusters apart.</span>
         </div>
         <div class="help-beat">
-          <strong>4. Inspect in the sidebar</strong>
-          <span>Open the sidebar (<kbd>I</kbd>) to filter the map, click items to pin, and see relationships shared across pinned items.</span>
+          <strong>4. Filter &amp; inspect</strong>
+          <span>Open the sidebar (<kbd>I</kbd>) to filter the map, click items to pin, and expand scores right alongside the list.</span>
         </div>
       </div>
 
       <div class="help-section-title help-shortcuts-title">Shortcuts &amp; gestures</div>
       <div class="help-grid">
         <div><kbd>F</kbd> Open file</div>
-        <div><kbd>D</kbd> Matrix editor</div>
+        <div><kbd>D</kbd> Toggle score table</div>
         <div><kbd>Cmd+Z</kbd> Undo edit</div>
         <div><kbd>N</kbd> Toggle items</div>
         <div><kbd>E</kbd> Toggle links</div>
@@ -151,7 +136,7 @@ linke strenght form the checkma<!DOCTYPE html>
   <!-- Quiet Onboarding Whisper Strip (shown on examples, dismissible) -->
   <div id="onboarding-strip" class="onboarding-strip hidden" role="note">
     <span id="onboarding-text">Drag any item · Double-click two items to pin and stretch · Shake the canvas to re-settle</span>
-    <button id="onboarding-edit" class="onboarding-action hidden" type="button">Edit Matrix</button>
+    <button id="onboarding-table" class="onboarding-action hidden" type="button">Open Table</button>
     <button id="onboarding-dismiss" class="onboarding-close" type="button" aria-label="Dismiss tip">×</button>
   </div>
 
@@ -162,7 +147,7 @@ linke strenght form the checkma<!DOCTYPE html>
       <h1 id="welcome-title">Nodal</h1>
       <p class="welcome-subtitle">Explore how a set of items relates. Score how closely pairs connect — or paste a table from a spreadsheet — and pull the map apart by hand.</p>
       <div class="welcome-actions">
-        <button id="btn-load-starter" class="primary-btn">Try Starter Example (8 items)</button>
+        <button id="btn-load-starter" class="primary-btn">Try Starter Example (30 items)</button>
         <button id="btn-welcome-new" class="secondary-btn">Start Blank Matrix</button>
       </div>
       <div class="welcome-secondary-row">
@@ -194,49 +179,6 @@ linke strenght form the checkma<!DOCTYPE html>
       <button id="popover-close" class="pill-btn">Done</button>
     </div>
   </div>
-
-  <!-- In-App Spreadsheet Matrix Editor Dialog (<=20 items) -->
-  <section id="editor-dialog" class="editor-dialog hidden" role="dialog" aria-label="Edit Relationship Matrix">
-    <div id="editor-header" class="editor-header" title="Drag to move dialog">
-      <div class="editor-header-left">
-        <span class="editor-title">Matrix Editor</span>
-        <span id="editor-count-badge" class="editor-count-badge">0 / 20</span>
-      </div>
-      <div class="editor-header-right">
-        <button id="editor-close" class="editor-close-btn" type="button" title="Close editor (Esc)" aria-label="Close editor">×</button>
-      </div>
-    </div>
-
-    <div id="editor-prompt-row" class="editor-prompt-row">
-      <label class="popover-label" for="editor-prompt-input">Relationship Prompt</label>
-      <input id="editor-prompt-input" class="popover-input" type="text" placeholder="e.g. How closely related are these items?" />
-    </div>
-
-    <!-- Spreadsheet Matrix Grid -->
-    <div id="editor-matrix-body" class="editor-matrix-body">
-      <div id="editor-matrix-container" class="editor-matrix-container"></div>
-      <div class="editor-matrix-hint"><strong>0</strong> = unrelated · <strong>0.5</strong> = moderate · <strong>1</strong> = closely linked · Click any name to rename</div>
-    </div>
-
-    <!-- Over-Cap (>20 items) Guidance View -->
-    <div id="editor-overcap-body" class="editor-overcap hidden">
-      <p id="editor-overcap-text" class="editor-overcap-text"></p>
-      <div class="editor-overcap-actions">
-        <button id="editor-overcap-export" class="primary-btn" type="button">Export CSV Table</button>
-        <button id="editor-overcap-template" class="secondary-btn" type="button">Blank CSV Template</button>
-        <button id="editor-overcap-new" class="secondary-btn" type="button">Start Blank Matrix (≤20)</button>
-      </div>
-    </div>
-
-    <div class="popover-footer editor-footer">
-      <span id="editor-summary" class="editor-summary"></span>
-      <div class="editor-footer-actions">
-        <button id="editor-undo" class="pill-btn" type="button" disabled title="Undo last edit (Cmd/Ctrl+Z)">Undo</button>
-        <button id="editor-fit" class="pill-btn" type="button" title="Fit displayed items comfortably in view (=)">Fit</button>
-        <button id="editor-done" class="pill-btn" type="button">Done</button>
-      </div>
-    </div>
-  </section>
 
   <!-- Studio Confirm Dialog (Unsaved Changes Guard) -->
   <div id="confirm-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">

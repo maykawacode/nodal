@@ -7,7 +7,7 @@ export const APP_CONFIG = {
   fileDescription: 'Nodal Project',
   schemaVersion: 1,
   storageKeyPrefix: 'nodal',
-  maxInlineEditorItems: 20,
+  maxInlineEditorItems: 30,
 };
 
 // Warm studio UI palette carried forward from Network_Explorer_1_0.java

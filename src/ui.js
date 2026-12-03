@@ -30,7 +30,6 @@ import {
   SAMPLE_DATASET_NAME,
   SAMPLE_DATASET_CSV,
 } from './sample-data.js';
-import { ScoreEditor } from './editor.js';
 import { InspectorPanel } from './inspector.js';
 
 export function bootApp() {
@@ -50,7 +49,7 @@ export function bootApp() {
     symmetrySelect: document.getElementById('symmetry-select'),
     btnNew: document.getElementById('btn-new'),
     btnOpen: document.getElementById('btn-open'),
-    btnEdit: document.getElementById('btn-edit'),
+    btnTable: document.getElementById('btn-table'),
     btnSave: document.getElementById('btn-save'),
     btnExport: document.getElementById('btn-export'),
     exportMenu: document.getElementById('export-menu'),
@@ -78,7 +77,7 @@ export function bootApp() {
     scrubberHighHandle: document.getElementById('scrubber-high-handle'),
     btnFit: document.getElementById('btn-fit'),
     onboardingStrip: document.getElementById('onboarding-strip'),
-    onboardingEdit: document.getElementById('onboarding-edit'),
+    onboardingTable: document.getElementById('onboarding-table'),
     onboardingDismiss: document.getElementById('onboarding-dismiss'),
     welcomeOverlay: document.getElementById('welcome-overlay'),
     welcomeTitle: document.getElementById('welcome-title'),
@@ -165,82 +164,11 @@ export function bootApp() {
     action?.();
   });
 
-  // --- In-App Score Editor (<=20 items, live-linked to Verlet physics) ---
-  const scoreEditor = new ScoreEditor({
-    getDoc: () => doc,
-    getSpawnPosition: nextIndex => {
-      const b = physics.getBounds();
-      const angle = nextIndex * 2.399963229728653;
-      const dist = Math.max(90, Math.min(200, b.diameter * 0.45 + 60));
-      return {
-        x: b.cx + Math.cos(angle) * dist,
-        y: b.cy + Math.sin(angle) * dist,
-      };
-    },
-    onBeforeMutateStructure: () => {
-      if (!doc) return;
-      physics.syncToNodes(doc.nodes);
-    },
-    onMutateStructure: () => {
-      if (!doc) return;
-      runtime.draggingIndex = -1;
-      runtime.hoveredIndex = -1;
-      runtime.inspectorHoverIndex = -1;
-      if (runtime.animateIndex >= doc.nodes.length) runtime.animateIndex = -1;
-      closePopover();
-      physics.load(doc.nodes, doc.edges);
-      syncPhysicsLocks();
-      recordHistory();
-      syncChromeFromDoc();
-      renderInspector();
-      markDirty();
-    },
-    onMutateScore: (i, j, score) => {
-      if (!doc) return;
-      physics.updateEdgeScore(i, j, score);
-      const pairKey = `score:${Math.min(i, j)}:${Math.max(i, j)}`;
-      recordHistory(pairKey);
-      syncChromeFromDoc();
-      renderInspector();
-      markDirty();
-    },
-    onMutateMeta: coalesceKey => {
-      if (!doc) return;
-      recordHistory(coalesceKey || null);
-      syncChromeFromDoc();
-      renderInspector();
-      markDirty();
-    },
-    onFocusChange: (focusIdx, pairIdx) => {
-      runtime.editorFocusIndex = focusIdx;
-      runtime.editorPairIndex = pairIdx;
-    },
-    onOpenChange: isOpen => {
-      els.btnEdit.classList.toggle('active', isOpen);
-      scoreEditor.setUndoEnabled(history.canUndo());
-    },
-    canUndo: () => history.canUndo(),
-    onUndo: () => handleUndo(),
-    onFit: () => fitToWindow(),
-    onExportCsv: () => {
-      if (!doc) return;
-      exportCsv(doc, displayFileName);
-      showToast('Exported CSV table');
-    },
-    onDownloadTemplate: () => {
-      exportBlankTemplateCsv();
-      showToast('Downloaded blank CSV template (nodal-template.csv)');
-    },
-    onNewNetwork: () => requestNewNetwork(),
-    onToast: msg => showToast(msg),
-  });
-
   // --- History (Undo / Redo) helpers ---
   function recordHistory(coalesceKey = null) {
     if (!doc) return;
     physics.syncToNodes(doc.nodes);
     history.push(serializeDocument(doc), { coalesceKey });
-    scoreEditor.setUndoEnabled(history.canUndo());
   }
 
   function applyHistorySnapshot(snapshot, label) {
@@ -254,15 +182,15 @@ export function bootApp() {
     runtime.draggingIndex = -1;
     runtime.hoveredIndex = -1;
     runtime.inspectorHoverIndex = -1;
+    runtime.editorFocusIndex = -1;
+    runtime.editorPairIndex = -1;
     runtime.movedWhilePinned.clear();
     if (runtime.animateIndex >= doc.nodes.length) runtime.animateIndex = -1;
     closePopover();
     physics.load(doc.nodes, doc.edges);
     syncPhysicsLocks();
     syncChromeFromDoc();
-    renderInspector();
-    scoreEditor.refresh();
-    scoreEditor.setUndoEnabled(history.canUndo());
+    inspectorPanel.render({ forceRebuild: true });
     markDirty();
     showToast(label, 1600);
   }
@@ -367,17 +295,15 @@ export function bootApp() {
     dirty = isDirty;
     els.welcomeOverlay.classList.add('hidden');
     hideOnboardingStrip();
-    els.btnEdit.disabled = false;
+    els.btnTable.disabled = false;
     els.btnSave.disabled = false;
     els.btnExport.disabled = false;
 
     syncChromeFromDoc();
     inspectorPanel.clearFilter();
-    renderInspector();
+    inspectorPanel.render({ forceRebuild: true });
     physics.syncToNodes(doc.nodes);
     history.reset(serializeDocument(doc));
-    scoreEditor.refresh();
-    scoreEditor.setUndoEnabled(false);
     scheduleRecoverySave();
   }
 
@@ -439,9 +365,18 @@ export function bootApp() {
     els.scrubberBand.style.width = `${Math.max(0, (hi - lo) * 100)}%`;
   }
 
-  // --- Inspector Drawer (delegated to InspectorPanel) ---
+  // --- Unified Expandable Sidebar & Score Table ---
   const inspectorPanel = new InspectorPanel({
     getDoc: () => doc,
+    getSpawnPosition: nextIndex => {
+      const b = physics.getBounds();
+      const angle = nextIndex * 2.399963229728653;
+      const dist = Math.max(90, Math.min(200, b.diameter * 0.45 + 60));
+      return {
+        x: b.cx + Math.cos(angle) * dist,
+        y: b.cy + Math.sin(angle) * dist,
+      };
+    },
     onMaskChange: mask => {
       runtime.visibleMask = mask;
       if (mask) {
@@ -451,6 +386,10 @@ export function bootApp() {
         }
         if (runtime.inspectorHoverIndex >= 0 && !mask[runtime.inspectorHoverIndex]) {
           runtime.inspectorHoverIndex = -1;
+        }
+        if (runtime.editorFocusIndex >= 0 && !mask[runtime.editorFocusIndex]) {
+          runtime.editorFocusIndex = -1;
+          runtime.editorPairIndex = -1;
         }
         if (runtime.popoverNodeIndex >= 0 && !mask[runtime.popoverNodeIndex]) {
           closePopover();
@@ -470,21 +409,46 @@ export function bootApp() {
         openPopover(idx, Math.max(250, pos.x), Math.max(50, pos.y));
       }
     },
-    onHoverItem: idx => { runtime.inspectorHoverIndex = idx; },
-    onLeaveItem: idx => {
-      if (runtime.inspectorHoverIndex === idx) runtime.inspectorHoverIndex = -1;
+    onFocusChange: (focusIdx, pairIdx) => {
+      runtime.editorFocusIndex = focusIdx;
+      runtime.editorPairIndex = pairIdx;
     },
-    onToggleCommonOnly: () => {
+    onBeforeMutateStructure: () => {
       if (!doc) return;
-      doc.view.commonOnly = !doc.view.commonOnly;
-      renderInspector();
+      physics.syncToNodes(doc.nodes);
+    },
+    onMutateStructure: () => {
+      if (!doc) return;
+      runtime.draggingIndex = -1;
+      runtime.hoveredIndex = -1;
+      runtime.inspectorHoverIndex = -1;
+      if (runtime.animateIndex >= doc.nodes.length) runtime.animateIndex = -1;
+      closePopover();
+      physics.load(doc.nodes, doc.edges);
+      syncPhysicsLocks();
+      recordHistory();
+      syncChromeFromDoc();
+      markDirty();
+    },
+    onMutateScore: (i, j, score) => {
+      if (!doc) return;
+      physics.updateEdgeScore(i, j, score);
+      const pairKey = `score:${Math.min(i, j)}:${Math.max(i, j)}`;
+      recordHistory(pairKey);
+      syncChromeFromDoc();
+      markDirty();
+    },
+    onMutateMeta: coalesceKey => {
+      if (!doc) return;
+      recordHistory(coalesceKey || null);
+      syncChromeFromDoc();
       markDirty();
     },
     onUnlockAll: () => unpinAllItems(),
   });
 
   function renderInspector() {
-    inspectorPanel.render();
+    inspectorPanel.patch();
   }
 
   function unpinAllItems() {
@@ -500,7 +464,6 @@ export function bootApp() {
     markDirty();
     syncChromeFromDoc();
     renderInspector();
-    scoreEditor.refresh();
   }
 
   function toggleSingleNodeLock(idx, forceState = null) {
@@ -519,7 +482,6 @@ export function bootApp() {
     markDirty();
     syncChromeFromDoc();
     renderInspector();
-    scoreEditor.refresh();
   }
 
   // --- Inline Node Popover (Rename + Custom Color) ---
@@ -541,7 +503,6 @@ export function bootApp() {
         recordHistory();
         markDirty();
         renderInspector();
-        scoreEditor.refresh();
         openPopover(idx, sx, sy);
       });
       els.popoverSwatches.appendChild(b);
@@ -556,7 +517,6 @@ export function bootApp() {
       recordHistory();
       markDirty();
       renderInspector();
-      scoreEditor.refresh();
       openPopover(idx, sx, sy);
     });
     els.popoverSwatches.appendChild(autoBtn);
@@ -585,7 +545,6 @@ export function bootApp() {
       recordHistory(`popname:${runtime.popoverNodeIndex}`);
       markDirty();
       renderInspector();
-      scoreEditor.refresh();
       updateTopInfoText();
     }
   });
@@ -648,7 +607,7 @@ export function bootApp() {
   }
 
   function showOnboardingStrip(canEditMatrix) {
-    els.onboardingEdit.classList.toggle('hidden', !canEditMatrix);
+    els.onboardingTable.classList.toggle('hidden', !canEditMatrix);
     els.onboardingStrip.classList.remove('hidden');
   }
 
@@ -661,7 +620,7 @@ export function bootApp() {
     const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
     loadDocument(starterDoc, STARTER_DATASET_NAME, { warmStart: true, isDirty: false });
     showOnboardingStrip(true);
-    showToast('Loaded Kitchen Staples (8 items) — click Edit to tweak any score');
+    showToast('Loaded Kitchen Staples (30 items) — click Table to edit scores');
   }
 
   function handleLoadSample() {
@@ -677,9 +636,9 @@ export function bootApp() {
     hideOnboardingStrip();
     const blank = createBlankDocument('');
     loadDocument(blank, 'Untitled', { warmStart: true, isDirty: false });
-    scoreEditor.open();
-    scoreEditor.focusFirstItem();
-    showToast('Started blank matrix — type item names and scores (0 to 1)');
+    inspectorPanel.open({ scores: true });
+    inspectorPanel.focusFirstItem();
+    showToast('Started blank table — type item names and scores (0 to 1)');
   }
 
   function requestNewNetwork() {
@@ -874,6 +833,7 @@ export function bootApp() {
       doc.view.edgeUpper = nextLo + span;
     }
     updateScrubberUI();
+    renderInspector();
   });
 
   els.scrubberTrack.addEventListener('pointerup', () => {
@@ -1055,13 +1015,13 @@ export function bootApp() {
   els.btnNew.addEventListener('click', requestNewNetwork);
   els.btnWelcomeNew.addEventListener('click', startNewNetwork);
   els.btnLoadStarter.addEventListener('click', handleLoadStarter);
-  els.btnEdit.addEventListener('click', () => {
+  els.btnTable.addEventListener('click', () => {
     hideOnboardingStrip();
-    scoreEditor.toggle();
+    inspectorPanel.toggleScores();
   });
-  els.onboardingEdit.addEventListener('click', () => {
+  els.onboardingTable.addEventListener('click', () => {
     hideOnboardingStrip();
-    scoreEditor.open();
+    inspectorPanel.open({ scores: true });
   });
   els.onboardingDismiss.addEventListener('click', hideOnboardingStrip);
   els.btnOpen.addEventListener('click', handleOpenFile);
@@ -1120,8 +1080,7 @@ export function bootApp() {
     physics.load(doc.nodes, doc.edges);
     syncPhysicsLocks();
     markDirty();
-    renderInspector();
-    scoreEditor.refresh();
+    inspectorPanel.render({ forceRebuild: true });
     showToast(`Paired scores: ${els.symmetrySelect.options[els.symmetrySelect.selectedIndex].text.replace('Paired scores: ', '')}`);
   });
 
@@ -1245,7 +1204,6 @@ export function bootApp() {
       if (!els.confirmOverlay.classList.contains('hidden')) { closeConfirmDialog(); return; }
       if (runtime.popoverNodeIndex !== -1) { closePopover(); return; }
       if (!els.exportMenu.classList.contains('hidden')) { els.exportMenu.classList.add('hidden'); return; }
-      if (scoreEditor.isOpen()) { scoreEditor.close(); return; }
       if (showHelp) { toggleHelpOverlay(); return; }
       if (inspectorPanel.hasActiveFilter()) { inspectorPanel.clearFilter(); return; }
       return;
@@ -1275,7 +1233,7 @@ export function bootApp() {
 
     switch (k) {
       case 'd':
-        scoreEditor.toggle();
+        inspectorPanel.toggleScores();
         break;
       case 'n':
         doc.view.showNodes = !doc.view.showNodes;
@@ -1303,7 +1261,7 @@ export function bootApp() {
       case 'v':
         doc.view.twilight = !doc.view.twilight;
         syncChromeFromDoc();
-        scoreEditor.refresh();
+        renderInspector();
         markDirty();
         break;
       case 'o':

@@ -30,7 +30,7 @@ import { HistoryStack } from '../src/history.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString } from '../src/exporter.js';
 import { computeFitView } from '../src/renderer.js';
-import { sanitizeMatrixScoreInput } from '../src/editor.js';
+import { sanitizeMatrixScoreInput } from '../src/inspector.js';
 import {
   STARTER_DATASET_CSV,
   STARTER_DATASET_NAME,
@@ -206,7 +206,7 @@ test('CSV export and vector SVG export produce valid output', () => {
   assert.ok(noColorsSvg.includes('fill="#DCDCDC"'), 'hidden colors render neutral gray');
 });
 
-test('inline editor document APIs enforce <=20 item cap, min 2 items, and re-index edges accurately', () => {
+test('inline editor document APIs enforce <=30 item cap, min 2 items, and re-index edges accurately', () => {
   const doc = createBlankDocument('How related?', ['Alpha', 'Beta', 'Gamma']);
   assert.equal(doc.nodes.length, 3);
   assert.equal(doc.edges.length, 3);
@@ -241,13 +241,13 @@ test('inline editor document APIs enforce <=20 item cap, min 2 items, and re-ind
   assert.equal(getEdgeScore(doc, 0, 2), 0.5);  // Alpha - Delta preserved
   assert.equal(getEdgeScore(doc, 1, 2), 0);    // Gamma - Delta preserved
 
-  // Fill up to 20 items, verify 21st throws
-  while (doc.nodes.length < 20) {
+  // Fill up to 30 items, verify 31st throws
+  while (doc.nodes.length < 30) {
     addNode(doc, `Extra ${doc.nodes.length + 1}`);
   }
-  assert.equal(doc.nodes.length, 20);
-  assert.equal(doc.edges.length, (20 * 19) / 2);
-  assert.throws(() => addNode(doc, 'Overflow'), /capped at 20/);
+  assert.equal(doc.nodes.length, 30);
+  assert.equal(doc.edges.length, (30 * 29) / 2);
+  assert.throws(() => addNode(doc, 'Overflow'), /capped at 30/);
 
   // Removing down to 2 items works; removing below 2 throws
   while (doc.nodes.length > 2) removeNode(doc, doc.nodes.length - 1);
@@ -379,7 +379,7 @@ test('sanitizeMatrixScoreInput constrains spreadsheet cell values to [0, 1]', ()
 
 test('starter example (Kitchen Staples) and blank CSV template parse cleanly and fit inline editor', () => {
   const starter = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME);
-  assert.equal(starter.nodes.length, 8);
+  assert.equal(starter.nodes.length, 30);
   assert.equal(starter.isAsymmetric, false);
   assert.equal(canUseInlineEditor(starter), true);
 
@@ -428,18 +428,20 @@ test('SpotlightBell maps node importance onto a warm pentatonic scale and degrad
   });
 });
 
-test('computeVisibleMask filters matching items while keeping pinned items visible, and SVG honors it', () => {
+test('computeVisibleMask matches sidebar visibility strictly and SVG honors it', () => {
   const doc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME);
   // Empty query returns null fast-path (all visible)
   assert.equal(computeVisibleMask(doc, ''), null);
   assert.equal(computeVisibleMask(doc, '   '), null);
 
-  // Pin Espresso (index 0), filter for "oil" (matches Olive Oil, index 4)
+  // Pin Espresso (index 0), filter for "olive" (matches Olive Oil only)
+  const oliveIdx = doc.nodes.findIndex(n => n.label === 'Olive Oil');
+  assert.ok(oliveIdx > 0);
   doc.nodes[0].locked = true;
-  const mask = computeVisibleMask(doc, 'OIL');
+  const mask = computeVisibleMask(doc, 'OLIVE');
   assert.ok(mask instanceof Uint8Array);
-  assert.equal(mask[0], 1, 'pinned item stays visible');
-  assert.equal(mask[4], 1, 'matching item is visible');
+  assert.equal(mask[0], 0, 'non-matching pinned item collapses out of map & sidebar when filtered');
+  assert.equal(mask[oliveIdx], 1, 'matching item is visible');
   assert.equal(mask[1], 0, 'unpinned non-matching item is hidden');
   assert.equal(mask[7], 0, 'unpinned non-matching item is hidden');
 
@@ -447,24 +449,24 @@ test('computeVisibleMask filters matching items while keeping pinned items visib
   physics.load(doc.nodes, doc.edges);
   physics.step();
   const svg = buildSvgString(doc, physics, 800, 600, mask);
-  assert.ok(svg.includes('Espresso'), 'pinned node included in filtered SVG');
   assert.ok(svg.includes('Olive Oil'), 'matching node included in filtered SVG');
+  assert.ok(!svg.includes('Espresso'), 'non-matching pinned node excluded from filtered SVG');
   assert.ok(!svg.includes('Basil'), 'hidden node excluded from filtered SVG');
 
-  // pinnedOnly hides every unpinned item on the map (even when query matches them),
-  // while keeping unpinned items accessible in the Inspector sidebar lists
+  // pinnedOnly restricts both map and sidebar strictly to pinned items (intersected with query)
   doc.view.pinnedOnly = true;
-  const pinnedMask = computeVisibleMask(doc, 'OIL');
-  assert.ok(pinnedMask instanceof Uint8Array);
-  assert.equal(pinnedMask[0], 1, 'pinned Espresso stays visible in pinnedOnly mode');
-  assert.equal(pinnedMask[4], 0, 'unpinned Olive Oil hidden on map in pinnedOnly mode');
+  const pinnedOnlyAll = computeVisibleMask(doc, '');
+  assert.ok(pinnedOnlyAll instanceof Uint8Array);
+  assert.equal(pinnedOnlyAll[0], 1, 'pinned Espresso stays visible in pinnedOnly mode');
+  assert.equal(pinnedOnlyAll[oliveIdx], 0, 'unpinned Olive Oil hidden in pinnedOnly mode');
 
   const pinnedModel = buildInspectorModel(doc, '');
-  assert.deepEqual(pinnedModel.pinned, [0]);
-  assert.ok(pinnedModel.linked.length + pinnedModel.others.length === doc.nodes.length - 1,
-    'Inspector sidebar keeps unpinned items accessible to pin/unpin');
+  assert.deepEqual(pinnedModel.rows, [0], 'sidebar rows match pinnedOnly map exactly');
 
-  const pinnedSvg = buildSvgString(doc, physics, 800, 600, pinnedMask);
+  const pinnedFiltered = buildInspectorModel(doc, 'OLIVE');
+  assert.deepEqual(pinnedFiltered.rows, [], 'pinnedOnly + non-matching query collapses both');
+
+  const pinnedSvg = buildSvgString(doc, physics, 800, 600, pinnedOnlyAll);
   assert.ok(pinnedSvg.includes('Espresso'), 'pinned node exported in pinnedOnly SVG');
   assert.ok(!pinnedSvg.includes('Olive Oil'), 'unpinned node excluded in pinnedOnly SVG');
 
@@ -473,7 +475,7 @@ test('computeVisibleMask filters matching items while keeping pinned items visib
   assert.equal(computeVisibleMask(doc, ''), null);
 });
 
-test('buildInspectorModel partitions pinned, linked, and other items cleanly across pin/unpin transitions', () => {
+test('buildInspectorModel keeps stable row order, highlights pinned/related in place, and unlocks scores at <=30 filtered rows', () => {
   // A-C (0.8), A-D (0.6), B-C (0.7), B-E (0.9)
   const csv = [
     'q,A,B,C,D,E',
@@ -485,42 +487,46 @@ test('buildInspectorModel partitions pinned, linked, and other items cleanly acr
   ].join('\n');
   const doc = createDocumentFromMatrixText(csv, 'inspector.csv');
 
-  // 0 pinned: Unpin all hidden, Linked hidden, Others has all 5 sorted
+  // 0 pinned: stable document order, no related highlights
   let m = buildInspectorModel(doc);
+  assert.deepEqual(m.rows, [0, 1, 2, 3, 4]);
   assert.deepEqual(m.pinned, []);
+  assert.equal(m.relatedSet.size, 0);
   assert.equal(m.showUnpinAll, false);
-  assert.equal(m.showLinked, false);
-  assert.deepEqual(m.linked, []);
-  assert.equal(m.others.length, 5);
+  assert.equal(m.canShowScores, true);
 
-  // 1 pinned (A): Unpin all still hidden (<=1), Linked visible (C, D), Others disjoint (B, E)
+  // Pin A (0): row order DOES NOT CHANGE; C (2) and D (3) highlight as related
   doc.nodes[0].locked = true;
   m = buildInspectorModel(doc);
-  assert.deepEqual(m.pinned, [0]);
+  assert.deepEqual(m.rows, [0, 1, 2, 3, 4]);
+  assert.equal(m.pinnedSet.has(0), true);
+  assert.deepEqual([...m.relatedSet].sort(), [2, 3]);
   assert.equal(m.showUnpinAll, false);
-  assert.equal(m.showLinked, true);
-  assert.equal(m.canToggleCommon, false);
-  assert.deepEqual(m.linked.map(i => doc.nodes[i].label), ['C', 'D']);
-  assert.deepEqual(m.others.map(i => doc.nodes[i].label), ['B', 'E']);
 
-  // 2 pinned (A, B): Unpin all visible, canToggleCommon true, Shared by All shows only C, Others has D & E
+  // Narrowing edgeLower to 0.75 drops D (0.6) from relatedSet while keeping C (0.8)
+  doc.view.edgeLower = 0.75;
+  m = buildInspectorModel(doc);
+  assert.deepEqual([...m.relatedSet], [2]);
+  doc.view.edgeLower = 0;
+
+  // Pin B (1) too: row order still unchanged; showUnpinAll true; relatedSet = {C, D, E}
   doc.nodes[1].locked = true;
-  doc.view.commonOnly = true;
   m = buildInspectorModel(doc);
+  assert.deepEqual(m.rows, [0, 1, 2, 3, 4]);
   assert.equal(m.showUnpinAll, true);
-  assert.equal(m.canToggleCommon, true);
-  assert.equal(m.linkedHeading, 'Shared by All Pinned');
-  assert.deepEqual(m.linked.map(i => doc.nodes[i].label), ['C']);
-  assert.deepEqual(m.others.map(i => doc.nodes[i].label), ['D', 'E']);
+  assert.deepEqual([...m.relatedSet].sort(), [2, 3, 4]);
 
-  // Unpin all -> cleanly resets pinned, hides Unpin all, hides & clears Linked, restores all 5 in Others
-  for (const n of doc.nodes) n.locked = false;
-  m = buildInspectorModel(doc);
-  assert.deepEqual(m.pinned, []);
-  assert.equal(m.showUnpinAll, false);
-  assert.equal(m.showLinked, false);
-  assert.deepEqual(m.linked, []);
-  assert.equal(m.others.length, 5);
+  // Over-30 dataset (Shop = 32 items): unfiltered blocks scores; filtering to <=30 unlocks scores
+  const shop = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
+  const shopAll = buildInspectorModel(shop, '');
+  assert.equal(shopAll.rows.length, 32);
+  assert.equal(shopAll.overScoreCap, true);
+  assert.equal(shopAll.canShowScores, false);
+
+  const shopFiltered = buildInspectorModel(shop, 'plan');
+  assert.ok(shopFiltered.rows.length > 0 && shopFiltered.rows.length <= 30);
+  assert.equal(shopFiltered.overScoreCap, false);
+  assert.equal(shopFiltered.canShowScores, true);
 });
 
 test('computeFitView fits only displayed items comfortably and respects open chrome insets', () => {
