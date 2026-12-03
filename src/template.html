@@ -25,7 +25,6 @@
     <div class="top-actions">
       <button id="btn-new" class="bar-btn" title="Start a new editable map (≤30 items)">New</button>
       <button id="btn-open" class="bar-btn" title="Open a CSV/TSV table or saved Nodal file (Cmd/Ctrl+O)">Open</button>
-      <button id="btn-table" class="bar-btn" disabled title="Show or hide score table in sidebar (T)">Table</button>
       <button id="btn-save" class="bar-btn" disabled title="Save local Nodal file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
         <button id="btn-export" class="bar-btn" disabled title="Export map or table">Export ▾</button>
@@ -39,9 +38,10 @@
         </div>
       </div>
       <span class="sep"></span>
-      <button id="btn-inspector" class="icon-btn" title="Toggle Sidebar (D)">◧</button>
-      <button id="btn-controls" class="icon-btn active" title="Toggle Control Bar (B)">⬓</button>
-      <button id="btn-help" class="icon-btn help-btn" title="Quick Start &amp; Shortcuts (H)">?</button>
+      <button id="btn-inspector" class="icon-btn" title="Toggle Sidebar (D)" aria-label="Toggle Sidebar"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="5.2" y1="1.5" x2="5.2" y2="12.5"/></svg></button>
+      <button id="btn-table" class="icon-btn" disabled title="Toggle Score Table (T)" aria-label="Toggle Score Table"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="5.2" y1="1.5" x2="5.2" y2="12.5"/><line x1="1.5" y1="5.2" x2="12.5" y2="5.2"/><line x1="5.2" y1="8.8" x2="12.5" y2="8.8"/><line x1="8.8" y1="5.2" x2="8.8" y2="12.5"/></svg></button>
+      <button id="btn-controls" class="icon-btn active" title="Toggle Control Bar (B)" aria-label="Toggle Control Bar"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="1.5" y1="9" x2="12.5" y2="9"/></svg></button>
+      <button id="btn-help" class="icon-btn" title="Quick Start &amp; Shortcuts (H)" aria-label="Quick Start and Shortcuts"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="5.5"/><path d="M5.4 5.45a1.68 1.68 0 0 1 3.2.6c0 1-1.6 1.25-1.6 2.15"/><circle cx="7" cy="10.2" r="0.65" fill="currentColor" stroke="none"/></svg></button>
     </div>
   </header>
 

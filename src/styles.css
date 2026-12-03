@@ -158,7 +158,7 @@ button, input, select, textarea {
 .bar-btn:disabled { opacity: 0.42; cursor: default; }
 
 .icon-btn {
-  width: 24px;
+  width: 26px;
   height: 24px;
   padding: 0;
   display: inline-flex;
@@ -166,18 +166,20 @@ button, input, select, textarea {
   justify-content: center;
   background: transparent;
   color: var(--topbar-text);
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  border-radius: 3px;
+  border: none;
+  border-radius: 4px;
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
   transition: background 0.12s ease, color 0.12s ease;
 }
 
-.icon-btn:hover { background: rgba(255, 255, 255, 0.16); }
-.icon-btn.active { background: #D4D4D4; color: #222222; border-color: #EBEBEB; }
-.icon-btn.help-btn { border: none; font-size: 16px; width: 22px; }
-.icon-btn.help-btn.active { background: transparent; color: #FFFFFF; text-decoration: underline; }
+.icon-btn svg {
+  display: block;
+}
+
+.icon-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.icon-btn.active { background: #D4D4D4; color: #222222; }
+.icon-btn:disabled { opacity: 0.42; cursor: default; }
+.icon-btn:disabled:hover { background: transparent; }
 
 .sep {
   width: 1px;
