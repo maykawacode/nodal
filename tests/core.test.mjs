@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { APP_CONFIG } from '../src/config.js';
+import { APP_CONFIG, NODE_COLOR_RAMP } from '../src/config.js';
 import { parseMatrixText, serializeMatrixToCsv } from '../src/csv.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
 import {
@@ -22,6 +22,8 @@ import {
   queryInspectorNeighbors,
   computeVisibleMask,
   buildInspectorModel,
+  hexToRgb,
+  sampleColorRamp,
 } from '../src/document.js';
 import { suggestProjectFilename } from '../src/file-io.js';
 import { HistoryStack } from '../src/history.js';
@@ -606,6 +608,20 @@ test('computeFitView fits only displayed items comfortably and respects open chr
   // 6. Zero visible items returns null safely
   const noneMask = new Uint8Array([0, 0, 0, 0]);
   assert.equal(computeFitView(doc, physics, { width: vw, height: vh }, { visibleMask: noneMask }), null);
+});
+
+test('sampleColorRamp and autoColor map importance across cerulean -> indigo -> plum -> tangerine without green skew', () => {
+  assert.equal(sampleColorRamp(NODE_COLOR_RAMP, 0), NODE_COLOR_RAMP[0][1]);
+  assert.equal(sampleColorRamp(NODE_COLOR_RAMP, 1), NODE_COLOR_RAMP[NODE_COLOR_RAMP.length - 1][1]);
+  assert.equal(sampleColorRamp(NODE_COLOR_RAMP, -0.5), NODE_COLOR_RAMP[0][1]);
+  assert.equal(sampleColorRamp(NODE_COLOR_RAMP, 1.5), NODE_COLOR_RAMP[NODE_COLOR_RAMP.length - 1][1]);
+
+  const shop = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
+  for (const node of shop.nodes) {
+    assert.match(node.autoColor, /^#[0-9a-f]{6}$/i);
+    const { r, g, b } = hexToRgb(node.autoColor);
+    assert.ok(g < Math.max(r, b), `expected non-green-dominant autoColor for ${node.label}, got ${node.autoColor}`);
+  }
 });
 
 test('assembled single-file HTML contains valid inline JS with zero placeholders and Nodal branding', () => {

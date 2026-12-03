@@ -30,6 +30,15 @@ export const PALETTE = {
   uniformNode: '#464646',
 };
 
+// Multi-stop node importance color ramp (peripheral -> strongest hub):
+// Cerulean -> Cobalt Indigo -> Plum -> Tangerine (crisp cool-to-warm, no green skew)
+export const NODE_COLOR_RAMP = [
+  [0.0, '#4E93B8'],  // cerulean blue
+  [0.36, '#5E72C4'], // cobalt indigo
+  [0.70, '#B05D96'], // plum
+  [1.0, '#E87C3E'],  // warm tangerine
+];
+
 // Custom color swatches for manual node tagging (2016 next-iteration wishlist)
 export const NODE_COLOR_SWATCHES = [
   '#E07A38', // warm amber

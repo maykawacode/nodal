@@ -1,7 +1,7 @@
-// Canonical Nodal document model, metrics, HSB color/size mapping,
+// Canonical Nodal document model, metrics, node color/size mapping,
 // Inspector neighbor queries (ALL LINKED vs ONLY IN COMMON), and JSON I/O.
 
-import { APP_CONFIG, PHYSICS_DEFAULTS } from './config.js';
+import { APP_CONFIG, NODE_COLOR_RAMP, PHYSICS_DEFAULTS } from './config.js';
 import { parseMatrixText, resolveSymmetricEdges } from './csv.js';
 
 export function defaultViewState() {
@@ -65,9 +65,37 @@ export function lerpHex(hexA, hexB, t = 0.5) {
 }
 
 /**
+ * Sample a multi-stop [[stop, '#RRGGBB'], ...] color ramp at t in [0, 1],
+ * returning a #RRGGBB hex string.
+ */
+export function sampleColorRamp(ramp, t) {
+  const u = Math.max(0, Math.min(1, Number(t) || 0));
+  if (!Array.isArray(ramp) || ramp.length === 0) return '#4E93B8';
+  if (u <= ramp[0][0]) return ramp[0][1];
+  const last = ramp[ramp.length - 1];
+  if (u >= last[0]) return last[1];
+
+  for (let k = 0; k < ramp.length - 1; k++) {
+    const [s0, hex0] = ramp[k];
+    const [s1, hex1] = ramp[k + 1];
+    if (u <= s1) {
+      const f = s1 > s0 ? (u - s0) / (s1 - s0) : 0;
+      const a = hexToRgb(hex0);
+      const b = hexToRgb(hex1);
+      const toHex = v => Math.round(v).toString(16).padStart(2, '0');
+      const r = a.r + (b.r - a.r) * f;
+      const g = a.g + (b.g - a.g) * f;
+      const bl = a.b + (b.b - a.b) * f;
+      return `#${toHex(r)}${toHex(g)}${toHex(bl)}`;
+    }
+  }
+  return last[1];
+}
+
+/**
  * Compute node degree, weighted strength, importance (degree * strength),
- * auto diameter, auto HSB color (cool teal-green -> lime -> warm amber-orange
- * matching NetworkDemo.mp4), and per-node sorted adjacency lists.
+ * auto diameter, auto color (multi-stop cerulean -> cobalt -> plum -> tangerine),
+ * and per-node sorted adjacency lists.
  */
 export function computeGraphMetrics(doc) {
   const n = doc.nodes.length;
@@ -108,9 +136,10 @@ export function computeGraphMetrics(doc) {
     node.strength = strength[i];
     node.importance = metric[i];
     node.autoDiameter = minNodeSize + t * (maxNodeSize - minNodeSize);
-    // Cool emerald/teal (156 deg) -> lime (92 deg) -> warm amber-orange (30 deg)
-    const hue = 156 - t * 126;
-    node.autoColor = hsbToHex(hue, 0.78, 0.88);
+    // Multi-stop cerulean -> cobalt -> plum -> tangerine ramp with mild easing
+    // so right-skewed importance distributions spread across the full palette
+    const colorT = Math.pow(t, 0.7);
+    node.autoColor = sampleColorRamp(NODE_COLOR_RAMP, colorT);
     node.links = adj[i];
   }
 
