@@ -13,6 +13,7 @@
   <!-- Top Status & File Bar -->
   <header class="top-bar">
     <div class="top-info">
+      <span id="info-filename" class="info-filename hidden" title="Double-click to rename"></span>
       <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
       <span id="dirty-dot" class="dirty-flag hidden" title="Unsaved changes">unsaved</span>
       <select id="symmetry-select" class="symmetry-select hidden" title="This table has different A→B and B→A scores — choose how to combine them">
@@ -23,18 +24,30 @@
     </div>
 
     <div class="top-actions">
-      <button id="btn-new" class="bar-btn" title="Start a new editable map (≤30 items)">New</button>
-      <button id="btn-open" class="bar-btn" title="Open a CSV/TSV table or saved Nodal file (Cmd/Ctrl+O)">Open</button>
-      <button id="btn-save" class="bar-btn" disabled title="Save local Nodal file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
-        <button id="btn-export" class="bar-btn" disabled title="Export map or table">Export ▾</button>
-        <div id="export-menu" class="dropdown-menu hidden">
-          <button id="exp-svg">Export SVG (Vector)</button>
-          <button id="exp-png">Export PNG Image</button>
-          <button id="exp-pdf">Print / Save PDF</button>
-          <button id="exp-csv">Export CSV Table</button>
-          <button id="exp-template">Blank CSV Template</button>
-          <button id="exp-save-copy">Download Nodal Copy</button>
+        <button id="btn-file" class="bar-btn" aria-haspopup="menu" aria-expanded="false" title="New, Open, Save, Save As, Rename">File ▾</button>
+        <div id="file-menu" class="dropdown-menu hidden" role="menu" aria-label="File">
+          <button id="file-new" role="menuitem"><span>New</span></button>
+          <button id="file-open" role="menuitem"><span>Open…</span><span class="menu-key" data-key="O">⌘O</span></button>
+          <div class="menu-sep" role="separator"></div>
+          <button id="file-save" role="menuitem" disabled><span id="file-save-label">Save</span><span class="menu-key" data-key="S">⌘S</span></button>
+          <button id="file-save-as" role="menuitem" disabled><span>Save As…</span><span class="menu-key" data-key="Shift+S">⌘⇧S</span></button>
+          <button id="file-rename" role="menuitem" disabled><span>Rename…</span></button>
+          <button id="file-download-copy" role="menuitem" disabled><span>Download a Copy</span></button>
+        </div>
+      </div>
+      <button id="btn-save" class="bar-btn" disabled title="Save Nodal file (Cmd/Ctrl+S)">Save</button>
+      <div class="dropdown">
+        <button id="btn-export" class="bar-btn" disabled aria-haspopup="menu" aria-expanded="false" title="Export spreadsheet, vector SVG, image, or PDF">Export ▾</button>
+        <div id="export-menu" class="dropdown-menu hidden" role="menu" aria-label="Export">
+          <button id="exp-xlsx" role="menuitem"><span>Export Excel (.xlsx)</span></button>
+          <button id="exp-csv" role="menuitem"><span>Export CSV Table</span></button>
+          <div class="menu-sep" role="separator"></div>
+          <button id="exp-svg" role="menuitem"><span>Export SVG (Vector)</span></button>
+          <button id="exp-png" role="menuitem"><span>Export PNG Image</span></button>
+          <button id="exp-pdf" role="menuitem"><span>Print / Save PDF</span></button>
+          <div class="menu-sep" role="separator"></div>
+          <button id="exp-template" role="menuitem"><span>Blank CSV Template</span></button>
         </div>
       </div>
       <span class="sep"></span>
@@ -80,6 +93,7 @@
       <div class="help-grid">
         <div><kbd>Cmd+O</kbd> Open file</div>
         <div><kbd>Cmd+S</kbd> Save</div>
+        <div><kbd>Cmd+⇧+S</kbd> Save As</div>
         <div><kbd>Cmd+P</kbd> Print / PDF</div>
         <div><kbd>Cmd+Z</kbd> Undo edit</div>
         <div><kbd>T</kbd> Toggle table</div>
@@ -150,13 +164,13 @@
       <div class="welcome-secondary-row">
         <button id="btn-load-sample" class="welcome-link-btn" type="button">Explore Shop (32 items)</button>
         <span class="welcome-dot">·</span>
-        <button id="btn-welcome-open" class="welcome-link-btn" type="button">Open CSV / Nodal file</button>
+        <button id="btn-welcome-open" class="welcome-link-btn" type="button">Open Nodal / Excel / CSV</button>
         <span class="welcome-dot">·</span>
         <button id="btn-welcome-template" class="welcome-link-btn" type="button">Blank CSV template</button>
       </div>
       <p class="welcome-privacy">Runs locally in your browser. No account needed. Your work never leaves your computer.</p>
       <div class="welcome-hints">
-        Drop any <strong>.csv</strong>, <strong>.tsv</strong>, or <strong>.nodal.json</strong> file onto this window, or press <strong>Cmd/Ctrl+V</strong> to paste from Excel or Sheets.
+        Drop any <strong>.nodal</strong>, <strong>.xlsx</strong>, <strong>.csv</strong>, or <strong>.tsv</strong> file onto this window, or press <strong>Cmd/Ctrl+V</strong> to paste from Excel or Sheets.
       </div>
     </div>
   </div>
@@ -189,9 +203,37 @@
     </div>
   </div>
 
+  <!-- Studio Name / Save As Dialog -->
+  <div id="name-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="name-title">
+    <div class="confirm-card">
+      <h2 id="name-title" class="confirm-title">Save As</h2>
+      <p id="name-message" class="confirm-message"></p>
+      <div class="name-field">
+        <input id="name-input" class="popover-input name-input" type="text" maxlength="120" placeholder="Untitled" aria-label="File name" />
+        <span id="name-ext" class="name-ext">.nodal</span>
+      </div>
+      <div class="popover-footer confirm-footer">
+        <button id="name-cancel" class="pill-btn" type="button">Cancel</button>
+        <button id="name-ok" class="primary-btn confirm-ok-btn" type="button">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Excel Multi-Sheet Picker Dialog -->
+  <div id="sheet-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="confirm-card">
+      <h2 id="sheet-title" class="confirm-title">Choose a sheet</h2>
+      <p id="sheet-message" class="confirm-message"></p>
+      <div id="sheet-list" class="sheet-list"></div>
+      <div class="popover-footer confirm-footer">
+        <button id="sheet-cancel" class="pill-btn" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Drag & Drop Overlay -->
   <div id="drop-overlay" class="drop-overlay hidden">
-    <span>Drop CSV, TSV, or Project JSON to open</span>
+    <span>Drop .nodal, Excel (.xlsx), CSV, or TSV to open</span>
   </div>
 
   <!-- INLINE_JS -->

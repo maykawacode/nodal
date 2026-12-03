@@ -17,6 +17,7 @@ MODULE_ORDER = [
     "visuals.js",
     "sample-data.js",
     "csv.js",
+    "xlsx.js",
     "document.js",
     "physics.js",
     "history.js",

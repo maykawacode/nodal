@@ -2,7 +2,7 @@
 // sidebar model queries, live mutations, and JSON persistence.
 
 import { APP_CONFIG, NODE_COLOR_RAMP, PHYSICS_DEFAULTS } from './config.js';
-import { parseMatrixText, resolveSymmetricEdges } from './csv.js';
+import { buildMatrixFromGrid, parseMatrixText, resolveSymmetricEdges } from './csv.js';
 import { hexToRgb, sampleColorRamp } from './visuals.js';
 
 export function defaultViewState() {
@@ -140,11 +140,7 @@ export function computeGraphMetrics(doc) {
   return doc;
 }
 
-/**
- * Build a fresh document from CSV / TSV text.
- */
-export function createDocumentFromMatrixText(rawText, sourceFileName = 'Imported.csv', symmetryMode = 'average') {
-  const parsed = parseMatrixText(rawText);
+function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode) {
   const n = parsed.labels.length;
   const edges = resolveSymmetricEdges(n, parsed.rawMatrix, symmetryMode);
 
@@ -170,6 +166,20 @@ export function createDocumentFromMatrixText(rawText, sourceFileName = 'Imported
   };
 
   return computeGraphMetrics(doc);
+}
+
+/**
+ * Build a fresh document from CSV / TSV text.
+ */
+export function createDocumentFromMatrixText(rawText, sourceFileName = 'Imported.csv', symmetryMode = 'average') {
+  return createDocumentFromParsedMatrix(parseMatrixText(rawText), sourceFileName, symmetryMode);
+}
+
+/**
+ * Build a fresh document from a pre-parsed 2D cell grid (e.g., Excel .xlsx worksheet).
+ */
+export function createDocumentFromMatrixGrid(rows, sourceFileName = 'Imported.xlsx', symmetryMode = 'average') {
+  return createDocumentFromParsedMatrix(buildMatrixFromGrid(rows), sourceFileName, symmetryMode);
 }
 
 /**

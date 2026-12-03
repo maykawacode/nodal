@@ -136,9 +136,42 @@ button, input, select, textarea {
   flex-shrink: 0;
 }
 
+.info-filename {
+  font-weight: 600;
+  color: var(--topbar-text);
+  cursor: text;
+  padding: 1px 4px;
+  margin-left: -4px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.info-filename:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.info-filename-input {
+  width: 190px;
+  max-width: 260px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid rgba(232, 227, 216, 0.55);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  font: inherit;
+  font-weight: 600;
+  outline: none;
+  user-select: text;
+  flex-shrink: 0;
+}
+
 .info-text {
   overflow: hidden;
   text-overflow: ellipsis;
+  opacity: 0.88;
 }
 
 .symmetry-select {
@@ -213,7 +246,7 @@ button, input, select, textarea {
   position: absolute;
   top: 30px;
   right: 0;
-  min-width: 176px;
+  min-width: 192px;
   background: var(--surface-modal);
   color: var(--modal-text);
   border: 1px solid var(--border-modal-subtle);
@@ -223,7 +256,10 @@ button, input, select, textarea {
   z-index: 60;
 }
 .dropdown-menu button {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
   width: 100%;
   text-align: left;
   background: transparent;
@@ -235,8 +271,19 @@ button, input, select, textarea {
   border-radius: 4px;
   cursor: pointer;
 }
-.dropdown-menu button:hover { background: var(--westar); }
-body.twilight .dropdown-menu button:hover { background: #3D4557; }
+.dropdown-menu button:hover:not(:disabled) { background: var(--westar); }
+.dropdown-menu button:disabled { opacity: 0.42; cursor: default; }
+body.twilight .dropdown-menu button:hover:not(:disabled) { background: #3D4557; }
+.menu-key {
+  font-size: 10px;
+  color: var(--modal-muted);
+  flex-shrink: 0;
+}
+.menu-sep {
+  height: 1px;
+  background: var(--border-modal-subtle);
+  margin: 4px 6px;
+}
 
 /* Bottom control bar */
 .bottom-bar {
@@ -1336,6 +1383,60 @@ body.twilight .confirm-card .pill-btn:hover {
   font-size: 11.5px;
   border-radius: 4px;
 }
+.confirm-ok-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.name-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.name-input {
+  flex: 1;
+  min-width: 0;
+}
+.name-ext {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--modal-muted);
+  flex-shrink: 0;
+}
+
+.sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+.sheet-choice-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border-modal);
+  border-radius: 5px;
+  background: var(--surface-input);
+  color: var(--modal-text);
+  font-size: 11.5px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-choice-btn:hover {
+  border-color: #4E93B8;
+}
+.sheet-choice-meta {
+  font-size: 10px;
+  color: var(--modal-muted);
+  flex-shrink: 0;
+}
 
 /* Drop target highlight */
 .drop-overlay {
@@ -1383,6 +1484,7 @@ body.twilight .confirm-card .pill-btn:hover {
   <!-- Top Status & File Bar -->
   <header class="top-bar">
     <div class="top-info">
+      <span id="info-filename" class="info-filename hidden" title="Double-click to rename"></span>
       <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
       <span id="dirty-dot" class="dirty-flag hidden" title="Unsaved changes">unsaved</span>
       <select id="symmetry-select" class="symmetry-select hidden" title="This table has different A→B and B→A scores — choose how to combine them">
@@ -1393,18 +1495,30 @@ body.twilight .confirm-card .pill-btn:hover {
     </div>
 
     <div class="top-actions">
-      <button id="btn-new" class="bar-btn" title="Start a new editable map (≤30 items)">New</button>
-      <button id="btn-open" class="bar-btn" title="Open a CSV/TSV table or saved Nodal file (Cmd/Ctrl+O)">Open</button>
-      <button id="btn-save" class="bar-btn" disabled title="Save local Nodal file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
-        <button id="btn-export" class="bar-btn" disabled title="Export map or table">Export ▾</button>
-        <div id="export-menu" class="dropdown-menu hidden">
-          <button id="exp-svg">Export SVG (Vector)</button>
-          <button id="exp-png">Export PNG Image</button>
-          <button id="exp-pdf">Print / Save PDF</button>
-          <button id="exp-csv">Export CSV Table</button>
-          <button id="exp-template">Blank CSV Template</button>
-          <button id="exp-save-copy">Download Nodal Copy</button>
+        <button id="btn-file" class="bar-btn" aria-haspopup="menu" aria-expanded="false" title="New, Open, Save, Save As, Rename">File ▾</button>
+        <div id="file-menu" class="dropdown-menu hidden" role="menu" aria-label="File">
+          <button id="file-new" role="menuitem"><span>New</span></button>
+          <button id="file-open" role="menuitem"><span>Open…</span><span class="menu-key" data-key="O">⌘O</span></button>
+          <div class="menu-sep" role="separator"></div>
+          <button id="file-save" role="menuitem" disabled><span id="file-save-label">Save</span><span class="menu-key" data-key="S">⌘S</span></button>
+          <button id="file-save-as" role="menuitem" disabled><span>Save As…</span><span class="menu-key" data-key="Shift+S">⌘⇧S</span></button>
+          <button id="file-rename" role="menuitem" disabled><span>Rename…</span></button>
+          <button id="file-download-copy" role="menuitem" disabled><span>Download a Copy</span></button>
+        </div>
+      </div>
+      <button id="btn-save" class="bar-btn" disabled title="Save Nodal file (Cmd/Ctrl+S)">Save</button>
+      <div class="dropdown">
+        <button id="btn-export" class="bar-btn" disabled aria-haspopup="menu" aria-expanded="false" title="Export spreadsheet, vector SVG, image, or PDF">Export ▾</button>
+        <div id="export-menu" class="dropdown-menu hidden" role="menu" aria-label="Export">
+          <button id="exp-xlsx" role="menuitem"><span>Export Excel (.xlsx)</span></button>
+          <button id="exp-csv" role="menuitem"><span>Export CSV Table</span></button>
+          <div class="menu-sep" role="separator"></div>
+          <button id="exp-svg" role="menuitem"><span>Export SVG (Vector)</span></button>
+          <button id="exp-png" role="menuitem"><span>Export PNG Image</span></button>
+          <button id="exp-pdf" role="menuitem"><span>Print / Save PDF</span></button>
+          <div class="menu-sep" role="separator"></div>
+          <button id="exp-template" role="menuitem"><span>Blank CSV Template</span></button>
         </div>
       </div>
       <span class="sep"></span>
@@ -1450,6 +1564,7 @@ body.twilight .confirm-card .pill-btn:hover {
       <div class="help-grid">
         <div><kbd>Cmd+O</kbd> Open file</div>
         <div><kbd>Cmd+S</kbd> Save</div>
+        <div><kbd>Cmd+⇧+S</kbd> Save As</div>
         <div><kbd>Cmd+P</kbd> Print / PDF</div>
         <div><kbd>Cmd+Z</kbd> Undo edit</div>
         <div><kbd>T</kbd> Toggle table</div>
@@ -1520,13 +1635,13 @@ body.twilight .confirm-card .pill-btn:hover {
       <div class="welcome-secondary-row">
         <button id="btn-load-sample" class="welcome-link-btn" type="button">Explore Shop (32 items)</button>
         <span class="welcome-dot">·</span>
-        <button id="btn-welcome-open" class="welcome-link-btn" type="button">Open CSV / Nodal file</button>
+        <button id="btn-welcome-open" class="welcome-link-btn" type="button">Open Nodal / Excel / CSV</button>
         <span class="welcome-dot">·</span>
         <button id="btn-welcome-template" class="welcome-link-btn" type="button">Blank CSV template</button>
       </div>
       <p class="welcome-privacy">Runs locally in your browser. No account needed. Your work never leaves your computer.</p>
       <div class="welcome-hints">
-        Drop any <strong>.csv</strong>, <strong>.tsv</strong>, or <strong>.nodal.json</strong> file onto this window, or press <strong>Cmd/Ctrl+V</strong> to paste from Excel or Sheets.
+        Drop any <strong>.nodal</strong>, <strong>.xlsx</strong>, <strong>.csv</strong>, or <strong>.tsv</strong> file onto this window, or press <strong>Cmd/Ctrl+V</strong> to paste from Excel or Sheets.
       </div>
     </div>
   </div>
@@ -1559,9 +1674,37 @@ body.twilight .confirm-card .pill-btn:hover {
     </div>
   </div>
 
+  <!-- Studio Name / Save As Dialog -->
+  <div id="name-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="name-title">
+    <div class="confirm-card">
+      <h2 id="name-title" class="confirm-title">Save As</h2>
+      <p id="name-message" class="confirm-message"></p>
+      <div class="name-field">
+        <input id="name-input" class="popover-input name-input" type="text" maxlength="120" placeholder="Untitled" aria-label="File name" />
+        <span id="name-ext" class="name-ext">.nodal</span>
+      </div>
+      <div class="popover-footer confirm-footer">
+        <button id="name-cancel" class="pill-btn" type="button">Cancel</button>
+        <button id="name-ok" class="primary-btn confirm-ok-btn" type="button">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Excel Multi-Sheet Picker Dialog -->
+  <div id="sheet-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="confirm-card">
+      <h2 id="sheet-title" class="confirm-title">Choose a sheet</h2>
+      <p id="sheet-message" class="confirm-message"></p>
+      <div id="sheet-list" class="sheet-list"></div>
+      <div class="popover-footer confirm-footer">
+        <button id="sheet-cancel" class="pill-btn" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Drag & Drop Overlay -->
   <div id="drop-overlay" class="drop-overlay hidden">
-    <span>Drop CSV, TSV, or Project JSON to open</span>
+    <span>Drop .nodal, Excel (.xlsx), CSV, or TSV to open</span>
   </div>
 
   <script>
@@ -1574,7 +1717,10 @@ body.twilight .confirm-card .pill-btn:hover {
 const APP_CONFIG = {
   name: 'Nodal',
   version: '0.2.0',
-  fileExtension: '.nodal.json',
+  // Single-segment extension (UTF-8 JSON inside, matching Chora's .chora pattern)
+  // so showSaveFilePicker natively enforces .nodal when users type a new filename.
+  // Open still accepts legacy .nodal.json and .json files seamlessly.
+  fileExtension: '.nodal',
   fileDescription: 'Nodal Project',
   schemaVersion: 1,
   storageKeyPrefix: 'nodal',
@@ -1898,38 +2044,39 @@ function parseScore(cell) {
 }
 
 /**
- * Parse a square relationship matrix from CSV/TSV text.
+ * Build a square relationship matrix from a pre-parsed 2D array of cell strings
+ * (shared by CSV/TSV text parsing, clipboard paste, and Excel .xlsx import so
+ * label fallback, diagonal cleanup, score clamping, and asymmetry detection live in one place).
  *
- * Expected format:
+ * Expected shape:
  *   Row 0: [prompt/title, Label 1, Label 2, ..., Label N]
  *   Row i: [Label i, score(i,1), score(i,2), ..., score(i,N)]
  *
  * Returns:
  *   { title, labels, rawMatrix, isAsymmetric, maxAsymmetry }
  */
-function parseMatrixText(rawText) {
-  const rows = parseDelimited(rawText);
-  if (rows.length < 3) {
+function buildMatrixFromGrid(rows) {
+  if (!Array.isArray(rows) || rows.length < 3) {
     throw new Error('Matrix needs a header row and at least 2 element rows.');
   }
 
-  const header = rows[0];
-  const title = header[0] || '';
+  const header = rows[0] || [];
+  const title = String(header[0] ?? '').trim();
   const dataRows = rows.slice(1);
   const n = dataRows.length;
 
   // Prefer column-0 row labels; fall back to header labels if a row label is blank.
   const labels = new Array(n);
   for (let i = 0; i < n; i++) {
-    const rowLabel = dataRows[i][0] || '';
-    const colLabel = header[i + 1] || '';
+    const rowLabel = String(dataRows[i]?.[0] ?? '').trim();
+    const colLabel = String(header[i + 1] ?? '').trim();
     labels[i] = rowLabel || colLabel || `Item ${i + 1}`;
   }
 
   // Read full n x n numeric matrix (ignoring self-diagonal)
   const rawMatrix = new Float64Array(n * n);
   for (let i = 0; i < n; i++) {
-    const r = dataRows[i];
+    const r = dataRows[i] || [];
     for (let j = 0; j < n; j++) {
       rawMatrix[i * n + j] = i === j ? 0 : parseScore(r[j + 1]);
     }
@@ -1951,6 +2098,13 @@ function parseMatrixText(rawText) {
     isAsymmetric: maxAsymmetry > 1e-4,
     maxAsymmetry,
   };
+}
+
+/**
+ * Parse a square relationship matrix from CSV/TSV text.
+ */
+function parseMatrixText(rawText) {
+  return buildMatrixFromGrid(parseDelimited(rawText));
 }
 
 /**
@@ -2003,6 +2157,670 @@ function serializeMatrixToCsv(title, labels, edges) {
     lines.push(row.join(','));
   }
   return lines.join('\n') + '\n';
+}
+
+// === xlsx.js ===
+// Zero-dependency pure-JS Excel (.xlsx / OOXML) reader and writer for Nodal.
+//
+// Architectural choices:
+// - Uses browser/Node-native CompressionStream('deflate-raw') / DecompressionStream('deflate-raw')
+//   plus a minimal PKWARE ZIP codec and pure-JS OOXML parser so .xlsx import/export works
+//   identically in offline browsers AND Node 24 unit tests with zero external packages.
+// - Exports TWO sheets:
+//     1) "Matrix": symmetric relationship score grid (with frozen header row/column and real
+//        numeric cells) designed to round-trip cleanly back into Nodal on re-import.
+//     2) "Items": per-item network metrics (Degree, Total Strength, Importance, Pinned, Color).
+// - Import feeds parsed 2D grids into csv.js's shared buildMatrixFromGrid() so CSV, TSV,
+//   clipboard paste, and Excel share one validation, clamping, and asymmetry pipeline.
+
+const XLSX_ENCODER = new TextEncoder();
+const XLSX_DECODER = new TextDecoder('utf-8');
+
+// --- CRC-32 (IEEE 802.3) for ZIP headers ---
+
+const XLSX_CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function zipCrc32(bytes) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = XLSX_CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+// --- Native Deflate-Raw Compression / Decompression ---
+
+async function runByteStream(bytes, stream) {
+  const writer = stream.writable.getWriter();
+  const writeDone = writer.write(bytes).then(() => writer.close());
+  const reader = stream.readable.getReader();
+  const chunks = [];
+  let totalLen = 0;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    totalLen += value.byteLength;
+  }
+  await writeDone;
+
+  const out = new Uint8Array(totalLen);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+async function zipDeflateRaw(bytes) {
+  if (typeof CompressionStream === 'undefined') return null;
+  try {
+    return await runByteStream(bytes, new CompressionStream('deflate-raw'));
+  } catch {
+    return null;
+  }
+}
+
+async function zipInflateRaw(bytes) {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('This browser does not support DecompressionStream required to read compressed .xlsx files.');
+  }
+  return runByteStream(bytes, new DecompressionStream('deflate-raw'));
+}
+
+// --- Minimal ZIP Reader & Writer ---
+
+/**
+ * Extract all files from a ZIP archive (handling Central Directory sizes for
+ * data-descriptor ZIPs written by Microsoft Excel, Apple Numbers, and Google Sheets).
+ */
+async function readZipEntries(arrayBuffer) {
+  const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  // Locate End of Central Directory (signature 0x06054b50) scanning backwards
+  const minEocdPos = Math.max(0, bytes.length - 65557);
+  let eocdPos = -1;
+  for (let pos = bytes.length - 22; pos >= minEocdPos; pos--) {
+    if (view.getUint32(pos, true) === 0x06054b50) {
+      eocdPos = pos;
+      break;
+    }
+  }
+  if (eocdPos === -1) {
+    throw new Error('File is not a valid .xlsx archive.');
+  }
+
+  const entryCount = view.getUint16(eocdPos + 10, true);
+  const cdOffset = view.getUint32(eocdPos + 16, true);
+  const files = new Map();
+
+  let ptr = cdOffset;
+  for (let idx = 0; idx < entryCount; idx++) {
+    if (ptr + 46 > bytes.length || view.getUint32(ptr, true) !== 0x02014b50) {
+      throw new Error('Corrupt ZIP central directory in .xlsx file.');
+    }
+    const method = view.getUint16(ptr + 10, true);
+    const compSize = view.getUint32(ptr + 20, true);
+    const nameLen = view.getUint16(ptr + 28, true);
+    const extraLen = view.getUint16(ptr + 30, true);
+    const commentLen = view.getUint16(ptr + 32, true);
+    const localOffset = view.getUint32(ptr + 42, true);
+
+    const name = XLSX_DECODER.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    ptr += 46 + nameLen + extraLen + commentLen;
+
+    if (name.endsWith('/')) continue;
+    if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) {
+      throw new Error(`Invalid ZIP entry header for ${name}.`);
+    }
+    const localNameLen = view.getUint16(localOffset + 26, true);
+    const localExtraLen = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
+
+    if (method === 0) {
+      files.set(name, rawSlice);
+    } else if (method === 8) {
+      files.set(name, await zipInflateRaw(rawSlice));
+    } else {
+      throw new Error(`Unsupported ZIP compression method (${method}) in .xlsx file.`);
+    }
+  }
+
+  return files;
+}
+
+/**
+ * Build a valid ZIP archive Uint8Array from [{ name, text }].
+ */
+async function writeZipEntries(entries) {
+  const prepared = [];
+  let localTotal = 0;
+  let cdTotal = 0;
+
+  for (const entry of entries) {
+    const nameBytes = XLSX_ENCODER.encode(entry.name);
+    const rawBytes = entry.bytes || XLSX_ENCODER.encode(entry.text);
+    const crc = zipCrc32(rawBytes);
+
+    let method = 0;
+    let payload = rawBytes;
+    const deflated = await zipDeflateRaw(rawBytes);
+    if (deflated && deflated.length < rawBytes.length) {
+      method = 8;
+      payload = deflated;
+    }
+
+    const offset = localTotal;
+    localTotal += 30 + nameBytes.length + payload.length;
+    cdTotal += 46 + nameBytes.length;
+
+    prepared.push({ nameBytes, rawBytes, payload, crc, method, offset });
+  }
+
+  const out = new Uint8Array(localTotal + cdTotal + 22);
+  const view = new DataView(out.buffer);
+  let ptr = 0;
+
+  // 1. Local file headers + payloads
+  for (const item of prepared) {
+    view.setUint32(ptr, 0x04034b50, true);
+    view.setUint16(ptr + 4, 20, true);          // version needed (2.0)
+    view.setUint16(ptr + 6, 0x0800, true);      // UTF-8 filename flag
+    view.setUint16(ptr + 8, item.method, true);
+    view.setUint16(ptr + 10, 0, true);          // mod time
+    view.setUint16(ptr + 12, 0x5421, true);     // fixed DOS date (deterministic output)
+    view.setUint32(ptr + 14, item.crc, true);
+    view.setUint32(ptr + 18, item.payload.length, true);
+    view.setUint32(ptr + 22, item.rawBytes.length, true);
+    view.setUint16(ptr + 26, item.nameBytes.length, true);
+    view.setUint16(ptr + 28, 0, true);          // extra len
+    out.set(item.nameBytes, ptr + 30);
+    ptr += 30 + item.nameBytes.length;
+    out.set(item.payload, ptr);
+    ptr += item.payload.length;
+  }
+
+  // 2. Central directory
+  const cdOffset = ptr;
+  for (const item of prepared) {
+    view.setUint32(ptr, 0x02014b50, true);
+    view.setUint16(ptr + 4, 20, true);          // version made by
+    view.setUint16(ptr + 6, 20, true);          // version needed
+    view.setUint16(ptr + 8, 0x0800, true);      // UTF-8 flag
+    view.setUint16(ptr + 10, item.method, true);
+    view.setUint16(ptr + 12, 0, true);
+    view.setUint16(ptr + 14, 0x5421, true);
+    view.setUint32(ptr + 16, item.crc, true);
+    view.setUint32(ptr + 20, item.payload.length, true);
+    view.setUint32(ptr + 24, item.rawBytes.length, true);
+    view.setUint16(ptr + 28, item.nameBytes.length, true);
+    view.setUint16(ptr + 30, 0, true);
+    view.setUint16(ptr + 32, 0, true);
+    view.setUint16(ptr + 34, 0, true);
+    view.setUint16(ptr + 36, 0, true);
+    view.setUint32(ptr + 38, 0, true);
+    view.setUint32(ptr + 42, item.offset, true);
+    out.set(item.nameBytes, ptr + 46);
+    ptr += 46 + item.nameBytes.length;
+  }
+
+  // 3. End of Central Directory
+  view.setUint32(ptr, 0x06054b50, true);
+  view.setUint16(ptr + 4, 0, true);
+  view.setUint16(ptr + 6, 0, true);
+  view.setUint16(ptr + 8, prepared.length, true);
+  view.setUint16(ptr + 10, prepared.length, true);
+  view.setUint32(ptr + 12, cdTotal, true);
+  view.setUint32(ptr + 16, cdOffset, true);
+  view.setUint16(ptr + 20, 0, true);
+
+  return out;
+}
+
+// --- Pure-JS OOXML Escaping, Parsing & Coordinate Helpers ---
+
+// Strip XML 1.0 illegal control characters so user labels never produce invalid XML.
+// eslint-disable-next-line no-control-regex
+const XML_ILLEGAL_CTRL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
+
+function escapeOoxml(str) {
+  return String(str ?? '')
+    .replace(XML_ILLEGAL_CTRL_RE, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function unescapeOoxml(str) {
+  if (!str || !str.includes('&')) return str || '';
+  return str
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&');
+}
+
+function parseXmlAttributes(attrText) {
+  const attrs = {};
+  const re = /([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  let m;
+  while ((m = re.exec(attrText)) !== null) {
+    attrs[m[1]] = unescapeOoxml(m[2] !== undefined ? m[2] : m[3]);
+  }
+  return attrs;
+}
+
+function extractTextRuns(xmlFragment) {
+  let out = '';
+  const re = /<(?:[A-Za-z0-9_]+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?t>/g;
+  let m;
+  while ((m = re.exec(xmlFragment)) !== null) {
+    out += unescapeOoxml(m[1]);
+  }
+  return out;
+}
+
+function colRefToIndex(ref) {
+  const m = /^([A-Za-z]+)(\d+)$/.exec(ref || '');
+  if (!m) return null;
+  const letters = m[1].toUpperCase();
+  let col = 0;
+  for (let i = 0; i < letters.length; i++) {
+    col = col * 26 + (letters.charCodeAt(i) - 64);
+  }
+  return { col: col - 1, row: Number(m[2]) - 1 };
+}
+
+function colIndexToLetters(colIndex) {
+  let n = colIndex + 1;
+  let out = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+function normalizeZipTargetPath(target) {
+  const clean = String(target || '').replace(/\\/g, '/');
+  if (clean.startsWith('/')) return clean.slice(1);
+  if (clean.startsWith('xl/')) return clean;
+  const parts = ('xl/' + clean).split('/');
+  const resolved = [];
+  for (const part of parts) {
+    if (!part || part === '.') continue;
+    if (part === '..') resolved.pop();
+    else resolved.push(part);
+  }
+  return resolved.join('/');
+}
+
+function parseSharedStringsXml(xml) {
+  const strings = [];
+  const siRe = /<(?:[A-Za-z0-9_]+:)?si(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?si>/g;
+  let m;
+  while ((m = siRe.exec(xml)) !== null) {
+    strings.push(extractTextRuns(m[1]));
+  }
+  return strings;
+}
+
+function parseWorksheetXml(xml, sharedStrings) {
+  const rowMap = new Map();
+  let maxRow = -1;
+  let maxCol = -1;
+  let nextRowIdx = 0;
+
+  const rowRe = /<(?:[A-Za-z0-9_]+:)?row\b([^>]*)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?row>)/g;
+  const cellRe = /<(?:[A-Za-z0-9_]+:)?c\b([^>]*)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?c>)/g;
+  const valRe = /<(?:[A-Za-z0-9_]+:)?v(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?v>/;
+
+  let rm;
+  while ((rm = rowRe.exec(xml)) !== null) {
+    const rowAttrs = parseXmlAttributes(rm[1] || '');
+    const rowIdx = rowAttrs.r ? Number(rowAttrs.r) - 1 : nextRowIdx;
+    nextRowIdx = rowIdx + 1;
+    const rowBody = rm[2];
+    if (!rowBody) continue;
+
+    let cells = rowMap.get(rowIdx);
+    let nextColIdx = 0;
+    cellRe.lastIndex = 0;
+    let cm;
+    while ((cm = cellRe.exec(rowBody)) !== null) {
+      const attrs = parseXmlAttributes(cm[1] || '');
+      const parsedRef = attrs.r ? colRefToIndex(attrs.r) : null;
+      const colIdx = parsedRef ? parsedRef.col : nextColIdx;
+      nextColIdx = colIdx + 1;
+      const cellBody = cm[2] || '';
+      const cellType = attrs.t || '';
+
+      let value = '';
+      if (cellType === 'inlineStr') {
+        value = extractTextRuns(cellBody);
+      } else {
+        const vm = valRe.exec(cellBody);
+        const rawVal = vm ? unescapeOoxml(vm[1]) : '';
+        if (cellType === 's') {
+          const sIdx = Number(rawVal);
+          value = Number.isInteger(sIdx) && sIdx >= 0 && sIdx < sharedStrings.length
+            ? sharedStrings[sIdx]
+            : '';
+        } else if (cellType === 'b') {
+          value = rawVal === '1' ? '1' : '0';
+        } else {
+          value = rawVal;
+        }
+      }
+
+      const trimmed = String(value ?? '').trim();
+      if (trimmed.length > 0) {
+        if (!cells) {
+          cells = new Map();
+          rowMap.set(rowIdx, cells);
+        }
+        cells.set(colIdx, trimmed);
+        if (rowIdx > maxRow) maxRow = rowIdx;
+        if (colIdx > maxCol) maxCol = colIdx;
+      }
+    }
+  }
+
+  if (maxRow < 0 || maxCol < 0) return [];
+
+  const grid = [];
+  for (let r = 0; r <= maxRow; r++) {
+    const cells = rowMap.get(r);
+    if (!cells || cells.size === 0) continue;
+    const rowArr = new Array(maxCol + 1).fill('');
+    for (const [c, val] of cells.entries()) {
+      rowArr[c] = val;
+    }
+    grid.push(rowArr);
+  }
+  return grid;
+}
+
+/**
+ * Parse an .xlsx ArrayBuffer/Uint8Array into ordered worksheets:
+ *   { sheets: [{ name: string, rows: string[][] }] }
+ */
+async function parseXlsxWorkbook(arrayBuffer) {
+  const files = await readZipEntries(arrayBuffer);
+  const wbBytes = files.get('xl/workbook.xml');
+  if (!wbBytes) {
+    throw new Error('Missing xl/workbook.xml inside .xlsx archive.');
+  }
+
+  const wbXml = XLSX_DECODER.decode(wbBytes);
+  const relsBytes = files.get('xl/_rels/workbook.xml.rels');
+  const relsXml = relsBytes ? XLSX_DECODER.decode(relsBytes) : '';
+
+  const relMap = new Map();
+  const relRe = /<Relationship\b([^>]*?)\/?>/g;
+  let rm;
+  while ((rm = relRe.exec(relsXml)) !== null) {
+    const attrs = parseXmlAttributes(rm[1]);
+    if (attrs.Id && attrs.Target) {
+      relMap.set(attrs.Id, normalizeZipTargetPath(attrs.Target));
+    }
+  }
+
+  const ssBytes = files.get('xl/sharedStrings.xml');
+  const sharedStrings = ssBytes ? parseSharedStringsXml(XLSX_DECODER.decode(ssBytes)) : [];
+
+  const sheets = [];
+  const sheetRe = /<(?:[A-Za-z0-9_]+:)?sheet\b([^>]*?)\/?>/g;
+  let sm;
+  while ((sm = sheetRe.exec(wbXml)) !== null) {
+    const attrs = parseXmlAttributes(sm[1]);
+    const rId = attrs['r:id'] || attrs.id;
+    const target = relMap.get(rId);
+    const sheetBytes = target ? files.get(target) : null;
+    if (!sheetBytes) continue;
+    const rows = parseWorksheetXml(XLSX_DECODER.decode(sheetBytes), sharedStrings);
+    sheets.push({
+      name: attrs.name || `Sheet ${sheets.length + 1}`,
+      rows,
+    });
+  }
+
+  if (sheets.length === 0) {
+    throw new Error('No worksheets found inside .xlsx file.');
+  }
+
+  return { sheets };
+}
+
+/**
+ * Decide which sheet to import from a parsed workbook:
+ * - Single-sheet workbooks auto-select sheet 0.
+ * - Workbooks with a sheet named "Matrix" (including Nodal's own 2-sheet exports
+ *   with Matrix + Items) auto-select Matrix for seamless one-click round-trips.
+ * - Other multi-sheet workbooks ask the user to choose a sheet.
+ */
+function selectMatrixSheet(sheets) {
+  if (!Array.isArray(sheets) || sheets.length === 0) {
+    return { autoIndex: -1, needsPicker: false };
+  }
+  if (sheets.length === 1) {
+    return { autoIndex: 0, needsPicker: false };
+  }
+  const matrixIdx = sheets.findIndex(s => String(s.name || '').trim().toLowerCase() === 'matrix');
+  if (matrixIdx !== -1) {
+    return { autoIndex: matrixIdx, needsPicker: false };
+  }
+  return { autoIndex: 0, needsPicker: true };
+}
+
+// --- OOXML Workbook Writer (Matrix + Items Sheets) ---
+
+function makeInlineStringCell(ref, text, styleIdx = 0) {
+  const sAttr = styleIdx > 0 ? ` s="${styleIdx}"` : '';
+  return `<c r="${ref}"${sAttr} t="inlineStr"><is><t xml:space="preserve">${escapeOoxml(text)}</t></is></c>`;
+}
+
+function makeNumericCell(ref, num, styleIdx = 0) {
+  const sAttr = styleIdx > 0 ? ` s="${styleIdx}"` : '';
+  const clean = Number.isFinite(num) ? num : 0;
+  return `<c r="${ref}"${sAttr}><v>${clean}</v></c>`;
+}
+
+function buildMatrixSheetXml(doc) {
+  const n = doc.nodes.length;
+  const mat = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) mat[i * n + i] = 1;
+  for (const e of doc.edges) {
+    mat[e.i * n + e.j] = e.score;
+    mat[e.j * n + e.i] = e.score;
+  }
+
+  let maxLabelLen = 14;
+  for (const node of doc.nodes) {
+    maxLabelLen = Math.max(maxLabelLen, String(node.label || '').length);
+  }
+  const labelColWidth = Math.min(36, Math.max(16, maxLabelLen + 3));
+
+  const lastCol = colIndexToLetters(n);
+  const lines = [];
+  lines.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
+  lines.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+  lines.push(`  <dimension ref="A1:${lastCol}${n + 1}"/>`);
+  lines.push('  <sheetViews><sheetView tabSelected="1" workbookViewId="0">');
+  lines.push('    <pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/>');
+  lines.push('  </sheetView></sheetViews>');
+  lines.push('  <cols>');
+  lines.push(`    <col min="1" max="1" width="${labelColWidth}" customWidth="1"/>`);
+  if (n > 0) {
+    lines.push(`    <col min="2" max="${n + 1}" width="11" customWidth="1"/>`);
+  }
+  lines.push('  </cols>');
+  lines.push('  <sheetData>');
+
+  // Row 1: Title + Column Item Labels
+  const headerCells = [makeInlineStringCell('A1', doc.title || 'relationship', 1)];
+  for (let j = 0; j < n; j++) {
+    headerCells.push(makeInlineStringCell(`${colIndexToLetters(j + 1)}1`, doc.nodes[j].label, 1));
+  }
+  lines.push(`    <row r="1">${headerCells.join('')}</row>`);
+
+  // Rows 2..N+1: Row Item Label + Numeric Scores
+  for (let i = 0; i < n; i++) {
+    const rNum = i + 2;
+    const rowCells = [makeInlineStringCell(`A${rNum}`, doc.nodes[i].label, 1)];
+    for (let j = 0; j < n; j++) {
+      const ref = `${colIndexToLetters(j + 1)}${rNum}`;
+      const val = i === j ? 1 : Number(mat[i * n + j].toFixed(4));
+      rowCells.push(makeNumericCell(ref, val, i === j ? 3 : 2));
+    }
+    lines.push(`    <row r="${rNum}">${rowCells.join('')}</row>`);
+  }
+
+  lines.push('  </sheetData>');
+  lines.push('</worksheet>');
+  return lines.join('\n');
+}
+
+function buildItemsSheetXml(doc) {
+  let maxLabelLen = 14;
+  for (const node of doc.nodes) {
+    maxLabelLen = Math.max(maxLabelLen, String(node.label || '').length);
+  }
+  const labelColWidth = Math.min(40, Math.max(18, maxLabelLen + 3));
+
+  const lines = [];
+  lines.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
+  lines.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+  lines.push(`  <dimension ref="A1:F${doc.nodes.length + 1}"/>`);
+  lines.push('  <sheetViews><sheetView workbookViewId="0">');
+  lines.push('    <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>');
+  lines.push('  </sheetView></sheetViews>');
+  lines.push('  <cols>');
+  lines.push(`    <col min="1" max="1" width="${labelColWidth}" customWidth="1"/>`);
+  lines.push('    <col min="2" max="2" width="15" customWidth="1"/>');
+  lines.push('    <col min="3" max="3" width="16" customWidth="1"/>');
+  lines.push('    <col min="4" max="4" width="14" customWidth="1"/>');
+  lines.push('    <col min="5" max="5" width="10" customWidth="1"/>');
+  lines.push('    <col min="6" max="6" width="14" customWidth="1"/>');
+  lines.push('  </cols>');
+  lines.push('  <sheetData>');
+
+  const headers = ['Item', 'Links (Degree)', 'Total Strength', 'Importance', 'Pinned', 'Custom Color'];
+  const headerCells = headers.map((h, idx) => makeInlineStringCell(`${colIndexToLetters(idx)}1`, h, 1));
+  lines.push(`    <row r="1">${headerCells.join('')}</row>`);
+
+  for (let i = 0; i < doc.nodes.length; i++) {
+    const node = doc.nodes[i];
+    const rNum = i + 2;
+    const cells = [
+      makeInlineStringCell(`A${rNum}`, node.label, 0),
+      makeNumericCell(`B${rNum}`, node.degree || 0, 0),
+      makeNumericCell(`C${rNum}`, Number((node.strength || 0).toFixed(3)), 2),
+      makeNumericCell(`D${rNum}`, Number((node.importance || 0).toFixed(3)), 2),
+      makeInlineStringCell(`E${rNum}`, node.locked ? 'Yes' : 'No', 0),
+      makeInlineStringCell(`F${rNum}`, node.customColor || 'Auto', 0),
+    ];
+    lines.push(`    <row r="${rNum}">${cells.join('')}</row>`);
+  }
+
+  lines.push('  </sheetData>');
+  lines.push('</worksheet>');
+  return lines.join('\n');
+}
+
+const XLSX_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="3">
+    <font><sz val="11"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><name val="Calibri"/></font>
+    <font><sz val="11"/><color rgb="FF999999"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="3">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF2F1EE"/></patternFill></fill>
+  </fills>
+  <borders count="1">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="4">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+  </cellXfs>
+</styleSheet>`;
+
+const XLSX_CONTENT_TYPES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`;
+
+const XLSX_ROOT_RELS_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+const XLSX_WORKBOOK_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Matrix" sheetId="1" r:id="rId1"/>
+    <sheet name="Items" sheetId="2" r:id="rId2"/>
+  </sheets>
+</workbook>`;
+
+const XLSX_WORKBOOK_RELS_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+/**
+ * Serialize a Nodal document into a standalone two-sheet Excel (.xlsx) workbook
+ * ("Matrix" + "Items") as a Uint8Array ready for download or testing.
+ */
+async function buildXlsxWorkbookBytes(doc) {
+  if (!doc || !Array.isArray(doc.nodes)) {
+    throw new Error('No document available to export.');
+  }
+  return writeZipEntries([
+    { name: '[Content_Types].xml', text: XLSX_CONTENT_TYPES_XML },
+    { name: '_rels/.rels', text: XLSX_ROOT_RELS_XML },
+    { name: 'xl/workbook.xml', text: XLSX_WORKBOOK_XML },
+    { name: 'xl/_rels/workbook.xml.rels', text: XLSX_WORKBOOK_RELS_XML },
+    { name: 'xl/styles.xml', text: XLSX_STYLES_XML },
+    { name: 'xl/worksheets/sheet1.xml', text: buildMatrixSheetXml(doc) },
+    { name: 'xl/worksheets/sheet2.xml', text: buildItemsSheetXml(doc) },
+  ]);
 }
 
 // === document.js ===
@@ -2146,11 +2964,7 @@ function computeGraphMetrics(doc) {
   return doc;
 }
 
-/**
- * Build a fresh document from CSV / TSV text.
- */
-function createDocumentFromMatrixText(rawText, sourceFileName = 'Imported.csv', symmetryMode = 'average') {
-  const parsed = parseMatrixText(rawText);
+function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode) {
   const n = parsed.labels.length;
   const edges = resolveSymmetricEdges(n, parsed.rawMatrix, symmetryMode);
 
@@ -2176,6 +2990,20 @@ function createDocumentFromMatrixText(rawText, sourceFileName = 'Imported.csv', 
   };
 
   return computeGraphMetrics(doc);
+}
+
+/**
+ * Build a fresh document from CSV / TSV text.
+ */
+function createDocumentFromMatrixText(rawText, sourceFileName = 'Imported.csv', symmetryMode = 'average') {
+  return createDocumentFromParsedMatrix(parseMatrixText(rawText), sourceFileName, symmetryMode);
+}
+
+/**
+ * Build a fresh document from a pre-parsed 2D cell grid (e.g., Excel .xlsx worksheet).
+ */
+function createDocumentFromMatrixGrid(rows, sourceFileName = 'Imported.xlsx', symmetryMode = 'average') {
+  return createDocumentFromParsedMatrix(buildMatrixFromGrid(rows), sourceFileName, symmetryMode);
 }
 
 /**
@@ -3129,6 +3957,8 @@ class WorkspaceStore {
     this.fileName = '';
     this.dirty = false;
     this.query = '';
+    this.docGeneration = 0;
+    this.editVersion = 0;
     this.model = buildInspectorModel(null, '');
 
     this.ui = {
@@ -3215,6 +4045,7 @@ class WorkspaceStore {
     if (!this.doc) return;
     const wasDirty = this.dirty;
     this.dirty = true;
+    this.editVersion++;
     if (!wasDirty) {
       this._emit('status');
     }
@@ -3272,8 +4103,11 @@ class WorkspaceStore {
    * - Fresh imports (!hadPositions && warmStart) pre-settle, recenter, and call fitFn.
    */
   loadDocument(nextDoc, fileName, { warmStart = true, isDirty = false, fitFn = null } = {}) {
+    this.docGeneration++;
+    this.editVersion++;
     this.doc = nextDoc;
     this.fileName = fileName || nextDoc.sourceFileName || 'Untitled';
+    this.doc.sourceFileName = this.fileName;
     this.query = '';
 
     this.runtime.draggingIndex = -1;
@@ -3312,10 +4146,54 @@ class WorkspaceStore {
     this._emit('load');
   }
 
-  markSaved(newFileName = null) {
-    if (newFileName) this.fileName = newFileName;
-    this.dirty = false;
+  /**
+   * Capture a consistent snapshot + version tokens before an async save begins.
+   * Ensures mid-save edits or document switches cannot falsely mark newer state clean.
+   */
+  captureSaveSnapshot(overrideFileName = null) {
+    if (!this.doc) return null;
+    const prevSource = this.doc.sourceFileName;
+    if (overrideFileName) this.doc.sourceFileName = overrideFileName;
+    const json = this.serializeCurrent();
+    this.doc.sourceFileName = prevSource;
+    return {
+      json,
+      generation: this.docGeneration,
+      editVersion: this.editVersion,
+      fileName: overrideFileName || this.fileName,
+    };
+  }
+
+  /**
+   * Commit a completed save. Guards against document replacement (generation mismatch)
+   * and mid-save edits (editVersion mismatch, keeping dirty=true honestly).
+   */
+  markSaved(newFileName = null, { expectedGeneration = null, expectedVersion = null } = {}) {
+    if (!this.doc) return { applied: false, stillDirty: false };
+    if (expectedGeneration !== null && expectedGeneration !== this.docGeneration) {
+      return { applied: false, stillDirty: this.dirty };
+    }
+    if (newFileName) {
+      this.fileName = newFileName;
+      this.doc.sourceFileName = newFileName;
+    }
+    const editedMidSave = expectedVersion !== null && expectedVersion !== this.editVersion;
+    this.dirty = editedMidSave;
     this._emit('status');
+    return { applied: true, stillDirty: editedMidSave };
+  }
+
+  /**
+   * Update the active file name without marking the document unsaved or adding
+   * an undo step (matches Chora's documentName.retarget semantics).
+   */
+  retargetFileName(newFileName) {
+    if (!this.doc || !newFileName) return false;
+    if (this.fileName === newFileName && this.doc.sourceFileName === newFileName) return false;
+    this.fileName = newFileName;
+    this.doc.sourceFileName = newFileName;
+    this._emit('status');
+    return true;
   }
 
   setEdgeScore(i, j, score) {
@@ -3605,11 +4483,86 @@ class WorkspaceStore {
 
 // === file-io.js ===
 // Chora-inspired honest local-file I/O + 12-hour sessionStorage reload recovery.
-// Feature-detects File System Access API (only enabled in top-level secure contexts);
-// automatically falls back to Download a Copy on file://, Safari, and Firefox.
+//
+// Architectural choices:
+// - Feature-detect File System Access API (never sniff browser names) AND require
+//   both window.isSecureContext and top-level browsing context (window.self === window.top).
+// - Separate pure filename sanitization/detection from browser I/O so naming rules
+//   are unit-testable headlessly in Node.
+// - Never silently swallow picker or permission errors into a surprise download:
+//   surface clear, actionable errors pointing to File > Download a Copy.
+// - Keep file handles memory-only; never serialize handles to storage.
 
 const RECOVERY_KEY = `${APP_CONFIG.storageKeyPrefix}:recovery:v1`;
 const RECOVERY_TTL_MS = 12 * 60 * 60 * 1000;
+const KNOWN_FILE_EXT_RE = /\.(nodal\.json|netexp\.json|nodal|json|csv|tsv|xlsx|xls|txt)$/i;
+// Control characters and OS-reserved path characters are intentionally stripped.
+// eslint-disable-next-line no-control-regex
+const UNSAFE_FILENAME_RE = /[/\\:*?"<>|\u0000-\u001f]/g;
+const MAX_FILENAME_STEM = 120;
+const COPY_HINT = 'Use File › Download a Copy to keep your work.';
+
+// --- Pure Filename Helpers (Zero DOM, Unit-Testable) ---
+
+function isProjectFilename(name) {
+  return /\.(nodal|json)$/i.test(String(name || '').trim());
+}
+
+function isExcelFilename(name) {
+  return /\.xlsx$/i.test(String(name || '').trim());
+}
+
+function isLegacyXlsFilename(name) {
+  return /\.xls$/i.test(String(name || '').trim());
+}
+
+function classifyLocalFileKind(name) {
+  if (isProjectFilename(name)) return 'project';
+  if (isExcelFilename(name)) return 'xlsx';
+  if (isLegacyXlsFilename(name)) return 'xls';
+  return 'matrix';
+}
+
+/**
+ * Strip known project/matrix extensions for display and editing in the top bar or Name dialog.
+ */
+function displayFileStem(fileName) {
+  const cleaned = String(fileName || '').trim().replace(KNOWN_FILE_EXT_RE, '').trim();
+  return cleaned || 'Untitled';
+}
+
+/**
+ * Return true when a document has not yet been given a user-chosen filename.
+ */
+function isUntitledFileName(fileName) {
+  const stem = displayFileStem(fileName);
+  return !stem || /^untitled$/i.test(stem);
+}
+
+/**
+ * Sanitize user-typed text into a safe project filename with the canonical extension (.nodal).
+ * Returns null when nothing usable remains after stripping unsafe characters.
+ */
+function sanitizeProjectFilename(typed, ext = APP_CONFIG.fileExtension) {
+  const stem = String(typed ?? '')
+    .trim()
+    .replace(KNOWN_FILE_EXT_RE, '')
+    .replace(UNSAFE_FILENAME_RE, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_FILENAME_STEM)
+    .trim();
+  return stem ? `${stem}${ext}` : null;
+}
+
+/**
+ * Compute a clean default project filename from the current dataset/source name.
+ */
+function suggestProjectFilename(baseName) {
+  return sanitizeProjectFilename(baseName, APP_CONFIG.fileExtension) || `network${APP_CONFIG.fileExtension}`;
+}
+
+// --- Capability Detection & Memory-Only Handle State ---
 
 function detectInPlaceSaving() {
   return (
@@ -3624,6 +4577,8 @@ function detectInPlaceSaving() {
 const supportsInPlaceSaving = detectInPlaceSaving();
 
 let activeSaveHandle = null;
+// One-shot suggested name handed off when Rename opens the OS Save As picker.
+let pendingSuggestedSaveName = null;
 
 function clearActiveHandle() {
   activeSaveHandle = null;
@@ -3637,57 +4592,87 @@ function getActiveHandleName() {
   return activeSaveHandle ? activeSaveHandle.name : null;
 }
 
+function suggestSaveName(name) {
+  pendingSuggestedSaveName = name || null;
+}
+
+function takeSuggestedSaveName(fallback) {
+  const chosen = pendingSuggestedSaveName || fallback;
+  pendingSuggestedSaveName = null;
+  return chosen;
+}
+
 function isAbortError(err) {
   return err instanceof DOMException && err.name === 'AbortError';
 }
 
+function formatPickerError(err, action) {
+  const blocked = err instanceof DOMException && (err.name === 'SecurityError' || err.name === 'NotAllowedError');
+  if (blocked) {
+    return new Error(`The browser blocked the dialog to ${action}. Try again from the File menu. ${COPY_HINT}`);
+  }
+  return new Error(`${err instanceof Error ? err.message : String(err)} ${COPY_HINT}`);
+}
+
+async function readPickedFilePayload(file) {
+  const kind = classifyLocalFileKind(file.name);
+  if (kind === 'xlsx') {
+    const buffer = await file.arrayBuffer();
+    return { name: file.name, kind, buffer };
+  }
+  if (kind === 'xls') {
+    return { name: file.name, kind };
+  }
+  const text = await file.text();
+  return { name: file.name, kind, text };
+}
+
 /**
- * Open either a project JSON file or a CSV/TSV matrix file.
- * Keeps a writable file handle when opened as a project JSON in a secure context.
+ * Open a Nodal project (.nodal / .nodal.json / .json), Excel workbook (.xlsx),
+ * or CSV/TSV matrix file.
+ * Keeps a writable handle when opening a project file in a secure context so
+ * subsequent Save overwrites in place without changing the filename.
  */
 async function openLocalFile() {
   if (supportsInPlaceSaving) {
+    let handle;
     try {
-      const [handle] = await window.showOpenFilePicker({
+      [handle] = await window.showOpenFilePicker({
         multiple: false,
         types: [
           {
-            description: `${APP_CONFIG.fileDescription} or CSV/TSV Matrix`,
+            description: `${APP_CONFIG.fileDescription}, Excel, or CSV/TSV Matrix`,
             accept: {
-              'application/json': ['.json'],
+              'application/json': ['.nodal', '.json'],
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
               'text/csv': ['.csv'],
               'text/tab-separated-values': ['.tsv', '.txt'],
             },
           },
         ],
       });
-      const file = await handle.getFile();
-      const text = await file.text();
-      const isProject = file.name.toLowerCase().endsWith('.json');
-      activeSaveHandle = isProject ? handle : null;
-      return { name: file.name, text, isProject };
     } catch (err) {
       if (isAbortError(err)) return null;
-      // Fall through to standard <input type="file"> if picker blocked
+      throw formatPickerError(err, 'open a file');
     }
+
+    const file = await handle.getFile();
+    const payload = await readPickedFilePayload(file);
+    activeSaveHandle = payload.kind === 'project' ? handle : null;
+    return payload;
   }
 
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.json,.csv,.tsv,.txt';
+    input.accept = '.nodal,.json,.xlsx,.xls,.csv,.tsv,.txt';
     input.addEventListener('cancel', () => resolve(null));
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
       if (!file) { resolve(null); return; }
       try {
-        const text = await file.text();
         activeSaveHandle = null;
-        resolve({
-          name: file.name,
-          text,
-          isProject: file.name.toLowerCase().endsWith('.json'),
-        });
+        resolve(await readPickedFilePayload(file));
       } catch (err) {
         reject(err);
       }
@@ -3712,69 +4697,97 @@ function downloadBlob(filename, content, mimeType = 'application/octet-stream') 
 }
 
 /**
- * Compute a clean default project filename from the current dataset/source name.
+ * Open the native OS Save File dialog (secure contexts with File System Access API).
+ * Returns the chosen writable handle, or null if the user cancelled.
  */
-function suggestProjectFilename(baseName) {
-  const stem = (baseName || 'network')
-    .replace(/\.(nodal|netexp)\.json$/i, '')
-    .replace(/\.(json|csv|tsv|xlsx|txt)$/i, '')
-    .trim() || 'network';
-  return `${stem}${APP_CONFIG.fileExtension}`;
+async function chooseSaveTarget(suggestedName) {
+  try {
+    return await window.showSaveFilePicker({
+      suggestedName,
+      types: [
+        {
+          description: APP_CONFIG.fileDescription,
+          accept: { 'application/json': [APP_CONFIG.fileExtension] },
+        },
+      ],
+    });
+  } catch (err) {
+    if (isAbortError(err)) return null;
+    throw formatPickerError(err, 'choose where to save');
+  }
 }
 
 /**
- * Save project JSON in-place (when supported) or as a downloaded copy.
- * Returns { mode: 'saved' | 'downloaded' | 'cancelled', fileName }.
+ * Write UTF-8 text to a writable file handle and resolve ONLY after writable.close()
+ * commits the data to disk. Any failure rejects so the caller never marks the doc saved.
  */
-async function saveProjectFile(jsonText, suggestedName, { forceSaveAs = false } = {}) {
-  const targetName = suggestProjectFilename(suggestedName);
-
-  if (supportsInPlaceSaving) {
-    let handle = forceSaveAs ? null : activeSaveHandle;
-    if (!handle) {
-      try {
-        handle = await window.showSaveFilePicker({
-          suggestedName: targetName,
-          types: [
-            {
-              description: APP_CONFIG.fileDescription,
-              accept: { 'application/json': ['.json'] },
-            },
-          ],
-        });
-      } catch (err) {
-        if (isAbortError(err)) return { mode: 'cancelled', fileName: targetName };
-        // Fallback to download if picker fails
-        downloadBlob(targetName, jsonText, 'application/json;charset=utf-8');
-        return { mode: 'downloaded', fileName: targetName };
+async function writeToHandle(handle, jsonText) {
+  try {
+    if (handle.queryPermission && (await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+      if ((await handle.requestPermission?.({ mode: 'readwrite' })) !== 'granted') {
+        throw new DOMException('Permission to save this file was not granted.', 'NotAllowedError');
       }
     }
+    const writable = await handle.createWritable();
+    await writable.write(jsonText);
+    await writable.close();
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    const denied = err instanceof DOMException && err.name === 'NotAllowedError';
+    throw new Error(
+      denied
+        ? `${APP_CONFIG.name} was not given permission to save ${handle.name}. ${COPY_HINT}`
+        : `${err instanceof Error ? err.message : String(err)} ${COPY_HINT}`
+    );
+  }
+}
 
-    try {
-      if (handle.queryPermission && (await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
-        if ((await handle.requestPermission?.({ mode: 'readwrite' })) !== 'granted') {
-          throw new DOMException('Permission denied', 'NotAllowedError');
-        }
-      }
-      const writable = await handle.createWritable();
-      await writable.write(jsonText);
-      await writable.close();
-      activeSaveHandle = handle;
-      return { mode: 'saved', fileName: handle.name };
-    } catch (err) {
-      if (isAbortError(err)) return { mode: 'cancelled', fileName: targetName };
-      downloadBlob(targetName, jsonText, 'application/json;charset=utf-8');
-      return { mode: 'downloaded', fileName: targetName, fallbackReason: err.message };
-    }
+/**
+ * Save project JSON via the File System Access API:
+ * - Save (forceSaveAs=false) with an active handle writes in place without changing filename.
+ * - Save with no handle, or Save As (forceSaveAs=true), opens the native OS Save dialog,
+ *   calls getPayload(chosenFileName) AFTER the user picks a target so the serialized JSON
+ *   carries the exact chosen filename, writes to disk, and binds activeSaveHandle.
+ * Returns { mode: 'saved' | 'cancelled', fileName, payload }.
+ */
+async function saveProjectInPlace(getPayload, suggestedName, { forceSaveAs = false } = {}) {
+  const defaultName = suggestProjectFilename(suggestedName);
+  const needsPicker = forceSaveAs || !activeSaveHandle;
+  let handle = activeSaveHandle;
+
+  if (needsPicker) {
+    const pickerName = takeSuggestedSaveName(defaultName);
+    handle = await chooseSaveTarget(pickerName);
+    if (!handle) return { mode: 'cancelled', fileName: pickerName, payload: null };
   }
 
-  downloadBlob(targetName, jsonText, 'application/json;charset=utf-8');
-  return { mode: 'downloaded', fileName: targetName };
+  const payload = getPayload(handle.name);
+  if (!payload || !payload.json) {
+    return { mode: 'cancelled', fileName: handle.name, payload: null };
+  }
+
+  try {
+    await writeToHandle(handle, payload.json);
+  } catch (err) {
+    if (isAbortError(err)) return { mode: 'cancelled', fileName: handle.name, payload: null };
+    throw err;
+  }
+
+  activeSaveHandle = handle;
+  return { mode: 'saved', fileName: handle.name, payload };
 }
 
 /**
- * Save temporary reload-recovery snapshot to sessionStorage (best effort).
+ * Download a project JSON file using the provided filename.
  */
+function downloadProjectFile(jsonText, fileName) {
+  const cleanName = suggestProjectFilename(fileName);
+  downloadBlob(cleanName, jsonText, 'application/json;charset=utf-8');
+  return { mode: 'downloaded', fileName: cleanName };
+}
+
+// --- 12-Hour SessionStorage Reload Recovery ---
+
 function writeRecoverySnapshot(jsonText, displayName, dirty) {
   try {
     const envelope = {
@@ -3821,6 +4834,7 @@ function clearRecoverySnapshot() {
 
 
 
+
 function xmlEscape(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -3830,7 +4844,8 @@ function xmlEscape(str) {
 }
 
 function stripExportStem(baseName) {
-  return (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
+  const stem = displayFileStem(baseName);
+  return stem === 'Untitled' && !baseName ? 'network' : stem;
 }
 
 /**
@@ -3973,6 +4988,15 @@ function exportCsv(doc, baseName) {
   const labels = doc.nodes.map(n => n.label);
   const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
   downloadBlob(`${stripExportStem(baseName)}.csv`, csv, 'text/csv;charset=utf-8');
+}
+
+async function exportXlsx(doc, baseName) {
+  const bytes = await buildXlsxWorkbookBytes(doc);
+  downloadBlob(
+    `${stripExportStem(baseName)}.xlsx`,
+    bytes,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
 }
 
 function exportBlankTemplateCsv() {
@@ -5807,8 +6831,10 @@ class InspectorPanel {
 }
 
 // === chrome.js ===
-// Top/bottom chrome, dual-handle Link Strength scrubber, inline node popover,
-// confirm dialog, whisper line, file/export/drop/paste actions, and keyboard shortcuts.
+// Top/bottom chrome, File & Export menus, Save / Save As / Rename flows (Chora pattern),
+// Excel sheet picker, dual-handle Link Strength scrubber, inline node popover,
+// confirm dialog, whisper line, drag-and-drop/paste, and keyboard shortcuts.
+
 
 
 
@@ -5834,6 +6860,33 @@ function isInteractiveControl(el) {
   return role === 'button' || role === 'slider' || role === 'checkbox';
 }
 
+function isApplePlatform() {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || '');
+}
+
+const NAME_DIALOG_COPY = {
+  'first-save': {
+    title: 'Name this network',
+    message: 'Choose a file name before saving a copy to your Downloads folder.',
+    okLabel: 'Save',
+  },
+  'save-as': {
+    title: 'Save As',
+    message: 'Enter a new file name. Your browser will save a copy to your Downloads folder.',
+    okLabel: 'Save As',
+  },
+  'rename-in-place': {
+    title: 'Rename file',
+    message: 'Choose a new name — your system Save dialog will open to save the renamed file.',
+    okLabel: 'Continue',
+  },
+  'rename-download': {
+    title: 'Rename file',
+    message: 'Sets the file name used when saving this network.',
+    okLabel: 'Rename',
+  },
+};
+
 class ChromeController {
   constructor(store, renderer, canvasCtrl, inspector) {
     this.store = store;
@@ -5843,31 +6896,45 @@ class ChromeController {
 
     this._whisperTimer = null;
     this._whisperKey = null;
+    this._saveInFlight = null;
+    this._editingTopName = false;
     this._pendingConfirmAction = null;
     this._confirmPrevFocus = null;
+    this._nameDialogResolver = null;
+    this._namePrevFocus = null;
+    this._sheetDialogResolver = null;
+    this._sheetPrevFocus = null;
     this._popoverPrevFocus = null;
-    this._scrub = null; // null | { mode: 'low'|'high'|'band', startVal, startLo, startHi }
+    this._scrub = null;
     this._dragDepth = 0;
 
     this.els = {
       topBar: document.querySelector('.top-bar'),
       inspectorEl: document.getElementById('inspector'),
-      dirtyDot: document.getElementById('dirty-dot'),
+      infoFilename: document.getElementById('info-filename'),
       infoText: document.getElementById('info-text'),
+      dirtyDot: document.getElementById('dirty-dot'),
       symmetrySelect: document.getElementById('symmetry-select'),
-      btnNew: document.getElementById('btn-new'),
-      btnOpen: document.getElementById('btn-open'),
-      btnTable: document.getElementById('btn-table'),
+      btnFile: document.getElementById('btn-file'),
+      fileMenu: document.getElementById('file-menu'),
+      fileNew: document.getElementById('file-new'),
+      fileOpen: document.getElementById('file-open'),
+      fileSave: document.getElementById('file-save'),
+      fileSaveLabel: document.getElementById('file-save-label'),
+      fileSaveAs: document.getElementById('file-save-as'),
+      fileRename: document.getElementById('file-rename'),
+      fileDownloadCopy: document.getElementById('file-download-copy'),
       btnSave: document.getElementById('btn-save'),
       btnExport: document.getElementById('btn-export'),
       exportMenu: document.getElementById('export-menu'),
+      expXlsx: document.getElementById('exp-xlsx'),
+      expCsv: document.getElementById('exp-csv'),
       expSvg: document.getElementById('exp-svg'),
       expPng: document.getElementById('exp-png'),
       expPdf: document.getElementById('exp-pdf'),
-      expCsv: document.getElementById('exp-csv'),
       expTemplate: document.getElementById('exp-template'),
-      expSaveCopy: document.getElementById('exp-save-copy'),
       btnInspector: document.getElementById('btn-inspector'),
+      btnTable: document.getElementById('btn-table'),
       btnControls: document.getElementById('btn-controls'),
       btnHelp: document.getElementById('btn-help'),
       helpOverlay: document.getElementById('help-overlay'),
@@ -5904,23 +6971,55 @@ class ChromeController {
       confirmMessage: document.getElementById('confirm-message'),
       confirmCancel: document.getElementById('confirm-cancel'),
       confirmOk: document.getElementById('confirm-ok'),
+      nameOverlay: document.getElementById('name-overlay'),
+      nameTitle: document.getElementById('name-title'),
+      nameMessage: document.getElementById('name-message'),
+      nameInput: document.getElementById('name-input'),
+      nameExt: document.getElementById('name-ext'),
+      nameCancel: document.getElementById('name-cancel'),
+      nameOk: document.getElementById('name-ok'),
+      sheetOverlay: document.getElementById('sheet-overlay'),
+      sheetTitle: document.getElementById('sheet-title'),
+      sheetMessage: document.getElementById('sheet-message'),
+      sheetList: document.getElementById('sheet-list'),
+      sheetCancel: document.getElementById('sheet-cancel'),
       dropOverlay: document.getElementById('drop-overlay'),
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
-    this.els.btnSave.textContent = supportsInPlaceSaving ? 'Save' : 'Save Copy';
+    this.els.nameExt.textContent = APP_CONFIG.fileExtension;
     this.els.popoverName.maxLength = 64;
+    this._syncPlatformLabels();
 
     this._initPopoverSwatches();
     this._bindToolbar();
+    this._bindInlineTopRename();
     this._bindScrubber();
     this._bindPopover();
     this._bindConfirmDialog();
+    this._bindNameDialog();
+    this._bindSheetDialog();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
 
     this._unsubscribe = this.store.subscribe(ev => this._onStoreEvent(ev));
     this._syncUIChrome();
+  }
+
+  _syncPlatformLabels() {
+    const e = this.els;
+    const mod = isApplePlatform() ? '⌘' : 'Ctrl+';
+    const shift = isApplePlatform() ? '⇧' : 'Shift+';
+    e.fileSaveLabel.textContent = supportsInPlaceSaving ? 'Save' : 'Save (Download)';
+    e.btnSave.title = supportsInPlaceSaving
+      ? `Save file in place (${mod}S)`
+      : `Download saved copy (${mod}S)`;
+
+    const hints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
+    for (const el of hints) {
+      const key = el.dataset.key;
+      el.textContent = key === 'Shift+S' ? `${mod}${shift}S` : `${mod}${key}`;
+    }
   }
 
   getViewportInsets() {
@@ -5967,9 +7066,7 @@ class ChromeController {
     if (type === 'load') {
       this.els.welcomeOverlay.classList.add('hidden');
       this.hideWhisper();
-      this.els.btnTable.disabled = false;
-      this.els.btnSave.disabled = false;
-      this.els.btnExport.disabled = false;
+      this._setDocumentActionsEnabled(true);
       this.closePopover();
     }
 
@@ -5979,6 +7076,18 @@ class ChromeController {
 
     this._syncDocChrome();
     this._syncPopoverState();
+  }
+
+  _setDocumentActionsEnabled(enabled) {
+    const e = this.els;
+    const off = !enabled;
+    e.btnTable.disabled = off;
+    e.btnSave.disabled = off;
+    e.btnExport.disabled = off;
+    e.fileSave.disabled = off;
+    e.fileSaveAs.disabled = off;
+    e.fileRename.disabled = off;
+    e.fileDownloadCopy.disabled = off;
   }
 
   _syncUIChrome() {
@@ -5995,18 +7104,34 @@ class ChromeController {
 
   _updateTopInfoText() {
     const doc = this.store.doc;
-    if (!doc) return;
+    const e = this.els;
+    if (!doc) {
+      e.infoFilename.classList.add('hidden');
+      e.infoText.textContent = 'No study open — start a new map or open a file';
+      document.title = APP_CONFIG.name;
+      return;
+    }
+
+    const stem = displayFileStem(this.store.fileName);
+    document.title = `${stem} — ${APP_CONFIG.name}`;
+
     const hoverIdx = this.store.runtime.hoveredIndex;
-    if (hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
+    if (!this._editingTopName && hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
       const node = doc.nodes[hoverIdx];
       const links = node.degree || 0;
       const pinVerb = node.locked ? 'unpin' : 'pin';
-      this.els.infoText.textContent =
+      e.infoFilename.classList.add('hidden');
+      e.infoText.textContent =
         `${node.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  Double-click to ${pinVerb}  ·  Right-click to style`;
       return;
     }
+
+    if (!this._editingTopName) {
+      e.infoFilename.textContent = stem;
+      e.infoFilename.classList.remove('hidden');
+    }
     const titlePart = doc.title ? `  —  ${doc.title}` : '';
-    this.els.infoText.textContent = `${this.store.fileName}  —  ${doc.nodes.length} items${titlePart}`;
+    e.infoText.textContent = `—  ${doc.nodes.length} items${titlePart}`;
   }
 
   _syncDocChrome() {
@@ -6054,6 +7179,23 @@ class ChromeController {
     e.scrubberBand.style.width = `${Math.max(0, (hi - lo) * 100)}%`;
   }
 
+  // --- Dropdown Menu Management ---
+  _closeMenus() {
+    this.els.fileMenu.classList.add('hidden');
+    this.els.exportMenu.classList.add('hidden');
+    this.els.btnFile.setAttribute('aria-expanded', 'false');
+    this.els.btnExport.setAttribute('aria-expanded', 'false');
+  }
+
+  _toggleMenu(menuEl, btnEl) {
+    const willOpen = menuEl.classList.contains('hidden');
+    this._closeMenus();
+    if (willOpen) {
+      menuEl.classList.remove('hidden');
+      btnEl.setAttribute('aria-expanded', 'true');
+    }
+  }
+
   // --- Whisper Line ---
   showWhisper(msg, { isError = false, key = null, persist = false, ms = null } = {}) {
     this._whisperKey = key;
@@ -6076,7 +7218,7 @@ class ChromeController {
 
   dismissPopups() {
     this.closePopover();
-    this.els.exportMenu.classList.add('hidden');
+    this._closeMenus();
   }
 
   // --- Confirm Dialog (focus-managed) ---
@@ -6117,6 +7259,209 @@ class ChromeController {
         else e.confirmOk.focus();
       }
     });
+  }
+
+  // --- Name / Save As Modal (used for Rename, fallback Save As, and first-save of Untitled) ---
+  openNameDialog({ purpose, initialValue = '' }) {
+    this._resolveNameDialog(null);
+    const copy = NAME_DIALOG_COPY[purpose] || NAME_DIALOG_COPY['save-as'];
+    this._namePrevFocus = document.activeElement;
+    this.els.nameTitle.textContent = copy.title;
+    this.els.nameMessage.textContent = copy.message;
+    this.els.nameOk.textContent = copy.okLabel;
+    this.els.nameInput.value = initialValue;
+    this._syncNameDialogValid();
+    this.els.nameOverlay.classList.remove('hidden');
+    this.els.nameInput.focus();
+    this.els.nameInput.select();
+
+    return new Promise(resolve => {
+      this._nameDialogResolver = resolve;
+    });
+  }
+
+  _syncNameDialogValid() {
+    this.els.nameOk.disabled = sanitizeProjectFilename(this.els.nameInput.value) === null;
+  }
+
+  _resolveNameDialog(value) {
+    const resolver = this._nameDialogResolver;
+    this._nameDialogResolver = null;
+    this.els.nameOverlay.classList.add('hidden');
+    if (resolver) {
+      if (this._namePrevFocus && typeof this._namePrevFocus.focus === 'function') {
+        this._namePrevFocus.focus();
+      }
+      this._namePrevFocus = null;
+      resolver(value);
+    }
+  }
+
+  _bindNameDialog() {
+    const e = this.els;
+    const confirm = () => {
+      const clean = sanitizeProjectFilename(e.nameInput.value);
+      if (!clean) return;
+      this._resolveNameDialog(clean);
+    };
+
+    e.nameInput.addEventListener('input', () => this._syncNameDialogValid());
+    e.nameInput.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        confirm();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this._resolveNameDialog(null);
+      }
+    });
+    e.nameCancel.addEventListener('click', () => this._resolveNameDialog(null));
+    e.nameOk.addEventListener('click', confirm);
+    e.nameOverlay.addEventListener('click', ev => {
+      if (ev.target === e.nameOverlay) this._resolveNameDialog(null);
+    });
+    e.nameOverlay.addEventListener('keydown', ev => {
+      if (ev.key === 'Tab') {
+        const order = [e.nameInput, e.nameCancel, e.nameOk].filter(el => !el.disabled);
+        const idx = order.indexOf(document.activeElement);
+        ev.preventDefault();
+        const next = order[(idx + (ev.shiftKey ? -1 : 1) + order.length) % order.length];
+        next?.focus();
+      }
+    });
+  }
+
+  // --- Multi-Sheet Excel Picker Dialog ---
+  openSheetPickerDialog(fileName, sheets) {
+    this._resolveSheetDialog(-1);
+    this._sheetPrevFocus = document.activeElement;
+    this.els.sheetTitle.textContent = 'Choose a worksheet';
+    this.els.sheetMessage.textContent = `"${fileName}" contains ${sheets.length} sheets. Pick the relationship matrix sheet to open:`;
+    this.els.sheetList.textContent = '';
+
+    sheets.forEach((sheet, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sheet-choice-btn';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = sheet.name;
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'sheet-choice-meta';
+      metaSpan.textContent = `${sheet.rows.length} rows`;
+      btn.appendChild(nameSpan);
+      btn.appendChild(metaSpan);
+      btn.addEventListener('click', () => this._resolveSheetDialog(idx));
+      this.els.sheetList.appendChild(btn);
+    });
+
+    this.els.sheetOverlay.classList.remove('hidden');
+    this.els.sheetList.firstChild?.focus?.();
+
+    return new Promise(resolve => {
+      this._sheetDialogResolver = resolve;
+    });
+  }
+
+  _resolveSheetDialog(index) {
+    const resolver = this._sheetDialogResolver;
+    this._sheetDialogResolver = null;
+    this.els.sheetOverlay.classList.add('hidden');
+    if (resolver) {
+      if (this._sheetPrevFocus && typeof this._sheetPrevFocus.focus === 'function') {
+        this._sheetPrevFocus.focus();
+      }
+      this._sheetPrevFocus = null;
+      resolver(index);
+    }
+  }
+
+  _bindSheetDialog() {
+    const e = this.els;
+    e.sheetCancel.addEventListener('click', () => this._resolveSheetDialog(-1));
+    e.sheetOverlay.addEventListener('click', ev => {
+      if (ev.target === e.sheetOverlay) this._resolveSheetDialog(-1);
+    });
+  }
+
+  // --- Inline Top-Bar Filename Rename (double-click, matching Chora TitleBanner) ---
+  _bindInlineTopRename() {
+    this.els.infoFilename.addEventListener('dblclick', () => {
+      if (!this.store.doc || this._editingTopName) return;
+      this._startInlineTopRename();
+    });
+  }
+
+  _startInlineTopRename() {
+    if (!this.store.doc || this._editingTopName) return;
+    this._editingTopName = true;
+    const stem = displayFileStem(this.store.fileName);
+
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 120;
+    inp.className = 'info-filename-input';
+    inp.value = stem;
+    inp.setAttribute('aria-label', 'File name');
+
+    this.els.infoFilename.replaceWith(inp);
+    inp.focus();
+    inp.select();
+
+    let done = false;
+    const finish = commit => {
+      if (done) return;
+      done = true;
+      this._editingTopName = false;
+      const typed = inp.value;
+      inp.replaceWith(this.els.infoFilename);
+      this._updateTopInfoText();
+      if (commit) {
+        const clean = sanitizeProjectFilename(typed);
+        if (clean) this._applyRename(clean);
+      }
+    };
+
+    inp.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(true);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(false);
+      }
+    });
+    inp.addEventListener('blur', () => finish(true));
+  }
+
+  async _applyRename(nextFileName) {
+    if (!this.store.doc || !nextFileName) return;
+    const currentCanonical = suggestProjectFilename(this.store.fileName);
+    if (nextFileName === currentCanonical && !isUntitledFileName(this.store.fileName)) return;
+
+    if (supportsInPlaceSaving) {
+      // A web page cannot rename an existing file on disk in place, so Chora's pattern
+      // hands the chosen name to the native OS Save As picker once.
+      suggestSaveName(nextFileName);
+      await this.handleSave({ forceSaveAs: true });
+    } else {
+      this.store.retargetFileName(nextFileName);
+      this.showWhisper(`File name set to ${nextFileName}`);
+    }
+  }
+
+  async handleRenameCommand() {
+    if (!this.store.doc) return;
+    const currentStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
+    const chosen = await this.openNameDialog({
+      purpose: supportsInPlaceSaving ? 'rename-in-place' : 'rename-download',
+      initialValue: currentStem,
+    });
+    if (chosen) {
+      await this._applyRename(chosen);
+    }
   }
 
   // --- Inline Node Popover (built once, updated in place) ---
@@ -6316,7 +7661,6 @@ class ChromeController {
     track.addEventListener('pointercancel', () => endScrub(false));
     track.addEventListener('lostpointercapture', () => endScrub(false));
 
-    // Accessible keyboard nudging for both slider handles
     const bindHandleKeys = (handle, which) => {
       handle.tabIndex = 0;
       handle.setAttribute('aria-valuemin', '0');
@@ -6347,54 +7691,164 @@ class ChromeController {
     bindHandleKeys(e.scrubberHighHandle, 'high');
   }
 
-  // --- File, Sample & Export Actions ---
-  async handleOpenFile() {
-    let picked;
-    try {
-      picked = await openLocalFile();
-    } catch (err) {
-      this.showWhisper(`Could not read file: ${err.message}`, { isError: true });
+  // --- Unified Import Pipeline (Open, Welcome Open, Drag-and-Drop) ---
+  async _importFilePayload(payload) {
+    if (!payload) return;
+    if (payload.kind === 'xls') {
+      this.showWhisper(
+        'Legacy .xls files are not supported directly — re-save as .xlsx or .csv in Excel.',
+        { isError: true }
+      );
       return;
     }
-    if (!picked) return;
+
     try {
-      if (picked.isProject) {
-        const loaded = deserializeDocument(picked.text, picked.name);
-        this.store.loadDocument(loaded, picked.name, { warmStart: false, isDirty: false });
-        this.showWhisper(`Opened ${picked.name}`);
-      } else {
+      if (payload.kind === 'project') {
+        const loaded = deserializeDocument(payload.text, payload.name);
+        this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
+        this.showWhisper(`Opened ${payload.name}`);
+        return;
+      }
+
+      if (payload.kind === 'xlsx') {
         clearActiveHandle();
-        const loaded = createDocumentFromMatrixText(picked.text, picked.name, 'average');
-        this.store.loadDocument(loaded, picked.name, {
+        const workbook = await parseXlsxWorkbook(payload.buffer);
+        const sel = selectMatrixSheet(workbook.sheets);
+        let sheetIdx = sel.autoIndex;
+        if (sel.needsPicker) {
+          sheetIdx = await this.openSheetPickerDialog(payload.name, workbook.sheets);
+          if (sheetIdx < 0) return;
+        }
+        const sheet = workbook.sheets[sheetIdx];
+        const loaded = createDocumentFromMatrixGrid(sheet.rows, payload.name, 'average');
+        this.store.loadDocument(loaded, payload.name, {
           warmStart: true,
           isDirty: true,
           fitFn: (d, p) => this._fitForWarmStart(d, p),
         });
         this.showWhisper(
           loaded.isAsymmetric
-            ? `Opened ${picked.name} (${loaded.nodes.length} items, paired scores averaged)`
-            : `Opened ${picked.name} (${loaded.nodes.length} items)`
+            ? `Opened ${payload.name} (${sheet.name}: ${loaded.nodes.length} items, paired scores averaged)`
+            : `Opened ${payload.name} (${sheet.name}: ${loaded.nodes.length} items)`
         );
+        return;
       }
+
+      // CSV / TSV text matrix
+      clearActiveHandle();
+      const loaded = createDocumentFromMatrixText(payload.text, payload.name, 'average');
+      this.store.loadDocument(loaded, payload.name, {
+        warmStart: true,
+        isDirty: true,
+        fitFn: (d, p) => this._fitForWarmStart(d, p),
+      });
+      this.showWhisper(
+        loaded.isAsymmetric
+          ? `Opened ${payload.name} (${loaded.nodes.length} items, paired scores averaged)`
+          : `Opened ${payload.name} (${loaded.nodes.length} items)`
+      );
     } catch (err) {
-      this.showWhisper(`Could not open file: ${err.message}`, { isError: true });
+      this.showWhisper(`Could not open ${payload.name}: ${err.message}`, { isError: true });
     }
   }
 
-  async handleSave({ forceSaveAs = false } = {}) {
-    if (!this.store.doc) return;
+  async handleOpenFile() {
+    let picked;
     try {
-      const json = this.store.serializeCurrent();
-      const res = await saveProjectFile(json, this.store.fileName, { forceSaveAs });
-      if (res.mode === 'saved') {
-        this.store.markSaved(res.fileName);
-        this.showWhisper(`Saved ${res.fileName}`);
-      } else if (res.mode === 'downloaded') {
-        this.showWhisper(`Download started — ${res.fileName}`);
-      }
+      picked = await openLocalFile();
     } catch (err) {
-      this.showWhisper(`Could not save file: ${err.message}`, { isError: true });
+      this.showWhisper(`Could not open file: ${err.message}`, { isError: true });
+      return;
     }
+    await this._importFilePayload(picked);
+  }
+
+  /**
+   * Serialized Save / Save As handler (matches Chora's in-flight lock + version guard).
+   * - Save preserves active filename (overwrites active handle in place, or downloads under current name).
+   * - Save As prompts for a new name (and folder via OS picker when available) and updates the active file.
+   */
+  async handleSave({ forceSaveAs = false } = {}) {
+    if (!this.store.doc) return false;
+    if (this._saveInFlight) return this._saveInFlight;
+
+    const op = this._runSave(forceSaveAs);
+    this._saveInFlight = op;
+    try {
+      return await op;
+    } finally {
+      if (this._saveInFlight === op) this._saveInFlight = null;
+    }
+  }
+
+  async _runSave(forceSaveAs) {
+    const startingGen = this.store.docGeneration;
+
+    if (supportsInPlaceSaving) {
+      try {
+        const res = await saveProjectInPlace(
+          chosenFileName => {
+            if (this.store.docGeneration !== startingGen) return null;
+            return this.store.captureSaveSnapshot(chosenFileName);
+          },
+          this.store.fileName,
+          { forceSaveAs }
+        );
+        if (res.mode !== 'saved' || !res.payload) return false;
+
+        const commit = this.store.markSaved(res.fileName, {
+          expectedGeneration: res.payload.generation,
+          expectedVersion: res.payload.editVersion,
+        });
+        if (!commit.applied) {
+          this.showWhisper('Document changed before save completed — please save again.', { isError: true });
+          return false;
+        }
+        if (commit.stillDirty) {
+          this.showWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
+          return true;
+        }
+        this.showWhisper(`Saved ${res.fileName}`);
+        return true;
+      } catch (err) {
+        this.showWhisper(`Could not save file: ${err.message}`, { isError: true });
+        return false;
+      }
+    }
+
+    // Download mode (file://, Safari, Firefox):
+    // - Save As always asks for a new name and updates the active loaded file.
+    // - First Save of an Untitled network asks for a name; subsequent Saves keep the name.
+    // - Clears unsaved badge on Save (Chora owner decision), with honest "Download started" copy.
+    let targetName;
+    if (forceSaveAs) {
+      const initialStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
+      targetName = await this.openNameDialog({ purpose: 'save-as', initialValue: initialStem });
+      if (!targetName || this.store.docGeneration !== startingGen) return false;
+    } else if (isUntitledFileName(this.store.fileName)) {
+      targetName = await this.openNameDialog({ purpose: 'first-save', initialValue: '' });
+      if (!targetName || this.store.docGeneration !== startingGen) return false;
+    } else {
+      targetName = suggestProjectFilename(this.store.fileName);
+    }
+
+    const snap = this.store.captureSaveSnapshot(targetName);
+    if (!snap) return false;
+    downloadProjectFile(snap.json, targetName);
+    this.store.markSaved(targetName, {
+      expectedGeneration: snap.generation,
+      expectedVersion: snap.editVersion,
+    });
+    this.showWhisper(`Download started — ${targetName}`);
+    return true;
+  }
+
+  handleDownloadCopy() {
+    if (!this.store.doc) return;
+    // Download a Copy never changes active handle, active filename, or unsaved state
+    const name = suggestProjectFilename(this.store.fileName);
+    downloadProjectFile(this.store.serializeCurrent(), name);
+    this.showWhisper(`Download started — ${name}`);
   }
 
   handleLoadStarter() {
@@ -6436,7 +7890,7 @@ class ChromeController {
     if (this.store.doc && this.store.dirty) {
       this.openConfirmDialog({
         title: 'Start a new network?',
-        message: `Unsaved changes to "${this.store.fileName}" will be replaced with a blank editable network.`,
+        message: `Unsaved changes to "${displayFileStem(this.store.fileName)}" will be replaced with a blank editable network.`,
         okLabel: 'Start New',
         onConfirm: () => this.startNewNetwork(),
       });
@@ -6456,35 +7910,52 @@ class ChromeController {
   _bindToolbar() {
     const e = this.els;
 
-    e.btnNew.addEventListener('click', () => this.requestNewNetwork());
+    // File dropdown menu
+    e.btnFile.addEventListener('click', ev => {
+      ev.stopPropagation();
+      this._toggleMenu(e.fileMenu, e.btnFile);
+    });
+    e.fileNew.addEventListener('click', () => { this._closeMenus(); this.requestNewNetwork(); });
+    e.fileOpen.addEventListener('click', () => { this._closeMenus(); this.handleOpenFile(); });
+    e.fileSave.addEventListener('click', () => { this._closeMenus(); this.handleSave({ forceSaveAs: false }); });
+    e.fileSaveAs.addEventListener('click', () => { this._closeMenus(); this.handleSave({ forceSaveAs: true }); });
+    e.fileRename.addEventListener('click', () => { this._closeMenus(); this.handleRenameCommand(); });
+    e.fileDownloadCopy.addEventListener('click', () => { this._closeMenus(); this.handleDownloadCopy(); });
+
+    // Standalone Save & Welcome buttons
+    e.btnSave.addEventListener('click', () => this.handleSave({ forceSaveAs: false }));
     e.btnWelcomeNew.addEventListener('click', () => this.startNewNetwork());
     e.btnLoadStarter.addEventListener('click', () => this.handleLoadStarter());
     e.btnLoadSample.addEventListener('click', () => this.handleLoadSample());
-    e.btnOpen.addEventListener('click', () => this.handleOpenFile());
     e.btnWelcomeOpen.addEventListener('click', () => this.handleOpenFile());
     e.btnWelcomeTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
     });
-    e.btnSave.addEventListener('click', () => this.handleSave());
-    e.btnTable.addEventListener('click', () => this.toggleScores());
-    e.btnInspector.addEventListener('click', () => {
-      this.store.setUI({ sidebarOpen: !this.store.ui.sidebarOpen });
-    });
-    e.btnControls.addEventListener('click', () => {
-      this.store.setUI({ controlsVisible: !this.store.ui.controlsVisible });
-    });
-    e.btnHelp.addEventListener('click', () => {
-      this.store.setUI({ helpOpen: !this.store.ui.helpOpen });
-    });
-    e.whisperDismiss.addEventListener('click', () => this.hideWhisper());
 
+    // Export dropdown menu
     e.btnExport.addEventListener('click', ev => {
       ev.stopPropagation();
-      e.exportMenu.classList.toggle('hidden');
+      this._toggleMenu(e.exportMenu, e.btnExport);
     });
-    document.addEventListener('click', () => e.exportMenu.classList.add('hidden'));
+    document.addEventListener('click', () => this._closeMenus());
 
+    e.expXlsx.addEventListener('click', async () => {
+      const doc = this.store.doc;
+      if (!doc) return;
+      try {
+        await exportXlsx(doc, this.store.fileName);
+        this.showWhisper('Exported Excel workbook (.xlsx — Matrix + Items)');
+      } catch (err) {
+        this.showWhisper(`Could not export Excel file: ${err.message}`, { isError: true });
+      }
+    });
+    e.expCsv.addEventListener('click', () => {
+      const doc = this.store.doc;
+      if (!doc) return;
+      exportCsv(doc, this.store.fileName);
+      this.showWhisper('Exported CSV table');
+    });
     e.expSvg.addEventListener('click', () => {
       const doc = this.store.doc;
       if (!doc) return;
@@ -6501,22 +7972,23 @@ class ChromeController {
       if (!this.store.doc) return;
       window.print();
     });
-    e.expCsv.addEventListener('click', () => {
-      const doc = this.store.doc;
-      if (!doc) return;
-      exportCsv(doc, this.store.fileName);
-      this.showWhisper('Exported CSV table');
-    });
     e.expTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
     });
-    e.expSaveCopy.addEventListener('click', () => {
-      if (!this.store.doc) return;
-      const name = suggestProjectFilename(this.store.fileName);
-      downloadBlob(name, this.store.serializeCurrent(), 'application/json;charset=utf-8');
-      this.showWhisper(`Download started — ${name}`);
+
+    // Right-side icon controls & bottom bar
+    e.btnTable.addEventListener('click', () => this.toggleScores());
+    e.btnInspector.addEventListener('click', () => {
+      this.store.setUI({ sidebarOpen: !this.store.ui.sidebarOpen });
     });
+    e.btnControls.addEventListener('click', () => {
+      this.store.setUI({ controlsVisible: !this.store.ui.controlsVisible });
+    });
+    e.btnHelp.addEventListener('click', () => {
+      this.store.setUI({ helpOpen: !this.store.ui.helpOpen });
+    });
+    e.whisperDismiss.addEventListener('click', () => this.hideWhisper());
 
     e.symmetrySelect.addEventListener('change', () => {
       if (!this.store.doc) return;
@@ -6531,7 +8003,6 @@ class ChromeController {
     e.chkPinnedOnly.addEventListener('change', () => {
       this.store.setView({ pinnedOnly: e.chkPinnedOnly.checked });
     });
-
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
   }
 
@@ -6555,19 +8026,14 @@ class ChromeController {
       const file = ev.dataTransfer?.files?.[0];
       if (!file) return;
       try {
-        const text = await file.text();
         clearActiveHandle();
-        if (file.name.toLowerCase().endsWith('.json')) {
-          this.store.loadDocument(deserializeDocument(text, file.name), file.name, { warmStart: false, isDirty: false });
-          this.showWhisper(`Opened ${file.name}`);
+        const kind = classifyLocalFileKind(file.name);
+        if (kind === 'xlsx') {
+          await this._importFilePayload({ name: file.name, kind, buffer: await file.arrayBuffer() });
+        } else if (kind === 'xls') {
+          await this._importFilePayload({ name: file.name, kind });
         } else {
-          const imported = createDocumentFromMatrixText(text, file.name, 'average');
-          this.store.loadDocument(imported, file.name, {
-            warmStart: true,
-            isDirty: true,
-            fitFn: (d, p) => this._fitForWarmStart(d, p),
-          });
-          this.showWhisper(`Opened ${file.name} (${imported.nodes.length} items)`);
+          await this._importFilePayload({ name: file.name, kind, text: await file.text() });
         }
       } catch (err) {
         this.showWhisper(`Import failed: ${err.message}`, { isError: true });
@@ -6593,11 +8059,37 @@ class ChromeController {
     });
   }
 
+  _hasModalOpen() {
+    const e = this.els;
+    return (
+      !e.confirmOverlay.classList.contains('hidden') ||
+      !e.nameOverlay.classList.contains('hidden') ||
+      !e.sheetOverlay.classList.contains('hidden')
+    );
+  }
+
   _bindKeyboard() {
     const e = this.els;
 
     window.addEventListener('keydown', ev => {
       const inTextField = isEditableElement(document.activeElement);
+
+      if (ev.key === 'Escape') {
+        if (!e.sheetOverlay.classList.contains('hidden')) { this._resolveSheetDialog(-1); return; }
+        if (!e.nameOverlay.classList.contains('hidden')) { this._resolveNameDialog(null); return; }
+        if (!e.confirmOverlay.classList.contains('hidden')) { this.closeConfirmDialog(); return; }
+        if (this.store.runtime.popoverNodeIndex !== -1) { this.closePopover(); return; }
+        if (!e.fileMenu.classList.contains('hidden') || !e.exportMenu.classList.contains('hidden')) {
+          this._closeMenus();
+          return;
+        }
+        if (!e.whisperLine.classList.contains('hidden')) { this.hideWhisper(); return; }
+        if (this.store.ui.helpOpen) { this.store.setUI({ helpOpen: false }); return; }
+        if (this.store.query.trim().length > 0) { this.store.setQuery(''); return; }
+        return;
+      }
+
+      if (this._hasModalOpen()) return;
 
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
         ev.preventDefault();
@@ -6621,16 +8113,6 @@ class ChromeController {
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'y' && !inTextField) {
         ev.preventDefault();
         if (this.store.redo()) this.showWhisper('Redid change', { ms: 1600 });
-        return;
-      }
-
-      if (ev.key === 'Escape') {
-        if (!e.confirmOverlay.classList.contains('hidden')) { this.closeConfirmDialog(); return; }
-        if (this.store.runtime.popoverNodeIndex !== -1) { this.closePopover(); return; }
-        if (!e.exportMenu.classList.contains('hidden')) { e.exportMenu.classList.add('hidden'); return; }
-        if (!e.whisperLine.classList.contains('hidden')) { this.hideWhisper(); return; }
-        if (this.store.ui.helpOpen) { this.store.setUI({ helpOpen: false }); return; }
-        if (this.store.query.trim().length > 0) { this.store.setQuery(''); return; }
         return;
       }
 

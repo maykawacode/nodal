@@ -25,6 +25,8 @@ export class WorkspaceStore {
     this.fileName = '';
     this.dirty = false;
     this.query = '';
+    this.docGeneration = 0;
+    this.editVersion = 0;
     this.model = buildInspectorModel(null, '');
 
     this.ui = {
@@ -111,6 +113,7 @@ export class WorkspaceStore {
     if (!this.doc) return;
     const wasDirty = this.dirty;
     this.dirty = true;
+    this.editVersion++;
     if (!wasDirty) {
       this._emit('status');
     }
@@ -168,8 +171,11 @@ export class WorkspaceStore {
    * - Fresh imports (!hadPositions && warmStart) pre-settle, recenter, and call fitFn.
    */
   loadDocument(nextDoc, fileName, { warmStart = true, isDirty = false, fitFn = null } = {}) {
+    this.docGeneration++;
+    this.editVersion++;
     this.doc = nextDoc;
     this.fileName = fileName || nextDoc.sourceFileName || 'Untitled';
+    this.doc.sourceFileName = this.fileName;
     this.query = '';
 
     this.runtime.draggingIndex = -1;
@@ -208,10 +214,54 @@ export class WorkspaceStore {
     this._emit('load');
   }
 
-  markSaved(newFileName = null) {
-    if (newFileName) this.fileName = newFileName;
-    this.dirty = false;
+  /**
+   * Capture a consistent snapshot + version tokens before an async save begins.
+   * Ensures mid-save edits or document switches cannot falsely mark newer state clean.
+   */
+  captureSaveSnapshot(overrideFileName = null) {
+    if (!this.doc) return null;
+    const prevSource = this.doc.sourceFileName;
+    if (overrideFileName) this.doc.sourceFileName = overrideFileName;
+    const json = this.serializeCurrent();
+    this.doc.sourceFileName = prevSource;
+    return {
+      json,
+      generation: this.docGeneration,
+      editVersion: this.editVersion,
+      fileName: overrideFileName || this.fileName,
+    };
+  }
+
+  /**
+   * Commit a completed save. Guards against document replacement (generation mismatch)
+   * and mid-save edits (editVersion mismatch, keeping dirty=true honestly).
+   */
+  markSaved(newFileName = null, { expectedGeneration = null, expectedVersion = null } = {}) {
+    if (!this.doc) return { applied: false, stillDirty: false };
+    if (expectedGeneration !== null && expectedGeneration !== this.docGeneration) {
+      return { applied: false, stillDirty: this.dirty };
+    }
+    if (newFileName) {
+      this.fileName = newFileName;
+      this.doc.sourceFileName = newFileName;
+    }
+    const editedMidSave = expectedVersion !== null && expectedVersion !== this.editVersion;
+    this.dirty = editedMidSave;
     this._emit('status');
+    return { applied: true, stillDirty: editedMidSave };
+  }
+
+  /**
+   * Update the active file name without marking the document unsaved or adding
+   * an undo step (matches Chora's documentName.retarget semantics).
+   */
+  retargetFileName(newFileName) {
+    if (!this.doc || !newFileName) return false;
+    if (this.fileName === newFileName && this.doc.sourceFileName === newFileName) return false;
+    this.fileName = newFileName;
+    this.doc.sourceFileName = newFileName;
+    this._emit('status');
+    return true;
   }
 
   setEdgeScore(i, j, score) {

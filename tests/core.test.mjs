@@ -10,6 +10,7 @@ import { parseMatrixText, serializeMatrixToCsv } from '../src/csv.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
 import {
   createDocumentFromMatrixText,
+  createDocumentFromMatrixGrid,
   createBlankDocument,
   normalizeViewState,
   upperTriangleIndex,
@@ -25,7 +26,18 @@ import {
   computeVisibleMask,
   buildInspectorModel,
 } from '../src/document.js';
-import { suggestProjectFilename } from '../src/file-io.js';
+import {
+  suggestProjectFilename,
+  sanitizeProjectFilename,
+  displayFileStem,
+  isUntitledFileName,
+  classifyLocalFileKind,
+} from '../src/file-io.js';
+import {
+  parseXlsxWorkbook,
+  selectMatrixSheet,
+  buildXlsxWorkbookBytes,
+} from '../src/xlsx.js';
 import { HistoryStack } from '../src/history.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
@@ -716,12 +728,157 @@ test('WorkspaceStore enforces saved-layout sleep, view-preserving undo/redo, dra
   assert.equal(Math.round(physics.x[1] * 100) / 100, settledX1);
 });
 
+test('file-io helpers sanitize filenames, classify formats, and enforce .nodal naming', () => {
+  assert.equal(APP_CONFIG.fileExtension, '.nodal');
+  assert.equal(sanitizeProjectFilename('My:Study/2026?'), 'My-Study-2026-.nodal');
+  assert.equal(sanitizeProjectFilename('   '), null);
+  assert.equal(sanitizeProjectFilename('Shop.nodal.json'), 'Shop.nodal');
+  assert.equal(suggestProjectFilename('Shop.csv'), 'Shop.nodal');
+  assert.equal(suggestProjectFilename('Shop.nodal.json'), 'Shop.nodal');
+  assert.equal(suggestProjectFilename('Legacy.netexp.json'), 'Legacy.nodal');
+  assert.equal(suggestProjectFilename('Shop.xlsx'), 'Shop.nodal');
+  assert.equal(displayFileStem('Kitchen Staples.nodal'), 'Kitchen Staples');
+  assert.equal(displayFileStem('Kitchen Staples.nodal.json'), 'Kitchen Staples');
+  assert.equal(displayFileStem('Shop.xlsx'), 'Shop');
+  assert.equal(isUntitledFileName('Untitled'), true);
+  assert.equal(isUntitledFileName('Untitled.nodal'), true);
+  assert.equal(isUntitledFileName('Shop.nodal'), false);
+  assert.equal(classifyLocalFileKind('Map.nodal'), 'project');
+  assert.equal(classifyLocalFileKind('Map.nodal.json'), 'project');
+  assert.equal(classifyLocalFileKind('Shop.xlsx'), 'xlsx');
+  assert.equal(classifyLocalFileKind('Legacy.xls'), 'xls');
+  assert.equal(classifyLocalFileKind('Table.csv'), 'matrix');
+});
+
+test('WorkspaceStore guards mid-save edits, document replacement, and side-effect-free filename retargeting', () => {
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  const blank = createBlankDocument('Test', ['A', 'B', 'C']);
+  store.loadDocument(blank, 'Untitled', { warmStart: true, isDirty: true });
+
+  // 1. captureSaveSnapshot embeds chosen filename in JSON without mutating live store until committed
+  const snap = store.captureSaveSnapshot('Study One.nodal');
+  assert.equal(JSON.parse(snap.json).sourceFileName, 'Study One.nodal');
+  assert.equal(store.fileName, 'Untitled');
+
+  // 2. Normal Save As commit updates active filename, doc.sourceFileName, and clears dirty
+  const ok = store.markSaved('Study One.nodal', {
+    expectedGeneration: snap.generation,
+    expectedVersion: snap.editVersion,
+  });
+  assert.deepEqual(ok, { applied: true, stillDirty: false });
+  assert.equal(store.fileName, 'Study One.nodal');
+  assert.equal(store.doc.sourceFileName, 'Study One.nodal');
+  assert.equal(store.dirty, false);
+
+  // 3. Edit made mid-save keeps dirty === true honestly
+  store.setItemColor(0, '#E07A38');
+  const snapMid = store.captureSaveSnapshot('Study Two.nodal');
+  store.renameItem(0, 'Alpha', { commit: true }); // edit occurs while save is in flight
+  const midRes = store.markSaved('Study Two.nodal', {
+    expectedGeneration: snapMid.generation,
+    expectedVersion: snapMid.editVersion,
+  });
+  assert.deepEqual(midRes, { applied: true, stillDirty: true });
+  assert.equal(store.dirty, true);
+  assert.equal(store.fileName, 'Study Two.nodal');
+
+  // 4. Document switch mid-save prevents stale save commit from overwriting new doc
+  const staleSnap = store.captureSaveSnapshot('Stale.nodal');
+  store.loadDocument(createBlankDocument('Fresh', ['X', 'Y']), 'Fresh.nodal', { warmStart: true, isDirty: false });
+  const staleRes = store.markSaved('Stale.nodal', {
+    expectedGeneration: staleSnap.generation,
+    expectedVersion: staleSnap.editVersion,
+  });
+  assert.equal(staleRes.applied, false);
+  assert.equal(store.fileName, 'Fresh.nodal');
+
+  // 5. retargetFileName updates active filename without marking dirty or pushing undo history
+  assert.equal(store.dirty, false);
+  assert.equal(store.history.canUndo(), false);
+  assert.equal(store.retargetFileName('Renamed.nodal'), true);
+  assert.equal(store.fileName, 'Renamed.nodal');
+  assert.equal(store.doc.sourceFileName, 'Renamed.nodal');
+  assert.equal(store.dirty, false);
+  assert.equal(store.history.canUndo(), false);
+});
+
+test('parses real Project Demo/Shop.xlsx cleanly and matches bundled Shop dataset', async () => {
+  const shopXlsxPath = path.join(PROJECT_ROOT, 'Project Demo', 'Shop.xlsx');
+  const buf = fs.readFileSync(shopXlsxPath);
+  const workbook = await parseXlsxWorkbook(buf);
+  assert.equal(workbook.sheets.length, 1);
+
+  const sel = selectMatrixSheet(workbook.sheets);
+  assert.deepEqual(sel, { autoIndex: 0, needsPicker: false });
+
+  const fromXlsx = createDocumentFromMatrixGrid(workbook.sheets[0].rows, 'Shop.xlsx', 'average');
+  const fromCsv = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
+  assert.equal(fromXlsx.nodes.length, 32);
+  assert.match(fromXlsx.title, /activities similar/i);
+  for (let i = 0; i < 32; i++) {
+    assert.equal(fromXlsx.nodes[i].label, fromCsv.nodes[i].label);
+    for (let j = i + 1; j < 32; j++) {
+      assert.ok(
+        Math.abs(getEdgeScore(fromXlsx, i, j) - getEdgeScore(fromCsv, i, j)) < 1e-4,
+        `Shop.xlsx score mismatch at (${i},${j})`
+      );
+    }
+  }
+});
+
+test('Excel (.xlsx) export writes Matrix + Items sheets and round-trips back into Nodal identically', async () => {
+  const doc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME);
+  // Include XML special characters in a label to verify escaping round-trip
+  renameNode(doc, 0, 'Espresso & "Crema" <1>');
+  doc.nodes[0].locked = true;
+  setNodeColor(doc, 0, '#E07A38');
+
+  const bytes = await buildXlsxWorkbookBytes(doc);
+  assert.ok(bytes instanceof Uint8Array && bytes.length > 500);
+
+  const wb = await parseXlsxWorkbook(bytes);
+  assert.deepEqual(wb.sheets.map(s => s.name), ['Matrix', 'Items']);
+
+  // Nodal 2-sheet export auto-selects Matrix without prompting the user
+  const sel = selectMatrixSheet(wb.sheets);
+  assert.deepEqual(sel, { autoIndex: 0, needsPicker: false });
+
+  // Generic multi-sheet workbook asks user to choose a sheet
+  const genericSel = selectMatrixSheet([{ name: 'Summary', rows: [] }, { name: 'Raw Data', rows: [] }]);
+  assert.deepEqual(genericSel, { autoIndex: 0, needsPicker: true });
+
+  // Verify Items metrics sheet contents
+  const itemsRows = wb.sheets[1].rows;
+  assert.deepEqual(itemsRows[0], ['Item', 'Links (Degree)', 'Total Strength', 'Importance', 'Pinned', 'Custom Color']);
+  assert.equal(itemsRows.length, doc.nodes.length + 1);
+  assert.equal(itemsRows[1][0], 'Espresso & "Crema" <1>');
+  assert.equal(Number(itemsRows[1][1]), doc.nodes[0].degree);
+  assert.equal(itemsRows[1][4], 'Yes');
+  assert.equal(itemsRows[1][5], '#E07A38');
+
+  // Verify Matrix sheet round-trips back into Nodal with 100% score & label fidelity
+  const roundTripped = createDocumentFromMatrixGrid(wb.sheets[sel.autoIndex].rows, 'Kitchen Staples.xlsx');
+  assert.equal(roundTripped.title, doc.title);
+  assert.equal(roundTripped.nodes.length, doc.nodes.length);
+  for (let i = 0; i < doc.nodes.length; i++) {
+    assert.equal(roundTripped.nodes[i].label, doc.nodes[i].label);
+    for (let j = i + 1; j < doc.nodes.length; j++) {
+      assert.ok(
+        Math.abs(getEdgeScore(roundTripped, i, j) - getEdgeScore(doc, i, j)) < 1e-6,
+        `Round-trip score mismatch at (${i},${j})`
+      );
+    }
+  }
+});
+
 test('assembled single-file HTML contains valid inline JS with zero placeholders and Nodal branding', () => {
   assert.equal(APP_CONFIG.name, 'Nodal');
-  assert.equal(APP_CONFIG.fileExtension, '.nodal.json');
-  assert.equal(suggestProjectFilename('Shop.csv'), 'Shop.nodal.json');
-  assert.equal(suggestProjectFilename('Shop.nodal.json'), 'Shop.nodal.json');
-  assert.equal(suggestProjectFilename('Legacy.netexp.json'), 'Legacy.nodal.json');
+  assert.equal(APP_CONFIG.fileExtension, '.nodal');
+  assert.equal(suggestProjectFilename('Shop.csv'), 'Shop.nodal');
+  assert.equal(suggestProjectFilename('Shop.nodal'), 'Shop.nodal');
+  assert.equal(suggestProjectFilename('Shop.nodal.json'), 'Shop.nodal');
+  assert.equal(suggestProjectFilename('Legacy.netexp.json'), 'Legacy.nodal');
 
   const htmlPath = path.join(PROJECT_ROOT, 'App', 'dist', 'nodal.html');
   assert.ok(fs.existsSync(htmlPath), 'dist/nodal.html should exist');

@@ -128,9 +128,42 @@ button, input, select, textarea {
   flex-shrink: 0;
 }
 
+.info-filename {
+  font-weight: 600;
+  color: var(--topbar-text);
+  cursor: text;
+  padding: 1px 4px;
+  margin-left: -4px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.info-filename:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.info-filename-input {
+  width: 190px;
+  max-width: 260px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid rgba(232, 227, 216, 0.55);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  font: inherit;
+  font-weight: 600;
+  outline: none;
+  user-select: text;
+  flex-shrink: 0;
+}
+
 .info-text {
   overflow: hidden;
   text-overflow: ellipsis;
+  opacity: 0.88;
 }
 
 .symmetry-select {
@@ -205,7 +238,7 @@ button, input, select, textarea {
   position: absolute;
   top: 30px;
   right: 0;
-  min-width: 176px;
+  min-width: 192px;
   background: var(--surface-modal);
   color: var(--modal-text);
   border: 1px solid var(--border-modal-subtle);
@@ -215,7 +248,10 @@ button, input, select, textarea {
   z-index: 60;
 }
 .dropdown-menu button {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
   width: 100%;
   text-align: left;
   background: transparent;
@@ -227,8 +263,19 @@ button, input, select, textarea {
   border-radius: 4px;
   cursor: pointer;
 }
-.dropdown-menu button:hover { background: var(--westar); }
-body.twilight .dropdown-menu button:hover { background: #3D4557; }
+.dropdown-menu button:hover:not(:disabled) { background: var(--westar); }
+.dropdown-menu button:disabled { opacity: 0.42; cursor: default; }
+body.twilight .dropdown-menu button:hover:not(:disabled) { background: #3D4557; }
+.menu-key {
+  font-size: 10px;
+  color: var(--modal-muted);
+  flex-shrink: 0;
+}
+.menu-sep {
+  height: 1px;
+  background: var(--border-modal-subtle);
+  margin: 4px 6px;
+}
 
 /* Bottom control bar */
 .bottom-bar {
@@ -1327,6 +1374,60 @@ body.twilight .confirm-card .pill-btn:hover {
   padding: 4px 11px;
   font-size: 11.5px;
   border-radius: 4px;
+}
+.confirm-ok-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.name-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.name-input {
+  flex: 1;
+  min-width: 0;
+}
+.name-ext {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--modal-muted);
+  flex-shrink: 0;
+}
+
+.sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+.sheet-choice-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border-modal);
+  border-radius: 5px;
+  background: var(--surface-input);
+  color: var(--modal-text);
+  font-size: 11.5px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-choice-btn:hover {
+  border-color: #4E93B8;
+}
+.sheet-choice-meta {
+  font-size: 10px;
+  color: var(--modal-muted);
+  flex-shrink: 0;
 }
 
 /* Drop target highlight */

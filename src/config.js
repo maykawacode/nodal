@@ -3,7 +3,10 @@
 export const APP_CONFIG = {
   name: 'Nodal',
   version: '0.2.0',
-  fileExtension: '.nodal.json',
+  // Single-segment extension (UTF-8 JSON inside, matching Chora's .chora pattern)
+  // so showSaveFilePicker natively enforces .nodal when users type a new filename.
+  // Open still accepts legacy .nodal.json and .json files seamlessly.
+  fileExtension: '.nodal',
   fileDescription: 'Nodal Project',
   schemaVersion: 1,
   storageKeyPrefix: 'nodal',

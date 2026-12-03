@@ -1,24 +1,36 @@
-// Top/bottom chrome, dual-handle Link Strength scrubber, inline node popover,
-// confirm dialog, whisper line, file/export/drop/paste actions, and keyboard shortcuts.
+// Top/bottom chrome, File & Export menus, Save / Save As / Rename flows (Chora pattern),
+// Excel sheet picker, dual-handle Link Strength scrubber, inline node popover,
+// confirm dialog, whisper line, drag-and-drop/paste, and keyboard shortcuts.
 
 import { APP_CONFIG, NODE_COLOR_SWATCHES } from './config.js';
 import {
   createDocumentFromMatrixText,
+  createDocumentFromMatrixGrid,
   createBlankDocument,
   deserializeDocument,
 } from './document.js';
 import {
   supportsInPlaceSaving,
   openLocalFile,
-  saveProjectFile,
+  saveProjectInPlace,
+  downloadProjectFile,
   clearActiveHandle,
-  downloadBlob,
+  suggestSaveName,
+  sanitizeProjectFilename,
   suggestProjectFilename,
+  displayFileStem,
+  isUntitledFileName,
+  classifyLocalFileKind,
 } from './file-io.js';
+import {
+  parseXlsxWorkbook,
+  selectMatrixSheet,
+} from './xlsx.js';
 import {
   exportSvg,
   exportPng,
   exportCsv,
+  exportXlsx,
   exportBlankTemplateCsv,
 } from './exporter.js';
 import {
@@ -48,6 +60,33 @@ function isInteractiveControl(el) {
   return role === 'button' || role === 'slider' || role === 'checkbox';
 }
 
+function isApplePlatform() {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || '');
+}
+
+const NAME_DIALOG_COPY = {
+  'first-save': {
+    title: 'Name this network',
+    message: 'Choose a file name before saving a copy to your Downloads folder.',
+    okLabel: 'Save',
+  },
+  'save-as': {
+    title: 'Save As',
+    message: 'Enter a new file name. Your browser will save a copy to your Downloads folder.',
+    okLabel: 'Save As',
+  },
+  'rename-in-place': {
+    title: 'Rename file',
+    message: 'Choose a new name — your system Save dialog will open to save the renamed file.',
+    okLabel: 'Continue',
+  },
+  'rename-download': {
+    title: 'Rename file',
+    message: 'Sets the file name used when saving this network.',
+    okLabel: 'Rename',
+  },
+};
+
 export class ChromeController {
   constructor(store, renderer, canvasCtrl, inspector) {
     this.store = store;
@@ -57,31 +96,45 @@ export class ChromeController {
 
     this._whisperTimer = null;
     this._whisperKey = null;
+    this._saveInFlight = null;
+    this._editingTopName = false;
     this._pendingConfirmAction = null;
     this._confirmPrevFocus = null;
+    this._nameDialogResolver = null;
+    this._namePrevFocus = null;
+    this._sheetDialogResolver = null;
+    this._sheetPrevFocus = null;
     this._popoverPrevFocus = null;
-    this._scrub = null; // null | { mode: 'low'|'high'|'band', startVal, startLo, startHi }
+    this._scrub = null;
     this._dragDepth = 0;
 
     this.els = {
       topBar: document.querySelector('.top-bar'),
       inspectorEl: document.getElementById('inspector'),
-      dirtyDot: document.getElementById('dirty-dot'),
+      infoFilename: document.getElementById('info-filename'),
       infoText: document.getElementById('info-text'),
+      dirtyDot: document.getElementById('dirty-dot'),
       symmetrySelect: document.getElementById('symmetry-select'),
-      btnNew: document.getElementById('btn-new'),
-      btnOpen: document.getElementById('btn-open'),
-      btnTable: document.getElementById('btn-table'),
+      btnFile: document.getElementById('btn-file'),
+      fileMenu: document.getElementById('file-menu'),
+      fileNew: document.getElementById('file-new'),
+      fileOpen: document.getElementById('file-open'),
+      fileSave: document.getElementById('file-save'),
+      fileSaveLabel: document.getElementById('file-save-label'),
+      fileSaveAs: document.getElementById('file-save-as'),
+      fileRename: document.getElementById('file-rename'),
+      fileDownloadCopy: document.getElementById('file-download-copy'),
       btnSave: document.getElementById('btn-save'),
       btnExport: document.getElementById('btn-export'),
       exportMenu: document.getElementById('export-menu'),
+      expXlsx: document.getElementById('exp-xlsx'),
+      expCsv: document.getElementById('exp-csv'),
       expSvg: document.getElementById('exp-svg'),
       expPng: document.getElementById('exp-png'),
       expPdf: document.getElementById('exp-pdf'),
-      expCsv: document.getElementById('exp-csv'),
       expTemplate: document.getElementById('exp-template'),
-      expSaveCopy: document.getElementById('exp-save-copy'),
       btnInspector: document.getElementById('btn-inspector'),
+      btnTable: document.getElementById('btn-table'),
       btnControls: document.getElementById('btn-controls'),
       btnHelp: document.getElementById('btn-help'),
       helpOverlay: document.getElementById('help-overlay'),
@@ -118,23 +171,55 @@ export class ChromeController {
       confirmMessage: document.getElementById('confirm-message'),
       confirmCancel: document.getElementById('confirm-cancel'),
       confirmOk: document.getElementById('confirm-ok'),
+      nameOverlay: document.getElementById('name-overlay'),
+      nameTitle: document.getElementById('name-title'),
+      nameMessage: document.getElementById('name-message'),
+      nameInput: document.getElementById('name-input'),
+      nameExt: document.getElementById('name-ext'),
+      nameCancel: document.getElementById('name-cancel'),
+      nameOk: document.getElementById('name-ok'),
+      sheetOverlay: document.getElementById('sheet-overlay'),
+      sheetTitle: document.getElementById('sheet-title'),
+      sheetMessage: document.getElementById('sheet-message'),
+      sheetList: document.getElementById('sheet-list'),
+      sheetCancel: document.getElementById('sheet-cancel'),
       dropOverlay: document.getElementById('drop-overlay'),
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
-    this.els.btnSave.textContent = supportsInPlaceSaving ? 'Save' : 'Save Copy';
+    this.els.nameExt.textContent = APP_CONFIG.fileExtension;
     this.els.popoverName.maxLength = 64;
+    this._syncPlatformLabels();
 
     this._initPopoverSwatches();
     this._bindToolbar();
+    this._bindInlineTopRename();
     this._bindScrubber();
     this._bindPopover();
     this._bindConfirmDialog();
+    this._bindNameDialog();
+    this._bindSheetDialog();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
 
     this._unsubscribe = this.store.subscribe(ev => this._onStoreEvent(ev));
     this._syncUIChrome();
+  }
+
+  _syncPlatformLabels() {
+    const e = this.els;
+    const mod = isApplePlatform() ? '⌘' : 'Ctrl+';
+    const shift = isApplePlatform() ? '⇧' : 'Shift+';
+    e.fileSaveLabel.textContent = supportsInPlaceSaving ? 'Save' : 'Save (Download)';
+    e.btnSave.title = supportsInPlaceSaving
+      ? `Save file in place (${mod}S)`
+      : `Download saved copy (${mod}S)`;
+
+    const hints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
+    for (const el of hints) {
+      const key = el.dataset.key;
+      el.textContent = key === 'Shift+S' ? `${mod}${shift}S` : `${mod}${key}`;
+    }
   }
 
   getViewportInsets() {
@@ -181,9 +266,7 @@ export class ChromeController {
     if (type === 'load') {
       this.els.welcomeOverlay.classList.add('hidden');
       this.hideWhisper();
-      this.els.btnTable.disabled = false;
-      this.els.btnSave.disabled = false;
-      this.els.btnExport.disabled = false;
+      this._setDocumentActionsEnabled(true);
       this.closePopover();
     }
 
@@ -193,6 +276,18 @@ export class ChromeController {
 
     this._syncDocChrome();
     this._syncPopoverState();
+  }
+
+  _setDocumentActionsEnabled(enabled) {
+    const e = this.els;
+    const off = !enabled;
+    e.btnTable.disabled = off;
+    e.btnSave.disabled = off;
+    e.btnExport.disabled = off;
+    e.fileSave.disabled = off;
+    e.fileSaveAs.disabled = off;
+    e.fileRename.disabled = off;
+    e.fileDownloadCopy.disabled = off;
   }
 
   _syncUIChrome() {
@@ -209,18 +304,34 @@ export class ChromeController {
 
   _updateTopInfoText() {
     const doc = this.store.doc;
-    if (!doc) return;
+    const e = this.els;
+    if (!doc) {
+      e.infoFilename.classList.add('hidden');
+      e.infoText.textContent = 'No study open — start a new map or open a file';
+      document.title = APP_CONFIG.name;
+      return;
+    }
+
+    const stem = displayFileStem(this.store.fileName);
+    document.title = `${stem} — ${APP_CONFIG.name}`;
+
     const hoverIdx = this.store.runtime.hoveredIndex;
-    if (hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
+    if (!this._editingTopName && hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
       const node = doc.nodes[hoverIdx];
       const links = node.degree || 0;
       const pinVerb = node.locked ? 'unpin' : 'pin';
-      this.els.infoText.textContent =
+      e.infoFilename.classList.add('hidden');
+      e.infoText.textContent =
         `${node.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  Double-click to ${pinVerb}  ·  Right-click to style`;
       return;
     }
+
+    if (!this._editingTopName) {
+      e.infoFilename.textContent = stem;
+      e.infoFilename.classList.remove('hidden');
+    }
     const titlePart = doc.title ? `  —  ${doc.title}` : '';
-    this.els.infoText.textContent = `${this.store.fileName}  —  ${doc.nodes.length} items${titlePart}`;
+    e.infoText.textContent = `—  ${doc.nodes.length} items${titlePart}`;
   }
 
   _syncDocChrome() {
@@ -268,6 +379,23 @@ export class ChromeController {
     e.scrubberBand.style.width = `${Math.max(0, (hi - lo) * 100)}%`;
   }
 
+  // --- Dropdown Menu Management ---
+  _closeMenus() {
+    this.els.fileMenu.classList.add('hidden');
+    this.els.exportMenu.classList.add('hidden');
+    this.els.btnFile.setAttribute('aria-expanded', 'false');
+    this.els.btnExport.setAttribute('aria-expanded', 'false');
+  }
+
+  _toggleMenu(menuEl, btnEl) {
+    const willOpen = menuEl.classList.contains('hidden');
+    this._closeMenus();
+    if (willOpen) {
+      menuEl.classList.remove('hidden');
+      btnEl.setAttribute('aria-expanded', 'true');
+    }
+  }
+
   // --- Whisper Line ---
   showWhisper(msg, { isError = false, key = null, persist = false, ms = null } = {}) {
     this._whisperKey = key;
@@ -290,7 +418,7 @@ export class ChromeController {
 
   dismissPopups() {
     this.closePopover();
-    this.els.exportMenu.classList.add('hidden');
+    this._closeMenus();
   }
 
   // --- Confirm Dialog (focus-managed) ---
@@ -331,6 +459,209 @@ export class ChromeController {
         else e.confirmOk.focus();
       }
     });
+  }
+
+  // --- Name / Save As Modal (used for Rename, fallback Save As, and first-save of Untitled) ---
+  openNameDialog({ purpose, initialValue = '' }) {
+    this._resolveNameDialog(null);
+    const copy = NAME_DIALOG_COPY[purpose] || NAME_DIALOG_COPY['save-as'];
+    this._namePrevFocus = document.activeElement;
+    this.els.nameTitle.textContent = copy.title;
+    this.els.nameMessage.textContent = copy.message;
+    this.els.nameOk.textContent = copy.okLabel;
+    this.els.nameInput.value = initialValue;
+    this._syncNameDialogValid();
+    this.els.nameOverlay.classList.remove('hidden');
+    this.els.nameInput.focus();
+    this.els.nameInput.select();
+
+    return new Promise(resolve => {
+      this._nameDialogResolver = resolve;
+    });
+  }
+
+  _syncNameDialogValid() {
+    this.els.nameOk.disabled = sanitizeProjectFilename(this.els.nameInput.value) === null;
+  }
+
+  _resolveNameDialog(value) {
+    const resolver = this._nameDialogResolver;
+    this._nameDialogResolver = null;
+    this.els.nameOverlay.classList.add('hidden');
+    if (resolver) {
+      if (this._namePrevFocus && typeof this._namePrevFocus.focus === 'function') {
+        this._namePrevFocus.focus();
+      }
+      this._namePrevFocus = null;
+      resolver(value);
+    }
+  }
+
+  _bindNameDialog() {
+    const e = this.els;
+    const confirm = () => {
+      const clean = sanitizeProjectFilename(e.nameInput.value);
+      if (!clean) return;
+      this._resolveNameDialog(clean);
+    };
+
+    e.nameInput.addEventListener('input', () => this._syncNameDialogValid());
+    e.nameInput.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        confirm();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this._resolveNameDialog(null);
+      }
+    });
+    e.nameCancel.addEventListener('click', () => this._resolveNameDialog(null));
+    e.nameOk.addEventListener('click', confirm);
+    e.nameOverlay.addEventListener('click', ev => {
+      if (ev.target === e.nameOverlay) this._resolveNameDialog(null);
+    });
+    e.nameOverlay.addEventListener('keydown', ev => {
+      if (ev.key === 'Tab') {
+        const order = [e.nameInput, e.nameCancel, e.nameOk].filter(el => !el.disabled);
+        const idx = order.indexOf(document.activeElement);
+        ev.preventDefault();
+        const next = order[(idx + (ev.shiftKey ? -1 : 1) + order.length) % order.length];
+        next?.focus();
+      }
+    });
+  }
+
+  // --- Multi-Sheet Excel Picker Dialog ---
+  openSheetPickerDialog(fileName, sheets) {
+    this._resolveSheetDialog(-1);
+    this._sheetPrevFocus = document.activeElement;
+    this.els.sheetTitle.textContent = 'Choose a worksheet';
+    this.els.sheetMessage.textContent = `"${fileName}" contains ${sheets.length} sheets. Pick the relationship matrix sheet to open:`;
+    this.els.sheetList.textContent = '';
+
+    sheets.forEach((sheet, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sheet-choice-btn';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = sheet.name;
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'sheet-choice-meta';
+      metaSpan.textContent = `${sheet.rows.length} rows`;
+      btn.appendChild(nameSpan);
+      btn.appendChild(metaSpan);
+      btn.addEventListener('click', () => this._resolveSheetDialog(idx));
+      this.els.sheetList.appendChild(btn);
+    });
+
+    this.els.sheetOverlay.classList.remove('hidden');
+    this.els.sheetList.firstChild?.focus?.();
+
+    return new Promise(resolve => {
+      this._sheetDialogResolver = resolve;
+    });
+  }
+
+  _resolveSheetDialog(index) {
+    const resolver = this._sheetDialogResolver;
+    this._sheetDialogResolver = null;
+    this.els.sheetOverlay.classList.add('hidden');
+    if (resolver) {
+      if (this._sheetPrevFocus && typeof this._sheetPrevFocus.focus === 'function') {
+        this._sheetPrevFocus.focus();
+      }
+      this._sheetPrevFocus = null;
+      resolver(index);
+    }
+  }
+
+  _bindSheetDialog() {
+    const e = this.els;
+    e.sheetCancel.addEventListener('click', () => this._resolveSheetDialog(-1));
+    e.sheetOverlay.addEventListener('click', ev => {
+      if (ev.target === e.sheetOverlay) this._resolveSheetDialog(-1);
+    });
+  }
+
+  // --- Inline Top-Bar Filename Rename (double-click, matching Chora TitleBanner) ---
+  _bindInlineTopRename() {
+    this.els.infoFilename.addEventListener('dblclick', () => {
+      if (!this.store.doc || this._editingTopName) return;
+      this._startInlineTopRename();
+    });
+  }
+
+  _startInlineTopRename() {
+    if (!this.store.doc || this._editingTopName) return;
+    this._editingTopName = true;
+    const stem = displayFileStem(this.store.fileName);
+
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 120;
+    inp.className = 'info-filename-input';
+    inp.value = stem;
+    inp.setAttribute('aria-label', 'File name');
+
+    this.els.infoFilename.replaceWith(inp);
+    inp.focus();
+    inp.select();
+
+    let done = false;
+    const finish = commit => {
+      if (done) return;
+      done = true;
+      this._editingTopName = false;
+      const typed = inp.value;
+      inp.replaceWith(this.els.infoFilename);
+      this._updateTopInfoText();
+      if (commit) {
+        const clean = sanitizeProjectFilename(typed);
+        if (clean) this._applyRename(clean);
+      }
+    };
+
+    inp.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(true);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(false);
+      }
+    });
+    inp.addEventListener('blur', () => finish(true));
+  }
+
+  async _applyRename(nextFileName) {
+    if (!this.store.doc || !nextFileName) return;
+    const currentCanonical = suggestProjectFilename(this.store.fileName);
+    if (nextFileName === currentCanonical && !isUntitledFileName(this.store.fileName)) return;
+
+    if (supportsInPlaceSaving) {
+      // A web page cannot rename an existing file on disk in place, so Chora's pattern
+      // hands the chosen name to the native OS Save As picker once.
+      suggestSaveName(nextFileName);
+      await this.handleSave({ forceSaveAs: true });
+    } else {
+      this.store.retargetFileName(nextFileName);
+      this.showWhisper(`File name set to ${nextFileName}`);
+    }
+  }
+
+  async handleRenameCommand() {
+    if (!this.store.doc) return;
+    const currentStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
+    const chosen = await this.openNameDialog({
+      purpose: supportsInPlaceSaving ? 'rename-in-place' : 'rename-download',
+      initialValue: currentStem,
+    });
+    if (chosen) {
+      await this._applyRename(chosen);
+    }
   }
 
   // --- Inline Node Popover (built once, updated in place) ---
@@ -530,7 +861,6 @@ export class ChromeController {
     track.addEventListener('pointercancel', () => endScrub(false));
     track.addEventListener('lostpointercapture', () => endScrub(false));
 
-    // Accessible keyboard nudging for both slider handles
     const bindHandleKeys = (handle, which) => {
       handle.tabIndex = 0;
       handle.setAttribute('aria-valuemin', '0');
@@ -561,54 +891,164 @@ export class ChromeController {
     bindHandleKeys(e.scrubberHighHandle, 'high');
   }
 
-  // --- File, Sample & Export Actions ---
-  async handleOpenFile() {
-    let picked;
-    try {
-      picked = await openLocalFile();
-    } catch (err) {
-      this.showWhisper(`Could not read file: ${err.message}`, { isError: true });
+  // --- Unified Import Pipeline (Open, Welcome Open, Drag-and-Drop) ---
+  async _importFilePayload(payload) {
+    if (!payload) return;
+    if (payload.kind === 'xls') {
+      this.showWhisper(
+        'Legacy .xls files are not supported directly — re-save as .xlsx or .csv in Excel.',
+        { isError: true }
+      );
       return;
     }
-    if (!picked) return;
+
     try {
-      if (picked.isProject) {
-        const loaded = deserializeDocument(picked.text, picked.name);
-        this.store.loadDocument(loaded, picked.name, { warmStart: false, isDirty: false });
-        this.showWhisper(`Opened ${picked.name}`);
-      } else {
+      if (payload.kind === 'project') {
+        const loaded = deserializeDocument(payload.text, payload.name);
+        this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
+        this.showWhisper(`Opened ${payload.name}`);
+        return;
+      }
+
+      if (payload.kind === 'xlsx') {
         clearActiveHandle();
-        const loaded = createDocumentFromMatrixText(picked.text, picked.name, 'average');
-        this.store.loadDocument(loaded, picked.name, {
+        const workbook = await parseXlsxWorkbook(payload.buffer);
+        const sel = selectMatrixSheet(workbook.sheets);
+        let sheetIdx = sel.autoIndex;
+        if (sel.needsPicker) {
+          sheetIdx = await this.openSheetPickerDialog(payload.name, workbook.sheets);
+          if (sheetIdx < 0) return;
+        }
+        const sheet = workbook.sheets[sheetIdx];
+        const loaded = createDocumentFromMatrixGrid(sheet.rows, payload.name, 'average');
+        this.store.loadDocument(loaded, payload.name, {
           warmStart: true,
           isDirty: true,
           fitFn: (d, p) => this._fitForWarmStart(d, p),
         });
         this.showWhisper(
           loaded.isAsymmetric
-            ? `Opened ${picked.name} (${loaded.nodes.length} items, paired scores averaged)`
-            : `Opened ${picked.name} (${loaded.nodes.length} items)`
+            ? `Opened ${payload.name} (${sheet.name}: ${loaded.nodes.length} items, paired scores averaged)`
+            : `Opened ${payload.name} (${sheet.name}: ${loaded.nodes.length} items)`
         );
+        return;
       }
+
+      // CSV / TSV text matrix
+      clearActiveHandle();
+      const loaded = createDocumentFromMatrixText(payload.text, payload.name, 'average');
+      this.store.loadDocument(loaded, payload.name, {
+        warmStart: true,
+        isDirty: true,
+        fitFn: (d, p) => this._fitForWarmStart(d, p),
+      });
+      this.showWhisper(
+        loaded.isAsymmetric
+          ? `Opened ${payload.name} (${loaded.nodes.length} items, paired scores averaged)`
+          : `Opened ${payload.name} (${loaded.nodes.length} items)`
+      );
     } catch (err) {
-      this.showWhisper(`Could not open file: ${err.message}`, { isError: true });
+      this.showWhisper(`Could not open ${payload.name}: ${err.message}`, { isError: true });
     }
   }
 
-  async handleSave({ forceSaveAs = false } = {}) {
-    if (!this.store.doc) return;
+  async handleOpenFile() {
+    let picked;
     try {
-      const json = this.store.serializeCurrent();
-      const res = await saveProjectFile(json, this.store.fileName, { forceSaveAs });
-      if (res.mode === 'saved') {
-        this.store.markSaved(res.fileName);
-        this.showWhisper(`Saved ${res.fileName}`);
-      } else if (res.mode === 'downloaded') {
-        this.showWhisper(`Download started — ${res.fileName}`);
-      }
+      picked = await openLocalFile();
     } catch (err) {
-      this.showWhisper(`Could not save file: ${err.message}`, { isError: true });
+      this.showWhisper(`Could not open file: ${err.message}`, { isError: true });
+      return;
     }
+    await this._importFilePayload(picked);
+  }
+
+  /**
+   * Serialized Save / Save As handler (matches Chora's in-flight lock + version guard).
+   * - Save preserves active filename (overwrites active handle in place, or downloads under current name).
+   * - Save As prompts for a new name (and folder via OS picker when available) and updates the active file.
+   */
+  async handleSave({ forceSaveAs = false } = {}) {
+    if (!this.store.doc) return false;
+    if (this._saveInFlight) return this._saveInFlight;
+
+    const op = this._runSave(forceSaveAs);
+    this._saveInFlight = op;
+    try {
+      return await op;
+    } finally {
+      if (this._saveInFlight === op) this._saveInFlight = null;
+    }
+  }
+
+  async _runSave(forceSaveAs) {
+    const startingGen = this.store.docGeneration;
+
+    if (supportsInPlaceSaving) {
+      try {
+        const res = await saveProjectInPlace(
+          chosenFileName => {
+            if (this.store.docGeneration !== startingGen) return null;
+            return this.store.captureSaveSnapshot(chosenFileName);
+          },
+          this.store.fileName,
+          { forceSaveAs }
+        );
+        if (res.mode !== 'saved' || !res.payload) return false;
+
+        const commit = this.store.markSaved(res.fileName, {
+          expectedGeneration: res.payload.generation,
+          expectedVersion: res.payload.editVersion,
+        });
+        if (!commit.applied) {
+          this.showWhisper('Document changed before save completed — please save again.', { isError: true });
+          return false;
+        }
+        if (commit.stillDirty) {
+          this.showWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
+          return true;
+        }
+        this.showWhisper(`Saved ${res.fileName}`);
+        return true;
+      } catch (err) {
+        this.showWhisper(`Could not save file: ${err.message}`, { isError: true });
+        return false;
+      }
+    }
+
+    // Download mode (file://, Safari, Firefox):
+    // - Save As always asks for a new name and updates the active loaded file.
+    // - First Save of an Untitled network asks for a name; subsequent Saves keep the name.
+    // - Clears unsaved badge on Save (Chora owner decision), with honest "Download started" copy.
+    let targetName;
+    if (forceSaveAs) {
+      const initialStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
+      targetName = await this.openNameDialog({ purpose: 'save-as', initialValue: initialStem });
+      if (!targetName || this.store.docGeneration !== startingGen) return false;
+    } else if (isUntitledFileName(this.store.fileName)) {
+      targetName = await this.openNameDialog({ purpose: 'first-save', initialValue: '' });
+      if (!targetName || this.store.docGeneration !== startingGen) return false;
+    } else {
+      targetName = suggestProjectFilename(this.store.fileName);
+    }
+
+    const snap = this.store.captureSaveSnapshot(targetName);
+    if (!snap) return false;
+    downloadProjectFile(snap.json, targetName);
+    this.store.markSaved(targetName, {
+      expectedGeneration: snap.generation,
+      expectedVersion: snap.editVersion,
+    });
+    this.showWhisper(`Download started — ${targetName}`);
+    return true;
+  }
+
+  handleDownloadCopy() {
+    if (!this.store.doc) return;
+    // Download a Copy never changes active handle, active filename, or unsaved state
+    const name = suggestProjectFilename(this.store.fileName);
+    downloadProjectFile(this.store.serializeCurrent(), name);
+    this.showWhisper(`Download started — ${name}`);
   }
 
   handleLoadStarter() {
@@ -650,7 +1090,7 @@ export class ChromeController {
     if (this.store.doc && this.store.dirty) {
       this.openConfirmDialog({
         title: 'Start a new network?',
-        message: `Unsaved changes to "${this.store.fileName}" will be replaced with a blank editable network.`,
+        message: `Unsaved changes to "${displayFileStem(this.store.fileName)}" will be replaced with a blank editable network.`,
         okLabel: 'Start New',
         onConfirm: () => this.startNewNetwork(),
       });
@@ -670,35 +1110,52 @@ export class ChromeController {
   _bindToolbar() {
     const e = this.els;
 
-    e.btnNew.addEventListener('click', () => this.requestNewNetwork());
+    // File dropdown menu
+    e.btnFile.addEventListener('click', ev => {
+      ev.stopPropagation();
+      this._toggleMenu(e.fileMenu, e.btnFile);
+    });
+    e.fileNew.addEventListener('click', () => { this._closeMenus(); this.requestNewNetwork(); });
+    e.fileOpen.addEventListener('click', () => { this._closeMenus(); this.handleOpenFile(); });
+    e.fileSave.addEventListener('click', () => { this._closeMenus(); this.handleSave({ forceSaveAs: false }); });
+    e.fileSaveAs.addEventListener('click', () => { this._closeMenus(); this.handleSave({ forceSaveAs: true }); });
+    e.fileRename.addEventListener('click', () => { this._closeMenus(); this.handleRenameCommand(); });
+    e.fileDownloadCopy.addEventListener('click', () => { this._closeMenus(); this.handleDownloadCopy(); });
+
+    // Standalone Save & Welcome buttons
+    e.btnSave.addEventListener('click', () => this.handleSave({ forceSaveAs: false }));
     e.btnWelcomeNew.addEventListener('click', () => this.startNewNetwork());
     e.btnLoadStarter.addEventListener('click', () => this.handleLoadStarter());
     e.btnLoadSample.addEventListener('click', () => this.handleLoadSample());
-    e.btnOpen.addEventListener('click', () => this.handleOpenFile());
     e.btnWelcomeOpen.addEventListener('click', () => this.handleOpenFile());
     e.btnWelcomeTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
     });
-    e.btnSave.addEventListener('click', () => this.handleSave());
-    e.btnTable.addEventListener('click', () => this.toggleScores());
-    e.btnInspector.addEventListener('click', () => {
-      this.store.setUI({ sidebarOpen: !this.store.ui.sidebarOpen });
-    });
-    e.btnControls.addEventListener('click', () => {
-      this.store.setUI({ controlsVisible: !this.store.ui.controlsVisible });
-    });
-    e.btnHelp.addEventListener('click', () => {
-      this.store.setUI({ helpOpen: !this.store.ui.helpOpen });
-    });
-    e.whisperDismiss.addEventListener('click', () => this.hideWhisper());
 
+    // Export dropdown menu
     e.btnExport.addEventListener('click', ev => {
       ev.stopPropagation();
-      e.exportMenu.classList.toggle('hidden');
+      this._toggleMenu(e.exportMenu, e.btnExport);
     });
-    document.addEventListener('click', () => e.exportMenu.classList.add('hidden'));
+    document.addEventListener('click', () => this._closeMenus());
 
+    e.expXlsx.addEventListener('click', async () => {
+      const doc = this.store.doc;
+      if (!doc) return;
+      try {
+        await exportXlsx(doc, this.store.fileName);
+        this.showWhisper('Exported Excel workbook (.xlsx — Matrix + Items)');
+      } catch (err) {
+        this.showWhisper(`Could not export Excel file: ${err.message}`, { isError: true });
+      }
+    });
+    e.expCsv.addEventListener('click', () => {
+      const doc = this.store.doc;
+      if (!doc) return;
+      exportCsv(doc, this.store.fileName);
+      this.showWhisper('Exported CSV table');
+    });
     e.expSvg.addEventListener('click', () => {
       const doc = this.store.doc;
       if (!doc) return;
@@ -715,22 +1172,23 @@ export class ChromeController {
       if (!this.store.doc) return;
       window.print();
     });
-    e.expCsv.addEventListener('click', () => {
-      const doc = this.store.doc;
-      if (!doc) return;
-      exportCsv(doc, this.store.fileName);
-      this.showWhisper('Exported CSV table');
-    });
     e.expTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
     });
-    e.expSaveCopy.addEventListener('click', () => {
-      if (!this.store.doc) return;
-      const name = suggestProjectFilename(this.store.fileName);
-      downloadBlob(name, this.store.serializeCurrent(), 'application/json;charset=utf-8');
-      this.showWhisper(`Download started — ${name}`);
+
+    // Right-side icon controls & bottom bar
+    e.btnTable.addEventListener('click', () => this.toggleScores());
+    e.btnInspector.addEventListener('click', () => {
+      this.store.setUI({ sidebarOpen: !this.store.ui.sidebarOpen });
     });
+    e.btnControls.addEventListener('click', () => {
+      this.store.setUI({ controlsVisible: !this.store.ui.controlsVisible });
+    });
+    e.btnHelp.addEventListener('click', () => {
+      this.store.setUI({ helpOpen: !this.store.ui.helpOpen });
+    });
+    e.whisperDismiss.addEventListener('click', () => this.hideWhisper());
 
     e.symmetrySelect.addEventListener('change', () => {
       if (!this.store.doc) return;
@@ -745,7 +1203,6 @@ export class ChromeController {
     e.chkPinnedOnly.addEventListener('change', () => {
       this.store.setView({ pinnedOnly: e.chkPinnedOnly.checked });
     });
-
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
   }
 
@@ -769,19 +1226,14 @@ export class ChromeController {
       const file = ev.dataTransfer?.files?.[0];
       if (!file) return;
       try {
-        const text = await file.text();
         clearActiveHandle();
-        if (file.name.toLowerCase().endsWith('.json')) {
-          this.store.loadDocument(deserializeDocument(text, file.name), file.name, { warmStart: false, isDirty: false });
-          this.showWhisper(`Opened ${file.name}`);
+        const kind = classifyLocalFileKind(file.name);
+        if (kind === 'xlsx') {
+          await this._importFilePayload({ name: file.name, kind, buffer: await file.arrayBuffer() });
+        } else if (kind === 'xls') {
+          await this._importFilePayload({ name: file.name, kind });
         } else {
-          const imported = createDocumentFromMatrixText(text, file.name, 'average');
-          this.store.loadDocument(imported, file.name, {
-            warmStart: true,
-            isDirty: true,
-            fitFn: (d, p) => this._fitForWarmStart(d, p),
-          });
-          this.showWhisper(`Opened ${file.name} (${imported.nodes.length} items)`);
+          await this._importFilePayload({ name: file.name, kind, text: await file.text() });
         }
       } catch (err) {
         this.showWhisper(`Import failed: ${err.message}`, { isError: true });
@@ -807,11 +1259,37 @@ export class ChromeController {
     });
   }
 
+  _hasModalOpen() {
+    const e = this.els;
+    return (
+      !e.confirmOverlay.classList.contains('hidden') ||
+      !e.nameOverlay.classList.contains('hidden') ||
+      !e.sheetOverlay.classList.contains('hidden')
+    );
+  }
+
   _bindKeyboard() {
     const e = this.els;
 
     window.addEventListener('keydown', ev => {
       const inTextField = isEditableElement(document.activeElement);
+
+      if (ev.key === 'Escape') {
+        if (!e.sheetOverlay.classList.contains('hidden')) { this._resolveSheetDialog(-1); return; }
+        if (!e.nameOverlay.classList.contains('hidden')) { this._resolveNameDialog(null); return; }
+        if (!e.confirmOverlay.classList.contains('hidden')) { this.closeConfirmDialog(); return; }
+        if (this.store.runtime.popoverNodeIndex !== -1) { this.closePopover(); return; }
+        if (!e.fileMenu.classList.contains('hidden') || !e.exportMenu.classList.contains('hidden')) {
+          this._closeMenus();
+          return;
+        }
+        if (!e.whisperLine.classList.contains('hidden')) { this.hideWhisper(); return; }
+        if (this.store.ui.helpOpen) { this.store.setUI({ helpOpen: false }); return; }
+        if (this.store.query.trim().length > 0) { this.store.setQuery(''); return; }
+        return;
+      }
+
+      if (this._hasModalOpen()) return;
 
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
         ev.preventDefault();
@@ -835,16 +1313,6 @@ export class ChromeController {
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'y' && !inTextField) {
         ev.preventDefault();
         if (this.store.redo()) this.showWhisper('Redid change', { ms: 1600 });
-        return;
-      }
-
-      if (ev.key === 'Escape') {
-        if (!e.confirmOverlay.classList.contains('hidden')) { this.closeConfirmDialog(); return; }
-        if (this.store.runtime.popoverNodeIndex !== -1) { this.closePopover(); return; }
-        if (!e.exportMenu.classList.contains('hidden')) { e.exportMenu.classList.add('hidden'); return; }
-        if (!e.whisperLine.classList.contains('hidden')) { this.hideWhisper(); return; }
-        if (this.store.ui.helpOpen) { this.store.setUI({ helpOpen: false }); return; }
-        if (this.store.query.trim().length > 0) { this.store.setQuery(''); return; }
         return;
       }
 

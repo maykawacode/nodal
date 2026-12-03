@@ -10,8 +10,9 @@ import {
   scoreToEdgeWeight,
 } from './visuals.js';
 import { serializeMatrixToCsv } from './csv.js';
+import { buildXlsxWorkbookBytes } from './xlsx.js';
 import { BLANK_TEMPLATE_CSV } from './sample-data.js';
-import { downloadBlob } from './file-io.js';
+import { downloadBlob, displayFileStem } from './file-io.js';
 
 function xmlEscape(str) {
   return String(str ?? '')
@@ -22,7 +23,8 @@ function xmlEscape(str) {
 }
 
 function stripExportStem(baseName) {
-  return (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
+  const stem = displayFileStem(baseName);
+  return stem === 'Untitled' && !baseName ? 'network' : stem;
 }
 
 /**
@@ -165,6 +167,15 @@ export function exportCsv(doc, baseName) {
   const labels = doc.nodes.map(n => n.label);
   const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
   downloadBlob(`${stripExportStem(baseName)}.csv`, csv, 'text/csv;charset=utf-8');
+}
+
+export async function exportXlsx(doc, baseName) {
+  const bytes = await buildXlsxWorkbookBytes(doc);
+  downloadBlob(
+    `${stripExportStem(baseName)}.xlsx`,
+    bytes,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
 }
 
 export function exportBlankTemplateCsv() {

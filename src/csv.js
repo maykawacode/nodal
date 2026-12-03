@@ -79,38 +79,39 @@ function parseScore(cell) {
 }
 
 /**
- * Parse a square relationship matrix from CSV/TSV text.
+ * Build a square relationship matrix from a pre-parsed 2D array of cell strings
+ * (shared by CSV/TSV text parsing, clipboard paste, and Excel .xlsx import so
+ * label fallback, diagonal cleanup, score clamping, and asymmetry detection live in one place).
  *
- * Expected format:
+ * Expected shape:
  *   Row 0: [prompt/title, Label 1, Label 2, ..., Label N]
  *   Row i: [Label i, score(i,1), score(i,2), ..., score(i,N)]
  *
  * Returns:
  *   { title, labels, rawMatrix, isAsymmetric, maxAsymmetry }
  */
-export function parseMatrixText(rawText) {
-  const rows = parseDelimited(rawText);
-  if (rows.length < 3) {
+export function buildMatrixFromGrid(rows) {
+  if (!Array.isArray(rows) || rows.length < 3) {
     throw new Error('Matrix needs a header row and at least 2 element rows.');
   }
 
-  const header = rows[0];
-  const title = header[0] || '';
+  const header = rows[0] || [];
+  const title = String(header[0] ?? '').trim();
   const dataRows = rows.slice(1);
   const n = dataRows.length;
 
   // Prefer column-0 row labels; fall back to header labels if a row label is blank.
   const labels = new Array(n);
   for (let i = 0; i < n; i++) {
-    const rowLabel = dataRows[i][0] || '';
-    const colLabel = header[i + 1] || '';
+    const rowLabel = String(dataRows[i]?.[0] ?? '').trim();
+    const colLabel = String(header[i + 1] ?? '').trim();
     labels[i] = rowLabel || colLabel || `Item ${i + 1}`;
   }
 
   // Read full n x n numeric matrix (ignoring self-diagonal)
   const rawMatrix = new Float64Array(n * n);
   for (let i = 0; i < n; i++) {
-    const r = dataRows[i];
+    const r = dataRows[i] || [];
     for (let j = 0; j < n; j++) {
       rawMatrix[i * n + j] = i === j ? 0 : parseScore(r[j + 1]);
     }
@@ -132,6 +133,13 @@ export function parseMatrixText(rawText) {
     isAsymmetric: maxAsymmetry > 1e-4,
     maxAsymmetry,
   };
+}
+
+/**
+ * Parse a square relationship matrix from CSV/TSV text.
+ */
+export function parseMatrixText(rawText) {
+  return buildMatrixFromGrid(parseDelimited(rawText));
 }
 
 /**
