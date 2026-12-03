@@ -1010,7 +1010,7 @@ body.twilight .help-overlay kbd {
   color: var(--linen);
 }
 
-/* Whisper Line (Errors & Notices) */
+/* Whisper Line (Status, Notices & Errors — inverted contrast against canvas) */
 .whisper-line {
   position: fixed;
   top: 46px;
@@ -1021,36 +1021,37 @@ body.twilight .help-overlay kbd {
   align-items: center;
   gap: 10px;
   padding: 5px 10px 5px 12px;
-  background: var(--drawer-bg);
-  color: var(--drawer-text);
-  border: 1px solid var(--drawer-border);
+  background: #2D3444;
+  color: #EBEBEB;
+  border: 1px solid #434B5E;
   border-radius: 999px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
   font-size: 11px;
   z-index: 26;
 }
 .whisper-line.hidden { display: none; }
 .whisper-line.is-error {
+  background: #9E2E2E;
   border-color: #B93D3D;
-  background: #F9ECEC;
-  color: #7D2323;
+  color: #FFFFFF;
 }
 body.twilight .whisper-line {
-  background: var(--drawer-bg);
-  color: var(--drawer-text);
-  border-color: var(--drawer-border);
+  background: #E2E2E2;
+  color: #262626;
+  border-color: #C4C4C4;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
 }
 body.twilight .whisper-line.is-error {
-  background: #44282C;
-  border-color: #B93D3D;
-  color: #F6D2D2;
+  background: #FBE6E6;
+  border-color: #D94F4F;
+  color: #8A1F1F;
 }
 
 .whisper-close {
   background: none;
   border: none;
   color: inherit;
-  opacity: 0.7;
+  opacity: 0.72;
   font-size: 14px;
   line-height: 1;
   padding: 0 2px;
@@ -1367,32 +1368,10 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
   font-weight: 500;
 }
 
-/* Toast notification */
-.toast {
-  position: fixed;
-  right: 14px;
-  bottom: 48px;
-  background: var(--bokraa);
-  color: var(--linen);
-  padding: 7px 12px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
-  z-index: 70;
-  opacity: 0;
-  transform: translateY(6px);
-  pointer-events: none;
-  transition: opacity 0.16s ease, transform 0.16s ease;
-}
-.toast.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 /* Clean full-bleed vector-friendly print / PDF output */
 @media print {
   .top-bar, .bottom-bar, .inspector, .help-overlay, .whisper-line, .welcome-overlay,
-  .node-popover, .confirm-overlay, .drop-overlay, .toast {
+  .node-popover, .confirm-overlay, .drop-overlay {
     display: none !important;
   }
   #graph-canvas {
@@ -1528,8 +1507,8 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
     </div>
   </footer>
 
-  <!-- Whisper Line (Errors & Constraints) -->
-  <div id="whisper-line" class="whisper-line hidden" role="alert" aria-live="polite">
+  <!-- Whisper Line (Status, Notices & Errors) -->
+  <div id="whisper-line" class="whisper-line hidden" role="status" aria-live="polite">
     <span id="whisper-text"></span>
     <button id="whisper-dismiss" class="whisper-close" type="button" aria-label="Dismiss message">×</button>
   </div>
@@ -1590,9 +1569,6 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
   <div id="drop-overlay" class="drop-overlay hidden">
     <span>Drop CSV, TSV, or Project JSON to open</span>
   </div>
-
-  <!-- Toast -->
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
 (function () {
@@ -4922,7 +4898,6 @@ function bootApp() {
     confirmCancel: document.getElementById('confirm-cancel'),
     confirmOk: document.getElementById('confirm-ok'),
     dropOverlay: document.getElementById('drop-overlay'),
-    toast: document.getElementById('toast'),
   };
 
   els.welcomeTitle.textContent = APP_CONFIG.name;
@@ -4935,7 +4910,6 @@ function bootApp() {
   let showControls = true;
   let showHelp = false;
   let recoveryTimer = null;
-  let toastTimer = null;
   let whisperTimer = null;
   let whisperKey = null;
 
@@ -5019,7 +4993,7 @@ function bootApp() {
     syncChromeFromDoc();
     inspectorPanel.render({ forceRebuild: true });
     markDirty();
-    showToast(label, 1600);
+    showWhisper(label, { ms: 1600 });
   }
 
   function handleUndo() {
@@ -5032,22 +5006,16 @@ function bootApp() {
     if (snap) applyHistorySnapshot(snap, 'Redid change');
   }
 
-  // --- Toast & Whisper Line helpers ---
-  function showToast(msg, ms = 2600) {
-    els.toast.textContent = msg;
-    els.toast.classList.add('visible');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => els.toast.classList.remove('visible'), ms);
-  }
-
-  function showWhisper(msg, { isError = true, key = null, persist = false, ms = 5200 } = {}) {
+  // --- Whisper Line helper (all status, notices, and errors) ---
+  function showWhisper(msg, { isError = false, key = null, persist = false, ms = null } = {}) {
     whisperKey = key;
     els.whisperText.textContent = msg;
     els.whisperLine.classList.toggle('is-error', Boolean(isError));
     els.whisperLine.classList.remove('hidden');
     clearTimeout(whisperTimer);
     if (!persist) {
-      whisperTimer = setTimeout(() => hideWhisper(), ms);
+      const duration = ms ?? (isError ? 5200 : 2800);
+      whisperTimer = setTimeout(() => hideWhisper(), duration);
     }
   }
 
@@ -5420,12 +5388,12 @@ function bootApp() {
       if (picked.isProject) {
         const loaded = deserializeDocument(picked.text, picked.name);
         loadDocument(loaded, picked.name, { warmStart: false, isDirty: false });
-        showToast(`Opened ${picked.name}`);
+        showWhisper(`Opened ${picked.name}`);
       } else {
         clearActiveHandle();
         const loaded = createDocumentFromMatrixText(picked.text, picked.name, 'average');
         loadDocument(loaded, picked.name, { warmStart: true, isDirty: true });
-        showToast(
+        showWhisper(
           loaded.isAsymmetric
             ? `Opened ${picked.name} (${loaded.nodes.length} items, paired scores averaged)`
             : `Opened ${picked.name} (${loaded.nodes.length} items)`
@@ -5446,10 +5414,10 @@ function bootApp() {
         displayFileName = res.fileName;
         clearDirty();
         syncChromeFromDoc();
-        showToast(`Saved ${res.fileName}`);
+        showWhisper(`Saved ${res.fileName}`);
       } else if (res.mode === 'downloaded') {
         // Honest browser download semantics (never mark in-place saved)
-        showToast(`Download started — ${res.fileName}`);
+        showWhisper(`Download started — ${res.fileName}`);
       }
     } catch (err) {
       showWhisper(`Could not save file: ${err.message}`, { isError: true });
@@ -5460,14 +5428,14 @@ function bootApp() {
     clearActiveHandle();
     const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
     loadDocument(starterDoc, STARTER_DATASET_NAME, { warmStart: true, isDirty: false });
-    showToast('Loaded Kitchen Staples (30 items) — click Table to edit scores');
+    showWhisper('Loaded Kitchen Staples (30 items) — click Table to edit scores');
   }
 
   function handleLoadSample() {
     clearActiveHandle();
     const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
     loadDocument(sampleDoc, SAMPLE_DATASET_NAME, { warmStart: true, isDirty: false });
-    showToast(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
+    showWhisper(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
   }
 
   function startNewNetwork() {
@@ -5476,7 +5444,7 @@ function bootApp() {
     loadDocument(blank, 'Untitled', { warmStart: true, isDirty: false });
     inspectorPanel.open({ scores: true });
     inspectorPanel.focusFirstItem();
-    showToast('Started blank table — type item names and scores (0 to 1)');
+    showWhisper('Started blank table — type item names and scores (0 to 1)');
   }
 
   function requestNewNetwork() {
@@ -5737,7 +5705,7 @@ function bootApp() {
         if (jostled > 0) {
           if (!runtime.shookDuringPan) {
             runtime.shookDuringPan = true;
-            showToast('Shook graph — re-settling…', 1800);
+            showWhisper('Shook graph — re-settling…', { ms: 1800 });
           }
           markDirty();
         }
@@ -5848,7 +5816,7 @@ function bootApp() {
   els.btnWelcomeOpen.addEventListener('click', handleOpenFile);
   els.btnWelcomeTemplate.addEventListener('click', () => {
     exportBlankTemplateCsv();
-    showToast('Downloaded blank CSV template (nodal-template.csv)');
+    showWhisper('Downloaded blank CSV template (nodal-template.csv)');
   });
   els.btnLoadSample.addEventListener('click', handleLoadSample);
   els.btnSave.addEventListener('click', () => handleSave());
@@ -5865,12 +5833,12 @@ function bootApp() {
   els.expSvg.addEventListener('click', () => {
     if (!doc) return;
     exportSvg(doc, physics, renderer.width, renderer.height, displayFileName, runtime.visibleMask);
-    showToast('Exported vector SVG');
+    showWhisper('Exported vector SVG');
   });
   els.expPng.addEventListener('click', () => {
     if (!doc) return;
     exportPng(canvas, displayFileName, Boolean(doc.view.twilight));
-    showToast('Exported PNG image');
+    showWhisper('Exported PNG image');
   });
   els.expPdf.addEventListener('click', () => {
     if (!doc) return;
@@ -5879,18 +5847,18 @@ function bootApp() {
   els.expCsv.addEventListener('click', () => {
     if (!doc) return;
     exportCsv(doc, displayFileName);
-    showToast('Exported CSV table');
+    showWhisper('Exported CSV table');
   });
   els.expTemplate.addEventListener('click', () => {
     exportBlankTemplateCsv();
-    showToast('Downloaded blank CSV template (nodal-template.csv)');
+    showWhisper('Downloaded blank CSV template (nodal-template.csv)');
   });
   els.expSaveCopy.addEventListener('click', () => {
     if (!doc) return;
     physics.syncToNodes(doc.nodes);
     const name = suggestProjectFilename(displayFileName);
     downloadBlob(name, serializeDocument(doc), 'application/json;charset=utf-8');
-    showToast(`Download started — ${name}`);
+    showWhisper(`Download started — ${name}`);
   });
 
   els.symmetrySelect.addEventListener('change', () => {
@@ -5901,7 +5869,7 @@ function bootApp() {
     syncPhysicsLocks();
     markDirty();
     inspectorPanel.render({ forceRebuild: true });
-    showToast(`Paired scores: ${els.symmetrySelect.options[els.symmetrySelect.selectedIndex].text.replace('Paired scores: ', '')}`);
+    showWhisper(`Paired scores: ${els.symmetrySelect.options[els.symmetrySelect.selectedIndex].text.replace('Paired scores: ', '')}`);
   });
 
   els.chkNodes.addEventListener('change', () => {
@@ -5955,11 +5923,11 @@ function bootApp() {
       clearActiveHandle();
       if (file.name.toLowerCase().endsWith('.json')) {
         loadDocument(deserializeDocument(text, file.name), file.name, { warmStart: false, isDirty: false });
-        showToast(`Opened ${file.name}`);
+        showWhisper(`Opened ${file.name}`);
       } else {
         const imported = createDocumentFromMatrixText(text, file.name, 'average');
         loadDocument(imported, file.name, { warmStart: true, isDirty: true });
-        showToast(`Opened ${file.name} (${imported.nodes.length} items)`);
+        showWhisper(`Opened ${file.name} (${imported.nodes.length} items)`);
       }
     } catch (err) {
       showWhisper(`Import failed: ${err.message}`, { isError: true });
@@ -5976,7 +5944,7 @@ function bootApp() {
       clearActiveHandle();
       const pasted = createDocumentFromMatrixText(text, 'Pasted Matrix.csv', 'average');
       loadDocument(pasted, 'Pasted Matrix.csv', { warmStart: true, isDirty: true });
-      showToast(`Pasted ${pasted.nodes.length} items from clipboard`);
+      showWhisper(`Pasted ${pasted.nodes.length} items from clipboard`);
     } catch {
       // Ignore non-matrix clipboard text
     }
@@ -6131,7 +6099,7 @@ function bootApp() {
     try {
       const restored = deserializeDocument(recovered.data, recovered.displayName);
       loadDocument(restored, recovered.displayName, { warmStart: false, isDirty: recovered.dirty });
-      showToast(`Restored session: ${recovered.displayName}`);
+      showWhisper(`Restored session: ${recovered.displayName}`);
     } catch {
       // Fall back to Welcome screen
     }

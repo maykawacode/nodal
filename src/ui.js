@@ -97,7 +97,6 @@ export function bootApp() {
     confirmCancel: document.getElementById('confirm-cancel'),
     confirmOk: document.getElementById('confirm-ok'),
     dropOverlay: document.getElementById('drop-overlay'),
-    toast: document.getElementById('toast'),
   };
 
   els.welcomeTitle.textContent = APP_CONFIG.name;
@@ -110,7 +109,6 @@ export function bootApp() {
   let showControls = true;
   let showHelp = false;
   let recoveryTimer = null;
-  let toastTimer = null;
   let whisperTimer = null;
   let whisperKey = null;
 
@@ -194,7 +192,7 @@ export function bootApp() {
     syncChromeFromDoc();
     inspectorPanel.render({ forceRebuild: true });
     markDirty();
-    showToast(label, 1600);
+    showWhisper(label, { ms: 1600 });
   }
 
   function handleUndo() {
@@ -207,22 +205,16 @@ export function bootApp() {
     if (snap) applyHistorySnapshot(snap, 'Redid change');
   }
 
-  // --- Toast & Whisper Line helpers ---
-  function showToast(msg, ms = 2600) {
-    els.toast.textContent = msg;
-    els.toast.classList.add('visible');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => els.toast.classList.remove('visible'), ms);
-  }
-
-  function showWhisper(msg, { isError = true, key = null, persist = false, ms = 5200 } = {}) {
+  // --- Whisper Line helper (all status, notices, and errors) ---
+  function showWhisper(msg, { isError = false, key = null, persist = false, ms = null } = {}) {
     whisperKey = key;
     els.whisperText.textContent = msg;
     els.whisperLine.classList.toggle('is-error', Boolean(isError));
     els.whisperLine.classList.remove('hidden');
     clearTimeout(whisperTimer);
     if (!persist) {
-      whisperTimer = setTimeout(() => hideWhisper(), ms);
+      const duration = ms ?? (isError ? 5200 : 2800);
+      whisperTimer = setTimeout(() => hideWhisper(), duration);
     }
   }
 
@@ -595,12 +587,12 @@ export function bootApp() {
       if (picked.isProject) {
         const loaded = deserializeDocument(picked.text, picked.name);
         loadDocument(loaded, picked.name, { warmStart: false, isDirty: false });
-        showToast(`Opened ${picked.name}`);
+        showWhisper(`Opened ${picked.name}`);
       } else {
         clearActiveHandle();
         const loaded = createDocumentFromMatrixText(picked.text, picked.name, 'average');
         loadDocument(loaded, picked.name, { warmStart: true, isDirty: true });
-        showToast(
+        showWhisper(
           loaded.isAsymmetric
             ? `Opened ${picked.name} (${loaded.nodes.length} items, paired scores averaged)`
             : `Opened ${picked.name} (${loaded.nodes.length} items)`
@@ -621,10 +613,10 @@ export function bootApp() {
         displayFileName = res.fileName;
         clearDirty();
         syncChromeFromDoc();
-        showToast(`Saved ${res.fileName}`);
+        showWhisper(`Saved ${res.fileName}`);
       } else if (res.mode === 'downloaded') {
         // Honest browser download semantics (never mark in-place saved)
-        showToast(`Download started — ${res.fileName}`);
+        showWhisper(`Download started — ${res.fileName}`);
       }
     } catch (err) {
       showWhisper(`Could not save file: ${err.message}`, { isError: true });
@@ -635,14 +627,14 @@ export function bootApp() {
     clearActiveHandle();
     const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
     loadDocument(starterDoc, STARTER_DATASET_NAME, { warmStart: true, isDirty: false });
-    showToast('Loaded Kitchen Staples (30 items) — click Table to edit scores');
+    showWhisper('Loaded Kitchen Staples (30 items) — click Table to edit scores');
   }
 
   function handleLoadSample() {
     clearActiveHandle();
     const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
     loadDocument(sampleDoc, SAMPLE_DATASET_NAME, { warmStart: true, isDirty: false });
-    showToast(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
+    showWhisper(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
   }
 
   function startNewNetwork() {
@@ -651,7 +643,7 @@ export function bootApp() {
     loadDocument(blank, 'Untitled', { warmStart: true, isDirty: false });
     inspectorPanel.open({ scores: true });
     inspectorPanel.focusFirstItem();
-    showToast('Started blank table — type item names and scores (0 to 1)');
+    showWhisper('Started blank table — type item names and scores (0 to 1)');
   }
 
   function requestNewNetwork() {
@@ -912,7 +904,7 @@ export function bootApp() {
         if (jostled > 0) {
           if (!runtime.shookDuringPan) {
             runtime.shookDuringPan = true;
-            showToast('Shook graph — re-settling…', 1800);
+            showWhisper('Shook graph — re-settling…', { ms: 1800 });
           }
           markDirty();
         }
@@ -1023,7 +1015,7 @@ export function bootApp() {
   els.btnWelcomeOpen.addEventListener('click', handleOpenFile);
   els.btnWelcomeTemplate.addEventListener('click', () => {
     exportBlankTemplateCsv();
-    showToast('Downloaded blank CSV template (nodal-template.csv)');
+    showWhisper('Downloaded blank CSV template (nodal-template.csv)');
   });
   els.btnLoadSample.addEventListener('click', handleLoadSample);
   els.btnSave.addEventListener('click', () => handleSave());
@@ -1040,12 +1032,12 @@ export function bootApp() {
   els.expSvg.addEventListener('click', () => {
     if (!doc) return;
     exportSvg(doc, physics, renderer.width, renderer.height, displayFileName, runtime.visibleMask);
-    showToast('Exported vector SVG');
+    showWhisper('Exported vector SVG');
   });
   els.expPng.addEventListener('click', () => {
     if (!doc) return;
     exportPng(canvas, displayFileName, Boolean(doc.view.twilight));
-    showToast('Exported PNG image');
+    showWhisper('Exported PNG image');
   });
   els.expPdf.addEventListener('click', () => {
     if (!doc) return;
@@ -1054,18 +1046,18 @@ export function bootApp() {
   els.expCsv.addEventListener('click', () => {
     if (!doc) return;
     exportCsv(doc, displayFileName);
-    showToast('Exported CSV table');
+    showWhisper('Exported CSV table');
   });
   els.expTemplate.addEventListener('click', () => {
     exportBlankTemplateCsv();
-    showToast('Downloaded blank CSV template (nodal-template.csv)');
+    showWhisper('Downloaded blank CSV template (nodal-template.csv)');
   });
   els.expSaveCopy.addEventListener('click', () => {
     if (!doc) return;
     physics.syncToNodes(doc.nodes);
     const name = suggestProjectFilename(displayFileName);
     downloadBlob(name, serializeDocument(doc), 'application/json;charset=utf-8');
-    showToast(`Download started — ${name}`);
+    showWhisper(`Download started — ${name}`);
   });
 
   els.symmetrySelect.addEventListener('change', () => {
@@ -1076,7 +1068,7 @@ export function bootApp() {
     syncPhysicsLocks();
     markDirty();
     inspectorPanel.render({ forceRebuild: true });
-    showToast(`Paired scores: ${els.symmetrySelect.options[els.symmetrySelect.selectedIndex].text.replace('Paired scores: ', '')}`);
+    showWhisper(`Paired scores: ${els.symmetrySelect.options[els.symmetrySelect.selectedIndex].text.replace('Paired scores: ', '')}`);
   });
 
   els.chkNodes.addEventListener('change', () => {
@@ -1130,11 +1122,11 @@ export function bootApp() {
       clearActiveHandle();
       if (file.name.toLowerCase().endsWith('.json')) {
         loadDocument(deserializeDocument(text, file.name), file.name, { warmStart: false, isDirty: false });
-        showToast(`Opened ${file.name}`);
+        showWhisper(`Opened ${file.name}`);
       } else {
         const imported = createDocumentFromMatrixText(text, file.name, 'average');
         loadDocument(imported, file.name, { warmStart: true, isDirty: true });
-        showToast(`Opened ${file.name} (${imported.nodes.length} items)`);
+        showWhisper(`Opened ${file.name} (${imported.nodes.length} items)`);
       }
     } catch (err) {
       showWhisper(`Import failed: ${err.message}`, { isError: true });
@@ -1151,7 +1143,7 @@ export function bootApp() {
       clearActiveHandle();
       const pasted = createDocumentFromMatrixText(text, 'Pasted Matrix.csv', 'average');
       loadDocument(pasted, 'Pasted Matrix.csv', { warmStart: true, isDirty: true });
-      showToast(`Pasted ${pasted.nodes.length} items from clipboard`);
+      showWhisper(`Pasted ${pasted.nodes.length} items from clipboard`);
     } catch {
       // Ignore non-matrix clipboard text
     }
@@ -1306,7 +1298,7 @@ export function bootApp() {
     try {
       const restored = deserializeDocument(recovered.data, recovered.displayName);
       loadDocument(restored, recovered.displayName, { warmStart: false, isDirty: recovered.dirty });
-      showToast(`Restored session: ${recovered.displayName}`);
+      showWhisper(`Restored session: ${recovered.displayName}`);
     } catch {
       // Fall back to Welcome screen
     }
