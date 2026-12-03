@@ -15,6 +15,13 @@
   --drawer-heading: #555555;
   --drawer-text: #262626;
   --drawer-muted: #666666;
+  --surface-welcome: #FFFFFF;
+  --surface-modal: #E8E3D8;
+  --surface-input: #FFFFFF;
+  --border-modal: #BCB8AF;
+  --border-modal-subtle: #D4CFC5;
+  --modal-text: #292726;
+  --modal-muted: #565655;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace;
 }
@@ -28,6 +35,13 @@ body.twilight {
   --drawer-heading: #E8E3D8;
   --drawer-text: #E8E3D8;
   --drawer-muted: #B6B1A8;
+  --surface-welcome: #2D3444;
+  --surface-modal: #2D3444;
+  --surface-input: #3D4557;
+  --border-modal: #434B5E;
+  --border-modal-subtle: #434B5E;
+  --modal-text: #E8E3D8;
+  --modal-muted: #B6B1A8;
 }
 
 *, *::before, *::after {
@@ -114,8 +128,6 @@ button, input, select, textarea {
   flex-shrink: 0;
 }
 
-.dirty-flag.hidden { display: none; }
-
 .info-text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -130,7 +142,6 @@ button, input, select, textarea {
   padding: 2px 6px;
   cursor: pointer;
 }
-.symmetry-select.hidden { display: none; }
 .symmetry-select option { color: #222; background: #fff; }
 
 .top-actions {
@@ -195,15 +206,14 @@ button, input, select, textarea {
   top: 30px;
   right: 0;
   min-width: 176px;
-  background: var(--linen);
-  color: var(--bokraa);
-  border: 1px solid var(--westar);
+  background: var(--surface-modal);
+  color: var(--modal-text);
+  border: 1px solid var(--border-modal-subtle);
   border-radius: 6px;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
   padding: 4px;
   z-index: 60;
 }
-.dropdown-menu.hidden { display: none; }
 .dropdown-menu button {
   display: block;
   width: 100%;
@@ -213,11 +223,12 @@ button, input, select, textarea {
   padding: 6px 10px;
   font-size: 11px;
   font-family: inherit;
-  color: var(--bokraa);
+  color: var(--modal-text);
   border-radius: 4px;
   cursor: pointer;
 }
 .dropdown-menu button:hover { background: var(--westar); }
+body.twilight .dropdown-menu button:hover { background: #3D4557; }
 
 /* Bottom control bar */
 .bottom-bar {
@@ -354,6 +365,10 @@ button, input, select, textarea {
 .scrubber-handle.dragging,
 .scrubber-handle:hover {
   background: var(--dark-gray);
+}
+.scrubber-handle:focus-visible {
+  outline: 2px solid #4E93B8;
+  outline-offset: 2px;
 }
 
 body.twilight .check-toggle input { accent-color: var(--linen); }
@@ -928,7 +943,6 @@ body.twilight .sidebar-add-btn {
   display: flex;
   justify-content: center;
 }
-.help-overlay.hidden { display: none; }
 .help-overlay.bar-hidden { bottom: 0; }
 
 .help-inner {
@@ -1023,7 +1037,6 @@ body.twilight .help-overlay kbd {
   font-size: 11px;
   z-index: 26;
 }
-.whisper-line.hidden { display: none; }
 .whisper-line.is-error {
   background: #9E2E2E;
   border-color: #B93D3D;
@@ -1066,21 +1079,19 @@ body.twilight .whisper-line.is-error {
   font-size: 12px;
   letter-spacing: 0;
 }
-.welcome-overlay.hidden { display: none; }
 
 .welcome-card {
   max-width: 490px;
   padding: 28px 32px;
-  background: #FFFFFF;
-  border: 1px solid var(--westar);
+  background: var(--surface-welcome);
+  color: var(--modal-text);
+  border: 1px solid var(--border-modal-subtle);
   border-radius: 10px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
   text-align: center;
 }
 body.twilight .welcome-card {
-  background: #302D2B;
-  color: var(--linen);
-  border-color: #4A4643;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
 }
 
 .welcome-eyebrow {
@@ -1089,9 +1100,8 @@ body.twilight .welcome-card {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--dark-gray);
+  color: var(--modal-muted);
 }
-body.twilight .welcome-eyebrow { color: var(--nickel); }
 
 .welcome-card h1 {
   margin: 0 0 8px 0;
@@ -1104,9 +1114,8 @@ body.twilight .welcome-eyebrow { color: var(--nickel); }
   margin: 0 0 18px 0;
   font-size: 12.5px;
   line-height: 1.5;
-  color: var(--dark-gray);
+  color: var(--modal-muted);
 }
-body.twilight .welcome-subtitle { color: var(--nickel); }
 
 .welcome-actions {
   display: flex;
@@ -1130,15 +1139,14 @@ body.twilight .welcome-subtitle { color: var(--nickel); }
   background: none;
   border: none;
   padding: 0;
-  color: var(--dark-gray);
+  color: var(--modal-muted);
   font-family: inherit;
   font-size: 11.5px;
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
 }
-.welcome-link-btn:hover { color: var(--bokraa); }
-body.twilight .welcome-link-btn { color: var(--linen); }
+.welcome-link-btn:hover { color: var(--modal-text); }
 
 .welcome-dot { color: var(--nickel); }
 
@@ -1146,9 +1154,8 @@ body.twilight .welcome-link-btn { color: var(--linen); }
   margin: 0 0 10px 0;
   font-size: 11px;
   font-weight: 500;
-  color: var(--bokraa);
+  color: var(--modal-text);
 }
-body.twilight .welcome-privacy { color: var(--linen); }
 
 .primary-btn, .secondary-btn {
   padding: 8px 14px;
@@ -1165,6 +1172,12 @@ body.twilight .welcome-privacy { color: var(--linen); }
   border: 1px solid var(--dark-gray);
 }
 .primary-btn:hover { background: var(--bokraa); }
+body.twilight .primary-btn {
+  background: var(--linen);
+  color: var(--bokraa);
+  border-color: var(--linen);
+}
+body.twilight .primary-btn:hover { background: #FFFFFF; }
 
 .secondary-btn {
   background: var(--linen);
@@ -1172,27 +1185,31 @@ body.twilight .welcome-privacy { color: var(--linen); }
   border: 1px solid var(--nickel);
 }
 .secondary-btn:hover { background: var(--westar); }
+body.twilight .secondary-btn {
+  background: #3D4557;
+  color: var(--linen);
+  border-color: #545D73;
+}
+body.twilight .secondary-btn:hover { background: #4A5469; }
 
 .welcome-hints {
   font-size: 11px;
-  color: var(--dark-gray);
+  color: var(--modal-muted);
   line-height: 1.5;
 }
-body.twilight .welcome-hints { color: var(--nickel); }
 
 /* Node Inline Edit Popover (Rename + Custom Color) */
 .node-popover {
   position: fixed;
   width: 224px;
-  background: var(--linen);
-  color: var(--bokraa);
-  border: 1px solid var(--nickel);
+  background: var(--surface-modal);
+  color: var(--modal-text);
+  border: 1px solid var(--border-modal);
   border-radius: 8px;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
   padding: 10px 12px;
   z-index: 55;
 }
-.node-popover.hidden { display: none; }
 
 .popover-row {
   margin-bottom: 8px;
@@ -1205,19 +1222,19 @@ body.twilight .welcome-hints { color: var(--nickel); }
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--dark-gray);
+  color: var(--modal-muted);
   margin-bottom: 4px;
 }
 
 .popover-input {
   width: 100%;
   padding: 5px 7px;
-  border: 1px solid var(--nickel);
+  border: 1px solid var(--border-modal);
   border-radius: 4px;
   font-size: 12px;
   font-family: inherit;
-  background: #FFFFFF;
-  color: var(--bokraa);
+  background: var(--surface-input);
+  color: var(--modal-text);
   user-select: text;
 }
 
@@ -1236,15 +1253,15 @@ body.twilight .welcome-hints { color: var(--nickel); }
   cursor: pointer;
   padding: 0;
 }
-.swatch-btn.selected { border-color: var(--bokraa); transform: scale(1.12); }
+.swatch-btn.selected { border-color: var(--modal-text); transform: scale(1.12); }
 
 .swatch-auto {
   padding: 2px 6px;
   font-size: 10px;
   border-radius: 4px;
-  border: 1px solid var(--nickel);
-  background: #FFFFFF;
-  color: var(--bokraa);
+  border: 1px solid var(--border-modal);
+  background: var(--surface-input);
+  color: var(--modal-text);
   cursor: pointer;
 }
 
@@ -1254,51 +1271,36 @@ body.twilight .welcome-hints { color: var(--nickel); }
   align-items: center;
   gap: 8px;
   padding-top: 6px;
-  border-top: 1px solid var(--westar);
+  border-top: 1px solid var(--border-modal-subtle);
 }
 
-body.twilight .node-popover {
-  background: #302D2B;
+body.twilight .node-popover .pill-btn,
+body.twilight .confirm-card .pill-btn {
   color: var(--linen);
-  border-color: #4A4643;
+  border-color: #545D73;
 }
-body.twilight .node-popover .popover-label { color: var(--nickel); }
-body.twilight .node-popover .popover-input {
-  background: #3E3B38;
-  color: var(--linen);
-  border-color: #56524E;
+body.twilight .node-popover .pill-btn:hover,
+body.twilight .confirm-card .pill-btn:hover {
+  background: #3D4557;
 }
-body.twilight .node-popover .popover-footer { border-top-color: #44403D; }
-body.twilight .node-popover .pill-btn {
-  color: var(--linen);
-  border-color: #56524E;
-}
-body.twilight .node-popover .pill-btn:hover { background: #3E3B38; }
-body.twilight .node-popover .swatch-auto {
-  background: #3E3B38;
-  color: var(--linen);
-  border-color: #56524E;
-}
-body.twilight .node-popover .swatch-btn.selected { border-color: var(--linen); }
 
 /* Studio Confirm Dialog */
 .confirm-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(41, 39, 38, 0.32);
+  background: rgba(22, 26, 36, 0.42);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 75;
 }
-.confirm-overlay.hidden { display: none; }
 
 .confirm-card {
   width: 320px;
   max-width: calc(100vw - 32px);
-  background: var(--linen);
-  color: var(--bokraa);
-  border: 1px solid var(--nickel);
+  background: var(--surface-modal);
+  color: var(--modal-text);
+  border: 1px solid var(--border-modal);
   border-radius: 8px;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
   padding: 14px 16px;
@@ -1314,7 +1316,7 @@ body.twilight .node-popover .swatch-btn.selected { border-color: var(--linen); }
   margin: 0 0 12px 0;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--dark-gray);
+  color: var(--modal-muted);
 }
 
 .confirm-footer {
@@ -1327,24 +1329,11 @@ body.twilight .node-popover .swatch-btn.selected { border-color: var(--linen); }
   border-radius: 4px;
 }
 
-body.twilight .confirm-card {
-  background: #302D2B;
-  color: var(--linen);
-  border-color: #4A4643;
-}
-body.twilight .confirm-message { color: var(--nickel); }
-body.twilight .confirm-card .popover-footer { border-top-color: #44403D; }
-body.twilight .confirm-card .pill-btn {
-  color: var(--linen);
-  border-color: #56524E;
-}
-body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
-
 /* Drop target highlight */
 .drop-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(86, 86, 85, 0.28);
+  background: rgba(45, 52, 68, 0.32);
   border: 3px dashed var(--linen);
   display: flex;
   align-items: center;
@@ -1352,9 +1341,8 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
   z-index: 80;
   pointer-events: none;
 }
-.drop-overlay.hidden { display: none; }
 .drop-overlay span {
-  background: var(--bokraa);
+  background: var(--topbar-bg);
   color: var(--linen);
   padding: 10px 18px;
   border-radius: 8px;
@@ -1364,6 +1352,10 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
 
 /* Clean full-bleed vector-friendly print / PDF output */
 @media print {
+  html, body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
   .top-bar, .bottom-bar, .inspector, .help-overlay, .whisper-line, .welcome-overlay,
   .node-popover, .confirm-overlay, .drop-overlay {
     display: none !important;

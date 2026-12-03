@@ -68,7 +68,7 @@ export async function openLocalFile() {
     }
   }
 
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,.csv,.tsv,.txt';
@@ -76,13 +76,17 @@ export async function openLocalFile() {
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
       if (!file) { resolve(null); return; }
-      const text = await file.text();
-      activeSaveHandle = null;
-      resolve({
-        name: file.name,
-        text,
-        isProject: file.name.toLowerCase().endsWith('.json'),
-      });
+      try {
+        const text = await file.text();
+        activeSaveHandle = null;
+        resolve({
+          name: file.name,
+          text,
+          isProject: file.name.toLowerCase().endsWith('.json'),
+        });
+      } catch (err) {
+        reject(err);
+      }
     });
     input.click();
   });

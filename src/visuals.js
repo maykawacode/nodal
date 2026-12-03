@@ -1,0 +1,128 @@
+// Shared visual encoding helpers used identically by Canvas2D, SVG export, and sidebar.
+// Keeps colors, RGB caches, node sizing, edge weights, and Light/Twilight tokens in one place.
+
+import { PALETTE, PHYSICS_DEFAULTS } from './config.js';
+
+/**
+ * Parse a #RGB or #RRGGBB hex string into { r, g, b }.
+ */
+export function hexToRgb(hex) {
+  const clean = (hex || '#999999').replace('#', '');
+  const full = clean.length === 3
+    ? clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2]
+    : clean;
+  const n = parseInt(full, 16);
+  if (!Number.isFinite(n)) return { r: 153, g: 153, b: 153 };
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+/**
+ * Convert { r, g, b } channels (0..255) to a #RRGGBB hex string.
+ */
+export function rgbToHex(r, g, b) {
+  const ch = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${ch(r)}${ch(g)}${ch(b)}`;
+}
+
+/**
+ * Linearly blend two #RRGGBB hex colors, returning #RRGGBB.
+ */
+export function lerpHex(hexA, hexB, t = 0.5) {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  return rgbToHex(
+    a.r + (b.r - a.r) * t,
+    a.g + (b.g - a.g) * t,
+    a.b + (b.b - a.b) * t
+  );
+}
+
+/**
+ * Sample a multi-stop [[stop, '#RRGGBB'], ...] color ramp at t in [0, 1].
+ */
+export function sampleColorRamp(ramp, t) {
+  const u = Math.max(0, Math.min(1, Number(t) || 0));
+  if (!Array.isArray(ramp) || ramp.length === 0) return '#4E93B8';
+  if (u <= ramp[0][0]) return ramp[0][1];
+  const last = ramp[ramp.length - 1];
+  if (u >= last[0]) return last[1];
+
+  for (let k = 0; k < ramp.length - 1; k++) {
+    const [s0, hex0] = ramp[k];
+    const [s1, hex1] = ramp[k + 1];
+    if (u <= s1) {
+      const f = s1 > s0 ? (u - s0) / (s1 - s0) : 0;
+      return lerpHex(hex0, hex1, f);
+    }
+  }
+  return last[1];
+}
+
+const NEUTRAL_NODE_RGB = hexToRgb(PALETTE.neutralNode);
+
+/**
+ * Resolve a node's display hex color honoring view.showColors and customColor.
+ */
+export function getNodeHex(node, view) {
+  if (view && view.showColors === false) return PALETTE.neutralNode;
+  return node.customColor || node.autoColor || PALETTE.neutralNode;
+}
+
+/**
+ * Resolve a node's cached { r, g, b } color without per-frame hex parsing.
+ */
+export function getNodeRgb(node, view) {
+  if (view && view.showColors === false) return NEUTRAL_NODE_RGB;
+  if (node.customColor) {
+    return node.customRgb || hexToRgb(node.customColor);
+  }
+  return node.autoRgb || hexToRgb(node.autoColor || PALETTE.neutralNode);
+}
+
+/**
+ * Resolve a node's world-space diameter (with zoom floor in uniform-size mode).
+ */
+export function getNodeDiameter(node, view) {
+  if (view && view.uniformSize) {
+    const base = PHYSICS_DEFAULTS.minNodeSize;
+    const z = view.zoom || 1;
+    return z < 0.55 ? base / z : base;
+  }
+  return node.autoDiameter || PHYSICS_DEFAULTS.minNodeSize;
+}
+
+/**
+ * Map a normalized relationship score in [0, 1] to stroke width.
+ */
+export function scoreToEdgeWeight(score) {
+  const { minEdgeWeight, maxEdgeWeight } = PHYSICS_DEFAULTS;
+  return minEdgeWeight + score * (maxEdgeWeight - minEdgeWeight);
+}
+
+const LIGHT_THEME_VISUALS = {
+  neutralEdgeHex: '#A8A59E',
+  neutralEdgeRgb: '168,165,158',
+  neutralEdgeAlpha: 0.28,
+  highlightEdgeAlpha: 0.68,
+  nodeBaseAlpha: 0.72,
+  nodeActiveAlpha: 0.92,
+  haloInnerAlpha: 0.55,
+  focusRingStroke: 'rgba(41,39,38,0.6)',
+  labelFill: '#1E1D1B',
+};
+
+const TWILIGHT_THEME_VISUALS = {
+  neutralEdgeHex: '#96928A',
+  neutralEdgeRgb: '150,146,138',
+  neutralEdgeAlpha: 0.24,
+  highlightEdgeAlpha: 0.78,
+  nodeBaseAlpha: 0.78,
+  nodeActiveAlpha: 0.92,
+  haloInnerAlpha: 0.65,
+  focusRingStroke: 'rgba(255,255,255,0.75)',
+  labelFill: '#F2EFE8',
+};
+
+export function getThemeVisuals(isTwilight) {
+  return isTwilight ? TWILIGHT_THEME_VISUALS : LIGHT_THEME_VISUALS;
+}

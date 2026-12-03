@@ -1,9 +1,16 @@
 // HiDPI HTML5 2D Canvas renderer for Nodal.
-// Renders O(E) flat edges, translucent nodes with glowing locked halos,
-// zoom-compensated labels, Light & Twilight modes, and exact radius hit-testing.
+// Renders compact activeEdges with bucketed neutral-edge batching, cached RGB colors,
+// translucent nodes with glowing locked halos, zoom-compensated labels, and exact hit-testing.
 
-import { PALETTE, PHYSICS_DEFAULTS } from './config.js';
-import { hexToRgb } from './document.js';
+import { PHYSICS_DEFAULTS } from './config.js';
+import {
+  getNodeDiameter,
+  getNodeRgb,
+  getThemeVisuals,
+  scoreToEdgeWeight,
+} from './visuals.js';
+
+const EDGE_WIDTH_BUCKETS = 16;
 
 /**
  * Compute a comfortable camera { zoom, xpan, ypan } that fits ONLY the currently
@@ -42,7 +49,6 @@ export function computeFitView(doc, physics, viewport, options = {}) {
   const singleItemZoom = options.singleItemZoom ?? 1.25;
   const measureLabel = options.measureLabel || null;
 
-  // Comfortable inner target box so displayed items have breathing room on every edge
   const targetW = Math.max(36, Math.min(usableW * fillRatio, usableW - minMarginPx * 2));
   const targetH = Math.max(36, Math.min(usableH * fillRatio, usableH - minMarginPx * 2));
 
@@ -137,16 +143,31 @@ export class CanvasRenderer {
     this.ctx = canvas.getContext('2d');
     this.width = 800;
     this.height = 600;
+    this.left = 0;
+    this.top = 0;
     this.dpr = 1;
+
+    // Reusable per-frame scratch buffers (zero GC allocations during draw)
+    this._neutralBuckets = Array.from({ length: EDGE_WIDTH_BUCKETS }, () => []);
+    this._hiEdges = [];
   }
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
+    this.left = rect.left;
+    this.top = rect.top;
     this.width = Math.max(1, Math.floor(rect.width));
     this.height = Math.max(1, Math.floor(rect.height));
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
+  }
+
+  clientToCanvas(clientX, clientY) {
+    return {
+      x: clientX - this.left,
+      y: clientY - this.top,
+    };
   }
 
   screenToWorld(sx, sy, view) {
@@ -163,22 +184,9 @@ export class CanvasRenderer {
     };
   }
 
-  getNodeDiameter(node, view) {
-    if (view.uniformSize) {
-      const base = PHYSICS_DEFAULTS.minNodeSize;
-      return view.zoom < 0.55 ? base / view.zoom : base;
-    }
-    return node.autoDiameter;
-  }
-
-  getNodeHex(node, view) {
-    if (!view.showColors) return PALETTE.neutralNode;
-    return node.customColor || node.autoColor;
-  }
-
   /**
    * Exact radius hit-testing in reverse drawOrder (smaller front nodes win over large hubs).
-   * Skips nodes currently hidden by the Inspector filter mask.
+   * Skips nodes currently hidden by the visibility filter mask.
    */
   hitTest(sx, sy, doc, physics, visibleMask = null) {
     if (!doc) return -1;
@@ -189,7 +197,7 @@ export class CanvasRenderer {
       const idx = doc.drawOrder[k];
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
-      const radius = Math.max(this.getNodeDiameter(node, doc.view) * 0.5, minTapWorld);
+      const radius = Math.max(getNodeDiameter(node, doc.view) * 0.5, minTapWorld);
       const dx = wx - physics.x[idx];
       const dy = wy - physics.y[idx];
       if (dx * dx + dy * dy <= radius * radius) {
@@ -209,9 +217,6 @@ export class CanvasRenderer {
     return w;
   }
 
-  /**
-   * Fit the currently displayed items comfortably into the unobstructed viewport.
-   */
   computeFitView(doc, physics, { insets = null, visibleMask = null } = {}) {
     return computeFitView(
       doc,
@@ -228,6 +233,7 @@ export class CanvasRenderer {
     const ctx = this.ctx;
     const { width, height, dpr } = this;
     const view = doc.view;
+    const theme = getThemeVisuals(view.twilight);
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -235,16 +241,13 @@ export class CanvasRenderer {
     // Clear to transparent so body's GPU-composited Light/Twilight background shows through
     ctx.clearRect(0, 0, width, height);
 
-    // World transform
     ctx.translate(width * 0.5 + view.xpan, height * 0.5 + view.ypan);
     ctx.scale(view.zoom, view.zoom);
 
     const { edgeLower, edgeUpper, showEdges } = view;
-    const { minEdgeWeight, maxEdgeWeight } = PHYSICS_DEFAULTS;
-    const draggingIdx = runtime.draggingIndex;
-    const hoveredIdx = runtime.hoveredIndex;
-    const inspectorHoverIdx = runtime.inspectorHoverIndex;
-    const animateIdx = runtime.animateIndex;
+    const draggingIdx = runtime.draggingIndex ?? -1;
+    const hoveredIdx = runtime.hoveredIndex ?? -1;
+    const animateIdx = runtime.animateIndex ?? -1;
     const editorFocusIdx = runtime.editorFocusIndex ?? -1;
     const editorPairIdx = runtime.editorPairIndex ?? -1;
     const visibleMask = runtime.visibleMask || null;
@@ -252,15 +255,12 @@ export class CanvasRenderer {
     const hasPairFocus = editorFocusIdx >= 0 && editorPairIdx >= 0 && editorFocusIdx !== editorPairIdx;
     const isSingleEditorFocus = editorFocusIdx >= 0 && !hasPairFocus;
 
-    // Nodes whose full incident link star should highlight
     const isNodeLinksHighlighted = idx =>
       doc.nodes[idx].locked ||
       idx === draggingIdx ||
-      idx === inspectorHoverIdx ||
       idx === animateIdx ||
       (isSingleEditorFocus && idx === editorFocusIdx);
 
-    // Pair-only cell focus highlights strictly the single link between those two items
     const isPairEdge = (a, b) =>
       hasPairFocus && (
         (a === editorFocusIdx && b === editorPairIdx) ||
@@ -271,50 +271,67 @@ export class CanvasRenderer {
       isNodeLinksHighlighted(idx) ||
       (hasPairFocus && (idx === editorFocusIdx || idx === editorPairIdx));
 
-    // 1. Draw Edges (O(E) single pass over flat edges array)
-    const neutralRgb = view.twilight ? '150,146,138' : '168,165,158';
+    // 1. Classify visible active edges in a single O(E_active) pass
+    const edges = doc.activeEdges || doc.edges;
+    const buckets = this._neutralBuckets;
+    const hiEdges = this._hiEdges;
+    for (let b = 0; b < EDGE_WIDTH_BUCKETS; b++) buckets[b].length = 0;
+    hiEdges.length = 0;
+
+    for (let k = 0; k < edges.length; k++) {
+      const e = edges[k];
+      if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+      if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+
+      const hiA = isNodeLinksHighlighted(e.i);
+      const hiB = isNodeLinksHighlighted(e.j);
+      const pairHit = isPairEdge(e.i, e.j);
+      if (hiA || hiB || pairHit) {
+        hiEdges.push(e);
+      } else if (showEdges) {
+        const bIdx = Math.min(EDGE_WIDTH_BUCKETS - 1, (e.score * EDGE_WIDTH_BUCKETS) | 0);
+        buckets[bIdx].push(e);
+      }
+    }
+
     ctx.lineCap = 'round';
 
-    // First pass: background (unhighlighted) edges
+    // 1a. Draw neutral background edges batched by width bucket (<=16 stroke calls total)
     if (showEdges) {
-      const baseAlpha = view.twilight ? 0.24 : 0.28;
-      ctx.strokeStyle = `rgba(${neutralRgb},${baseAlpha})`;
-      for (let k = 0; k < doc.edges.length; k++) {
-        const e = doc.edges[k];
-        if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
-        if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
-        if (isNodeLinksHighlighted(e.i) || isNodeLinksHighlighted(e.j) || isPairEdge(e.i, e.j)) continue;
-        ctx.lineWidth = minEdgeWeight + e.score * (maxEdgeWeight - minEdgeWeight);
+      ctx.strokeStyle = `rgba(${theme.neutralEdgeRgb},${theme.neutralEdgeAlpha})`;
+      for (let b = 0; b < EDGE_WIDTH_BUCKETS; b++) {
+        const list = buckets[b];
+        if (list.length === 0) continue;
+        ctx.lineWidth = scoreToEdgeWeight((b + 0.5) / EDGE_WIDTH_BUCKETS);
         ctx.beginPath();
-        ctx.moveTo(physics.x[e.i], physics.y[e.i]);
-        ctx.lineTo(physics.x[e.j], physics.y[e.j]);
+        for (let m = 0; m < list.length; m++) {
+          const e = list[m];
+          ctx.moveTo(physics.x[e.i], physics.y[e.i]);
+          ctx.lineTo(physics.x[e.j], physics.y[e.j]);
+        }
         ctx.stroke();
       }
     }
 
-    // Second pass: edges connected to locked/active/highlighted nodes (drawn even if showEdges === false!)
-    for (let k = 0; k < doc.edges.length; k++) {
-      const e = doc.edges[k];
-      if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
-      if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+    // 1b. Draw highlighted edges on top (drawn even when showEdges === false)
+    for (let m = 0; m < hiEdges.length; m++) {
+      const e = hiEdges[m];
       const hiA = isNodeLinksHighlighted(e.i);
       const hiB = isNodeLinksHighlighted(e.j);
       const pairHit = isPairEdge(e.i, e.j);
-      if (!hiA && !hiB && !pairHit) continue;
 
-      let rgb;
+      let rgbStr;
       if (pairHit || (hiA && hiB)) {
-        const cA = hexToRgb(this.getNodeHex(doc.nodes[e.i], view, true));
-        const cB = hexToRgb(this.getNodeHex(doc.nodes[e.j], view, true));
-        rgb = `${(cA.r + cB.r) >> 1},${(cA.g + cB.g) >> 1},${(cA.b + cB.b) >> 1}`;
+        const cA = getNodeRgb(doc.nodes[e.i], view);
+        const cB = getNodeRgb(doc.nodes[e.j], view);
+        rgbStr = `${(cA.r + cB.r) >> 1},${(cA.g + cB.g) >> 1},${(cA.b + cB.b) >> 1}`;
       } else {
-        const srcIdx = hiA ? e.i : e.j;
-        const c = hexToRgb(this.getNodeHex(doc.nodes[srcIdx], view, true));
-        rgb = `${c.r},${c.g},${c.b}`;
+        const c = getNodeRgb(doc.nodes[hiA ? e.i : e.j], view);
+        rgbStr = `${c.r},${c.g},${c.b}`;
       }
 
-      ctx.strokeStyle = `rgba(${rgb},${view.twilight ? 0.78 : 0.68})`;
-      ctx.lineWidth = minEdgeWeight + e.score * (maxEdgeWeight - minEdgeWeight);
+      ctx.strokeStyle = `rgba(${rgbStr},${theme.highlightEdgeAlpha})`;
+      ctx.lineWidth = scoreToEdgeWeight(e.score);
       ctx.beginPath();
       ctx.moveTo(physics.x[e.i], physics.y[e.i]);
       ctx.lineTo(physics.x[e.j], physics.y[e.j]);
@@ -323,23 +340,27 @@ export class CanvasRenderer {
 
     // 2. Draw Nodes
     if (view.showNodes) {
-      const borderWidth = 0.9 / Math.max(view.zoom, 0.35);
+      const zoomClamped35 = Math.max(view.zoom, 0.35);
+      const zoomClamped40 = Math.max(view.zoom, 0.4);
+      const borderWidth = 0.9 / zoomClamped35;
+      const focusLineWidth = 2.5 / zoomClamped35;
+      const focusPad = 4 / zoomClamped40;
+      const haloPad = 22 / zoomClamped40;
+
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
         if (visibleMask && !visibleMask[idx]) continue;
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
-        const radius = this.getNodeDiameter(node, view) * 0.5;
+        const radius = getNodeDiameter(node, view) * 0.5;
         const active = isNodeActive(idx);
-        const hex = this.getNodeHex(node, view, active);
-        const rgb = hexToRgb(hex);
+        const rgb = getNodeRgb(node, view);
 
-        // Glowing halo for locked / active nodes (smooth radial gradient instead of 30 concentric circles!)
         if (active) {
-          const haloOuter = radius + 22 / Math.max(view.zoom, 0.4);
+          const haloOuter = radius + haloPad;
           const grad = ctx.createRadialGradient(nx, ny, radius * 0.65, nx, ny, haloOuter);
-          grad.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${view.twilight ? 0.65 : 0.55})`);
+          grad.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${theme.haloInnerAlpha})`);
           grad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
           ctx.fillStyle = grad;
           ctx.beginPath();
@@ -347,22 +368,15 @@ export class CanvasRenderer {
           ctx.fill();
         }
 
-        // Inspector / editor focus emphasis ring
-        if (
-          idx === inspectorHoverIdx ||
-          idx === hoveredIdx ||
-          idx === editorFocusIdx ||
-          idx === editorPairIdx
-        ) {
-          ctx.strokeStyle = view.twilight ? 'rgba(255,255,255,0.75)' : 'rgba(41,39,38,0.6)';
-          ctx.lineWidth = 2.5 / Math.max(view.zoom, 0.35);
+        if (idx === hoveredIdx || idx === editorFocusIdx || idx === editorPairIdx) {
+          ctx.strokeStyle = theme.focusRingStroke;
+          ctx.lineWidth = focusLineWidth;
           ctx.beginPath();
-          ctx.arc(nx, ny, radius + 4 / Math.max(view.zoom, 0.4), 0, Math.PI * 2);
+          ctx.arc(nx, ny, radius + focusPad, 0, Math.PI * 2);
           ctx.stroke();
         }
 
-        // Main circle
-        const fillAlpha = active ? 0.92 : (view.twilight ? 0.78 : 0.72);
+        const fillAlpha = active ? theme.nodeActiveAlpha : theme.nodeBaseAlpha;
         ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha})`;
         ctx.beginPath();
         ctx.arc(nx, ny, radius, 0, Math.PI * 2);
@@ -380,13 +394,12 @@ export class CanvasRenderer {
       ctx.font = `400 ${fontSize.toFixed(2)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillStyle = view.twilight ? '#F2EFE8' : '#1E1D1B';
+      ctx.fillStyle = theme.labelFill;
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
         if (visibleMask && !visibleMask[idx]) continue;
-        const node = doc.nodes[idx];
-        ctx.fillText(node.label, physics.x[idx], physics.y[idx]);
+        ctx.fillText(doc.nodes[idx].label, physics.x[idx], physics.y[idx]);
       }
     }
 

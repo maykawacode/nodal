@@ -1,19 +1,14 @@
 // Unified expandable Sidebar & Editable Score Table for Nodal.
-// - Single stable item list in document order (pinned & related items highlight in place).
+// - Pure view/input adapter subscribing to WorkspaceStore (never mutates doc directly).
+// - Preserves stable document row order (pinned & related items highlight in place).
 // - Expanding Scores reveals score columns aligned 1:1 with the list (<=30 visible rows;
 //   keeps all N columns on filtered slices so any item's links stay inspectable).
-// - Separates structural rebuild() from zero-teardown in-place patch() so typing,
-//   pinning, and scrubbing never steal focus or jump scroll.
+// - Coalesces in-place DOM patches via requestAnimationFrame and targets mirrored cell pairs
+//   on single-score edits for snappy typing and smooth scrubber dragging.
 
 import { APP_CONFIG } from './config.js';
-import {
-  buildInspectorModel,
-  getEdgeScore,
-  setEdgeScore,
-  addNode,
-  removeNode,
-  renameNode,
-} from './document.js';
+import { getEdgeScore } from './document.js';
+import { getNodeHex } from './visuals.js';
 
 /**
  * Constrain raw score input text to valid numeric input in [0, 1] (up to 3 decimals).
@@ -95,17 +90,17 @@ function sameIntArray(a, b) {
 }
 
 export class InspectorPanel {
-  constructor(callbacks) {
-    this.cb = callbacks;
-    this.openState = false;
-    this.scoresOpen = false;
-    this.query = '';
-    this.visibleMask = null;
+  constructor(store, { onEditItem, onWhisper, onClearWhisper } = {}) {
+    this.store = store;
+    this.onEditItem = onEditItem || (() => {});
+    this.onWhisper = onWhisper || (() => {});
+    this.onClearWhisper = onClearWhisper || (() => {});
 
     this._domStale = true;
     this._renderedRows = [];
     this._renderedNodeCount = 0;
     this._scoresRendered = false;
+    this._lastPanelWidth = '';
     this._rowRefs = new Map();     // nodeIdx -> { tr, th, dot, labelEl }
     this._colHdrs = [];            // colIdx -> { th, inner }
     this._cellRefs = new Map();    // "r:c" -> { td, inp }
@@ -114,74 +109,70 @@ export class InspectorPanel {
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
     this._pinClickTimer = null;
+    this._pendingPinNodeId = null;
+    this._patchRafId = null;
 
     this.els = {
       panel: document.getElementById('inspector'),
-      toggleBtn: document.getElementById('btn-inspector'),
-      tableBtn: document.getElementById('btn-table'),
       search: document.getElementById('inspector-search'),
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
 
     this._bindEvents();
+    this._unsubscribe = this.store.subscribe(ev => this._onStoreEvent(ev));
   }
 
-  isOpen() {
-    return this.openState;
-  }
+  _onStoreEvent(ev) {
+    const { type, detail } = ev;
+    if (type === 'camera' || type === 'runtime' || type === 'status') return;
 
-  isScoresOpen() {
-    return this.openState && this.scoresOpen;
-  }
-
-  open({ scores = null } = {}) {
-    this.openState = true;
-    if (scores !== null) this.scoresOpen = Boolean(scores);
-    this._syncOpenClasses();
-    this.render({ forceRebuild: this._domStale });
-  }
-
-  close() {
-    if (!this.openState) return;
-    this._cancelPendingPin();
-    this.openState = false;
-    this._syncOpenClasses();
-    this.cb.onClearWhisper?.('score-cap');
-    this.cb.onFocusChange?.(-1, -1);
-  }
-
-  toggle() {
-    if (this.openState) this.close();
-    else this.open();
-  }
-
-  toggleScores() {
-    if (!this.openState) {
-      this.open({ scores: true });
+    if (type === 'load') {
+      this.els.search.value = this.store.query;
+      this._cancelPendingPin();
+      this.render({ forceRebuild: true });
       return;
     }
-    this.scoresOpen = !this.scoresOpen;
-    this._syncOpenClasses();
-    this.render({ forceRebuild: true });
-  }
 
-  setBottomBarHidden(hidden) {
-    this.els.panel.classList.toggle('bar-hidden', hidden);
-  }
+    if (type === 'ui') {
+      this._syncLayoutClasses();
+      if (!this.store.ui.sidebarOpen) {
+        this._cancelPendingPin();
+        this.onClearWhisper('score-cap');
+        return;
+      }
+      this.render({ forceRebuild: this._domStale || ('scoresOpen' in (detail || {})) });
+      return;
+    }
 
-  hasActiveFilter() {
-    return this.query.trim().length > 0;
-  }
+    if (type === 'structure' || type === 'filter') {
+      if (this.els.search.value !== this.store.query) {
+        this.els.search.value = this.store.query;
+      }
+      this.render({ forceRebuild: true });
+      return;
+    }
 
-  clearFilter() {
-    if (!this.query && !this.els.search.value) return;
-    this.query = '';
-    this.els.search.value = '';
-    this.render({ forceRebuild: true });
+    if (type === 'scores' && detail) {
+      if (!this.store.ui.sidebarOpen) {
+        this._domStale = true;
+        return;
+      }
+      // Fast O(N) targeted patch for the edited pair + node colors/highlights
+      this._patchScorePair(detail.i, detail.j);
+      return;
+    }
+
+    if (type === 'meta' || type === 'view') {
+      if (!this.store.ui.sidebarOpen) {
+        this._domStale = true;
+        return;
+      }
+      this._schedulePatch();
+    }
   }
 
   focusFirstItem() {
-    if (!this.openState) return;
+    if (!this.store.ui.sidebarOpen) return;
     if (this._renderedRows.length > 0) {
       this._startInlineRename(this._renderedRows[0]);
     } else if (this._addInputEl) {
@@ -190,82 +181,99 @@ export class InspectorPanel {
   }
 
   focusAddInput() {
-    if (this.openState && this._addInputEl) {
+    if (this.store.ui.sidebarOpen && this._addInputEl) {
       this._addInputEl.focus();
       this._addInputEl.scrollIntoView?.({ block: 'nearest' });
     }
   }
 
-  _syncOpenClasses() {
-    const e = this.els;
-    e.panel.classList.toggle('open', this.openState);
-    e.panel.classList.toggle('scores-open', this.openState && this.scoresOpen);
-    e.toggleBtn?.classList.toggle('active', this.openState);
-    e.tableBtn?.classList.toggle('active', this.openState && this.scoresOpen);
+  _syncLayoutClasses() {
+    const { sidebarOpen, scoresOpen, controlsVisible } = this.store.ui;
+    this.els.panel.classList.toggle('open', sidebarOpen);
+    this.els.panel.classList.toggle('scores-open', sidebarOpen && scoresOpen);
+    this.els.panel.classList.toggle('bar-hidden', !controlsVisible);
     if (this._scoresBtnEl) {
-      this._scoresBtnEl.textContent = this.scoresOpen ? '◂ Scores' : 'Scores ▸';
-      this._scoresBtnEl.classList.toggle('active', this.scoresOpen);
+      this._scoresBtnEl.textContent = scoresOpen ? '◂ Scores' : 'Scores ▸';
+      this._scoresBtnEl.classList.toggle('active', scoresOpen);
     }
   }
 
   _syncPanelWidth(doc, showScores) {
-    if (!this.openState) return;
-    if (!showScores || !doc) {
-      this.els.panel.style.width = '';
-      return;
+    if (!this.store.ui.sidebarOpen) return;
+    let nextWidth = '';
+    if (showScores && doc) {
+      const n = doc.nodes.length;
+      const desired = 210 + n * 52 + 28;
+      const maxW = Math.max(340, Math.min(window.innerWidth - 260, 900));
+      nextWidth = `${Math.max(290, Math.min(desired, maxW))}px`;
     }
-    const n = doc.nodes.length;
-    const desired = 210 + n * 52 + 28;
-    const maxW = Math.max(340, Math.min(window.innerWidth - 260, 900));
-    const width = Math.max(290, Math.min(desired, maxW));
-    this.els.panel.style.width = `${width}px`;
+    if (nextWidth !== this._lastPanelWidth) {
+      this._lastPanelWidth = nextWidth;
+      this.els.panel.style.width = nextWidth;
+    }
   }
 
   _cancelPendingPin() {
     if (this._pinClickTimer !== null) {
       clearTimeout(this._pinClickTimer);
       this._pinClickTimer = null;
+      this._pendingPinNodeId = null;
     }
+  }
+
+  _commitPendingPin(nodeId) {
+    const doc = this.store.doc;
+    if (!doc || !nodeId) return;
+    const idx = doc.nodes.findIndex(n => n.id === nodeId);
+    if (idx !== -1) {
+      this.store.setItemPinned(idx);
+    }
+  }
+
+  _schedulePatch() {
+    if (this._patchRafId !== null) return;
+    this._patchRafId = requestAnimationFrame(() => {
+      this._patchRafId = null;
+      this.render({ forceRebuild: false });
+    });
   }
 
   _bindEvents() {
     const e = this.els;
 
     e.search.addEventListener('input', () => {
-      this.query = e.search.value;
-      this.render({ forceRebuild: true });
+      this.store.setQuery(e.search.value);
     });
 
     e.search.addEventListener('keydown', ev => {
       if (ev.key === 'Escape' && e.search.value) {
         ev.preventDefault();
         ev.stopPropagation();
-        this.clearFilter();
+        this.store.setQuery('');
       }
     });
 
     window.addEventListener('resize', () => {
-      if (this.openState && this._scoresRendered) {
-        this._syncPanelWidth(this.cb.getDoc(), true);
+      if (this.store.ui.sidebarOpen && this._scoresRendered) {
+        this._syncPanelWidth(this.store.doc, true);
       }
     });
 
-    // --- Event delegation on tableWrap (zero per-cell listeners) ---
     const wrap = e.tableWrap;
 
     wrap.addEventListener('click', ev => {
       if (ev.target.closest('.sidebar-scores-btn')) {
         ev.stopPropagation();
-        this.toggleScores();
+        this.store.setUI({ scoresOpen: !this.store.ui.scoresOpen });
         return;
       }
       if (ev.target.closest('.sidebar-unpin-btn')) {
         ev.stopPropagation();
-        this.cb.onUnlockAll?.();
+        this.store.unpinAll();
         return;
       }
 
-      const doc = this.cb.getDoc();
+      const doc = this.store.doc;
       if (!doc) return;
 
       const delBtn = ev.target.closest('.sidebar-del-btn');
@@ -275,13 +283,9 @@ export class InspectorPanel {
         if (!Number.isInteger(idx) || doc.nodes.length <= 2) return;
         this._cancelPendingPin();
         try {
-          this.cb.onBeforeMutateStructure?.();
-          removeNode(doc, idx);
-          this.cb.onMutateStructure?.();
-          this.render({ forceRebuild: true });
-          this.cb.onFocusChange?.(-1, -1);
+          this.store.removeItem(idx);
         } catch (err) {
-          this.cb.onWhisper?.(err.message, { isError: true });
+          this.onWhisper(err.message, { isError: true });
         }
         return;
       }
@@ -293,22 +297,29 @@ export class InspectorPanel {
       const rowTh = ev.target.closest('th[data-row]');
       if (!rowTh) return;
       const idx = Number(rowTh.dataset.row);
-      if (!Number.isInteger(idx) || idx === this._editingLabelIdx) return;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= doc.nodes.length || idx === this._editingLabelIdx) return;
 
+      const nodeId = doc.nodes[idx].id;
       const onLabel = Boolean(ev.target.closest('.sidebar-label'));
       if (onLabel) {
-        // Brief delay on the label so double-click to rename never triggers a stray pin
-        this._cancelPendingPin();
+        // If clicking a different row while a previous label click is pending, flush the previous one
+        if (this._pinClickTimer !== null && this._pendingPinNodeId && this._pendingPinNodeId !== nodeId) {
+          const prevId = this._pendingPinNodeId;
+          this._cancelPendingPin();
+          this._commitPendingPin(prevId);
+        } else {
+          this._cancelPendingPin();
+        }
+        this._pendingPinNodeId = nodeId;
         this._pinClickTimer = setTimeout(() => {
+          const targetId = this._pendingPinNodeId;
           this._pinClickTimer = null;
-          const liveDoc = this.cb.getDoc();
-          if (liveDoc && idx < liveDoc.nodes.length) {
-            this.cb.onTogglePin?.(idx, !liveDoc.nodes[idx].locked);
-          }
+          this._pendingPinNodeId = null;
+          this._commitPendingPin(targetId);
         }, 165);
       } else {
         this._cancelPendingPin();
-        this.cb.onTogglePin?.(idx, !doc.nodes[idx].locked);
+        this.store.setItemPinned(idx);
       }
     });
 
@@ -331,44 +342,50 @@ export class InspectorPanel {
       this._cancelPendingPin();
       const idx = Number(rowTh.dataset.row);
       if (Number.isInteger(idx)) {
-        this.cb.onEditItem?.(idx, ev.clientX, ev.clientY);
+        this.onEditItem(idx, ev.clientX, ev.clientY);
       }
     });
 
     wrap.addEventListener('mouseover', ev => {
       const cellTd = ev.target.closest('td[data-r][data-c]');
       if (cellTd) {
-        this.cb.onFocusChange?.(Number(cellTd.dataset.r), Number(cellTd.dataset.c));
+        this.store.setRuntime({
+          editorFocusIndex: Number(cellTd.dataset.r),
+          editorPairIndex: Number(cellTd.dataset.c),
+        });
         return;
       }
       const rowTh = ev.target.closest('th[data-row]');
       if (rowTh) {
-        this.cb.onFocusChange?.(Number(rowTh.dataset.row), -1);
+        this.store.setRuntime({ editorFocusIndex: Number(rowTh.dataset.row), editorPairIndex: -1 });
         return;
       }
       const colTh = ev.target.closest('th[data-col]');
       if (colTh) {
-        this.cb.onFocusChange?.(Number(colTh.dataset.col), -1);
+        this.store.setRuntime({ editorFocusIndex: Number(colTh.dataset.col), editorPairIndex: -1 });
         return;
       }
-      this.cb.onFocusChange?.(-1, -1);
+      this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
     });
 
     wrap.addEventListener('mouseleave', () => {
-      this.cb.onFocusChange?.(-1, -1);
+      this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
     });
 
     wrap.addEventListener('focusin', ev => {
       const inp = ev.target.closest('.matrix-input');
       if (!inp) return;
       inp.select();
-      this.cb.onFocusChange?.(Number(inp.dataset.r), Number(inp.dataset.c));
+      this.store.setRuntime({
+        editorFocusIndex: Number(inp.dataset.r),
+        editorPairIndex: Number(inp.dataset.c),
+      });
     });
 
     wrap.addEventListener('focusout', ev => {
       const inp = ev.target.closest('.matrix-input');
       if (!inp) return;
-      const doc = this.cb.getDoc();
+      const doc = this.store.doc;
       if (!doc) return;
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
@@ -376,13 +393,11 @@ export class InspectorPanel {
       const score = res.score ?? 0;
       const prev = getEdgeScore(doc, r, c);
       if (Math.abs(score - prev) > 1e-6) {
-        const clamped = setEdgeScore(doc, r, c, score);
-        this.cb.onMutateScore?.(r, c, clamped);
+        this.store.setEdgeScore(r, c, score);
       }
       inp.value = formatMatrixScore(getEdgeScore(doc, r, c));
-      this.patch();
       if (!wrap.contains(ev.relatedTarget)) {
-        this.cb.onFocusChange?.(-1, -1);
+        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
       }
     });
 
@@ -391,7 +406,7 @@ export class InspectorPanel {
       if (!inp) return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
 
-      const doc = this.cb.getDoc();
+      const doc = this.store.doc;
       if (!doc) return;
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
@@ -461,7 +476,7 @@ export class InspectorPanel {
     wrap.addEventListener('input', ev => {
       const inp = ev.target.closest('.matrix-input');
       if (!inp) return;
-      const doc = this.cb.getDoc();
+      const doc = this.store.doc;
       if (!doc) return;
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
@@ -474,9 +489,7 @@ export class InspectorPanel {
         this._flashInvalid(inp);
       }
       if (res.score !== null) {
-        const clamped = setEdgeScore(doc, r, c, res.score);
-        this.cb.onMutateScore?.(r, c, clamped);
-        this.patch();
+        this.store.setEdgeScore(r, c, res.score);
       }
     });
   }
@@ -493,7 +506,7 @@ export class InspectorPanel {
   }
 
   _startInlineRename(idx) {
-    const doc = this.cb.getDoc();
+    const doc = this.store.doc;
     if (!doc || idx < 0 || idx >= doc.nodes.length) return;
     const ref = this._rowRefs.get(idx);
     if (!ref || this._editingLabelIdx === idx) return;
@@ -516,25 +529,30 @@ export class InspectorPanel {
       if (finished) return;
       finished = true;
       this._editingLabelIdx = -1;
-      if (!commit) {
-        renameNode(doc, idx, original);
-        if (this._colHdrs[idx]) {
-          this._colHdrs[idx].inner.textContent = original;
-          this._colHdrs[idx].th.title = original;
-        }
-        this.cb.onMutateMeta?.(`rename:${idx}`);
+      const candidate = inp.value.trim().slice(0, 64);
+      if (commit && candidate && candidate !== original) {
+        this.store.renameItem(idx, candidate, { commit: true });
+      } else {
+        // Restore cleanly without marking dirty or polluting history
+        this.store.renameItem(idx, original, { commit: false });
       }
-      ref.labelEl.textContent = doc.nodes[idx]?.label || original;
+      const liveLabel = this.store.doc?.nodes[idx]?.label || original;
+      ref.labelEl.textContent = liveLabel;
+      if (this._colHdrs[idx]) {
+        this._colHdrs[idx].inner.textContent = liveLabel;
+        this._colHdrs[idx].th.title = liveLabel;
+      }
       inp.replaceWith(ref.labelEl);
     };
 
     inp.addEventListener('input', () => {
-      if (renameNode(doc, idx, inp.value)) {
+      const preview = inp.value.trim().slice(0, 64);
+      if (preview) {
+        this.store.renameItem(idx, preview, { commit: false });
         if (this._colHdrs[idx]) {
-          this._colHdrs[idx].inner.textContent = doc.nodes[idx].label;
-          this._colHdrs[idx].th.title = doc.nodes[idx].label;
+          this._colHdrs[idx].inner.textContent = preview;
+          this._colHdrs[idx].th.title = preview;
         }
-        this.cb.onMutateMeta?.(`rename:${idx}`);
       }
     });
 
@@ -553,26 +571,18 @@ export class InspectorPanel {
     inp.addEventListener('blur', () => finish(true));
   }
 
-  /**
-   * Synchronize visibility mask and sidebar DOM.
-   * When forceRebuild is false, patches in place whenever the visible row list
-   * and scores-visibility state are unchanged (zero DOM teardown during editing).
-   */
   render({ forceRebuild = false } = {}) {
-    const doc = this.cb.getDoc();
+    const doc = this.store.doc;
     if (!doc) return;
 
-    const model = buildInspectorModel(doc, this.query);
-    this.visibleMask = model.visibleMask;
-    this.cb.onMaskChange?.(model.visibleMask, model.query);
-    this._syncOpenClasses();
-
-    if (!this.openState) {
+    this._syncLayoutClasses();
+    if (!this.store.ui.sidebarOpen) {
       this._domStale = true;
       return;
     }
 
-    const showScores = this.scoresOpen && !model.overScoreCap;
+    const model = this.store.model;
+    const showScores = this.store.ui.scoresOpen && !model.overScoreCap;
     const needsRebuild =
       forceRebuild ||
       this._domStale ||
@@ -587,8 +597,68 @@ export class InspectorPanel {
     }
   }
 
-  patch() {
-    this.render({ forceRebuild: false });
+  _patchCell(r, c, doc, model, isTwilight) {
+    const entry = this._cellRefs.get(`${r}:${c}`);
+    if (!entry) return;
+    const { edgeLower, edgeUpper } = doc.view;
+    const score = getEdgeScore(doc, r, c);
+    const inRange = score > 0 && score >= edgeLower && score <= edgeUpper;
+    const isLinkedToPinned = inRange && (model.pinnedSet.has(r) || model.pinnedSet.has(c));
+
+    entry.td.style.background = scoreTintBackground(score, isTwilight, inRange);
+    entry.td.classList.toggle('is-cell-related', isLinkedToPinned);
+    entry.td.classList.toggle('is-out-of-range', score > 0 && !inRange);
+    if (document.activeElement !== entry.inp) {
+      entry.inp.value = formatMatrixScore(score);
+    }
+  }
+
+  /**
+   * Fast O(N) patch when a single pair score (r, c) changes: updates only the two
+   * mirrored cells plus row/column dots and pinned/related classes.
+   */
+  _patchScorePair(r, c) {
+    const doc = this.store.doc;
+    const model = this.store.model;
+    if (!doc || !this._scoresRendered || this._domStale) {
+      this._schedulePatch();
+      return;
+    }
+    const isTwilight = Boolean(doc.view.twilight);
+    this._patchRowsAndHeaders(doc, model);
+    this._patchCell(r, c, doc, model, isTwilight);
+    this._patchCell(c, r, doc, model, isTwilight);
+  }
+
+  _patchRowsAndHeaders(doc, model) {
+    this._unlockAllBtnEl?.classList.toggle('hidden', !model.showUnpinAll);
+
+    for (const [i, ref] of this._rowRefs.entries()) {
+      const node = doc.nodes[i];
+      if (!node) continue;
+      const isPinned = model.pinnedSet.has(i);
+      const isRelated = model.relatedSet.has(i);
+
+      ref.tr.classList.toggle('is-pinned', isPinned);
+      ref.tr.classList.toggle('is-related', !isPinned && isRelated);
+      ref.dot.style.background = getNodeHex(node, doc.view);
+      ref.th.title = `${node.label} — click to ${isPinned ? 'unpin' : 'pin'} · double-click to rename · right-click to style`;
+      if (this._editingLabelIdx !== i) {
+        ref.labelEl.textContent = node.label;
+      }
+    }
+
+    for (let j = 0; j < this._colHdrs.length; j++) {
+      const col = this._colHdrs[j];
+      const node = doc.nodes[j];
+      if (!node) continue;
+      const isPinned = model.pinnedSet.has(j);
+      const isRelated = model.relatedSet.has(j);
+      col.th.classList.toggle('is-pinned', isPinned);
+      col.th.classList.toggle('is-related', !isPinned && isRelated);
+      col.th.title = node.label;
+      col.inner.textContent = node.label;
+    }
   }
 
   _rebuildDOM(doc, model, showScores) {
@@ -608,17 +678,16 @@ export class InspectorPanel {
     this._scoresBtnEl = null;
     this._unlockAllBtnEl = null;
 
-    if (this.scoresOpen && model.overScoreCap) {
-      this.cb.onWhisper?.(
+    if (this.store.ui.scoresOpen && model.overScoreCap) {
+      this.onWhisper(
         `Filter to ${APP_CONFIG.maxInlineEditorItems} or fewer items to show scores.`,
         { key: 'score-cap', isError: true, persist: true }
       );
     } else {
-      this.cb.onClearWhisper?.('score-cap');
+      this.onClearWhisper('score-cap');
     }
 
     this._syncPanelWidth(doc, showScores);
-
     wrap.textContent = '';
 
     const n = doc.nodes.length;
@@ -630,8 +699,6 @@ export class InspectorPanel {
     const table = document.createElement('table');
     table.className = 'sidebar-table' + (showScores ? ' with-scores' : '');
 
-    // Always render sticky header row so row 0 starts at the exact same Y
-    // in both collapsed list mode and expanded score-table mode
     const thead = document.createElement('thead');
     const htr = document.createElement('tr');
 
@@ -656,8 +723,8 @@ export class InspectorPanel {
 
     const scoresBtn = document.createElement('button');
     scoresBtn.type = 'button';
-    scoresBtn.className = 'sidebar-scores-btn' + (this.scoresOpen ? ' active' : '');
-    scoresBtn.textContent = this.scoresOpen ? '◂ Scores' : 'Scores ▸';
+    scoresBtn.className = 'sidebar-scores-btn' + (this.store.ui.scoresOpen ? ' active' : '');
+    scoresBtn.textContent = this.store.ui.scoresOpen ? '◂ Scores' : 'Scores ▸';
     scoresBtn.title = 'Show or hide score columns (T)';
     this._scoresBtnEl = scoresBtn;
 
@@ -710,7 +777,6 @@ export class InspectorPanel {
         if (isPinned) tr.classList.add('is-pinned');
         else if (isRelated) tr.classList.add('is-related');
 
-        // Column 0: item label row header
         const rowTh = document.createElement('th');
         rowTh.className = 'sidebar-row-hdr';
         rowTh.dataset.row = String(i);
@@ -721,7 +787,7 @@ export class InspectorPanel {
 
         const dot = document.createElement('span');
         dot.className = 'swatch-dot';
-        dot.style.background = node.customColor || node.autoColor;
+        dot.style.background = getNodeHex(node, doc.view);
 
         const labelEl = document.createElement('span');
         labelEl.className = 'sidebar-label';
@@ -744,7 +810,6 @@ export class InspectorPanel {
         tr.appendChild(rowTh);
         this._rowRefs.set(i, { tr, th: rowTh, dot, labelEl });
 
-        // Score columns (all N columns kept even when rows are filtered)
         if (showScores) {
           for (let j = 0; j < n; j++) {
             const td = document.createElement('td');
@@ -788,7 +853,6 @@ export class InspectorPanel {
       tbody.appendChild(frag);
     }
 
-    // Inline "+ Add item…" row when editable & unfiltered
     if (canAdd) {
       const addTr = document.createElement('tr');
       const addTh = document.createElement('th');
@@ -815,14 +879,10 @@ export class InspectorPanel {
         const label = addInput.value.trim();
         if (!label || doc.nodes.length >= APP_CONFIG.maxInlineEditorItems) return;
         try {
-          this.cb.onBeforeMutateStructure?.();
-          const pos = this.cb.getSpawnPosition?.(doc.nodes.length) || null;
-          addNode(doc, label, pos);
-          this.cb.onMutateStructure?.();
-          this.render({ forceRebuild: true });
+          this.store.addItem(label);
           this.focusAddInput();
         } catch (err) {
-          this.cb.onWhisper?.(err.message, { isError: true });
+          this.onWhisper(err.message, { isError: true });
         }
       };
 
@@ -857,53 +917,13 @@ export class InspectorPanel {
 
   _patchDOM(doc, model, showScores) {
     this._syncPanelWidth(doc, showScores);
-    this._unlockAllBtnEl?.classList.toggle('hidden', !model.showUnpinAll);
-    const isTwilight = Boolean(doc.view.twilight);
-    const { edgeLower, edgeUpper } = doc.view;
-
-    for (const [i, ref] of this._rowRefs.entries()) {
-      const node = doc.nodes[i];
-      if (!node) continue;
-      const isPinned = model.pinnedSet.has(i);
-      const isRelated = model.relatedSet.has(i);
-
-      ref.tr.classList.toggle('is-pinned', isPinned);
-      ref.tr.classList.toggle('is-related', !isPinned && isRelated);
-      ref.dot.style.background = node.customColor || node.autoColor;
-      ref.th.title = `${node.label} — click to ${isPinned ? 'unpin' : 'pin'} · double-click to rename · right-click to style`;
-      if (this._editingLabelIdx !== i) {
-        ref.labelEl.textContent = node.label;
-      }
-    }
-
+    this._patchRowsAndHeaders(doc, model);
     if (!showScores) return;
 
-    for (let j = 0; j < this._colHdrs.length; j++) {
-      const col = this._colHdrs[j];
-      const node = doc.nodes[j];
-      if (!node) continue;
-      const isPinned = model.pinnedSet.has(j);
-      const isRelated = model.relatedSet.has(j);
-      col.th.classList.toggle('is-pinned', isPinned);
-      col.th.classList.toggle('is-related', !isPinned && isRelated);
-      col.th.title = node.label;
-      col.inner.textContent = node.label;
-    }
-
-    for (const [key, entry] of this._cellRefs.entries()) {
+    const isTwilight = Boolean(doc.view.twilight);
+    for (const key of this._cellRefs.keys()) {
       const sep = key.indexOf(':');
-      const r = Number(key.slice(0, sep));
-      const c = Number(key.slice(sep + 1));
-      const score = getEdgeScore(doc, r, c);
-      const inRange = score > 0 && score >= edgeLower && score <= edgeUpper;
-      const isLinkedToPinned = inRange && (model.pinnedSet.has(r) || model.pinnedSet.has(c));
-
-      entry.td.style.background = scoreTintBackground(score, isTwilight, inRange);
-      entry.td.classList.toggle('is-cell-related', isLinkedToPinned);
-      entry.td.classList.toggle('is-out-of-range', score > 0 && !inRange);
-      if (document.activeElement !== entry.inp) {
-        entry.inp.value = formatMatrixScore(score);
-      }
+      this._patchCell(Number(key.slice(0, sep)), Number(key.slice(sep + 1)), doc, model, isTwilight);
     }
   }
 }

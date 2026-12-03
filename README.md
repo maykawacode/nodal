@@ -24,18 +24,21 @@ node --test tests/core.test.mjs
 
 ## Structure
 
-- `src/config.js` — Centralized app name (`Nodal`), `.nodal.json` extension, studio palette, and physics constants
-- `src/physics.js` — `Float32Array` all-pairs Verlet spring solver with `alpha` cooling and snow-globe camera shake detector
+- `src/config.js` — Centralized app name (`Nodal`), `.nodal.json` extension, studio palette, cerulean-to-tangerine ramp, and physics constants
+- `src/visuals.js` — Shared visual encoding (node colors/RGB cache, diameters, edge weights, Light/Twilight tokens) used identically by Canvas2D, SVG export, and sidebar
 - `src/csv.js` — CSV/TSV parser (CR/LF/CRLF, quotes, Excel clipboard paste, asymmetry handling)
-- `src/document.js` — Canonical JSON project model, node metrics, HSB color/size mapping, Inspector queries, live editor mutations
+- `src/document.js` — Canonical JSON project model, view invariants, node metrics, active-edge index, sidebar model queries, and live mutations
+- `src/physics.js` — `Float32Array` all-pairs Verlet spring solver with `alpha` cooling and snow-globe camera shake detector
 - `src/history.js` — Bounded snapshot undo/redo stack (`Cmd/Ctrl+Z`)
-- `src/editor.js` — Built-in spreadsheet matrix editor (`<=20` items) with constrained `[0, 1]` cells
-- `src/inspector.js` — Batched Inspector sidebar controller keeping map visibility synchronized with filter queries
-- `src/renderer.js` — HiDPI HTML5 Canvas2D viewport
-- `src/sound.js` — Subtle zero-dependency Web Audio pentatonic bell for Spotlight mode
+- `src/store.js` — Centralized workspace state, semantic commands, invariants, and view-preserving undo/redo
 - `src/file-io.js` — Feature-detected File System Access API + Download-a-Copy fallback + `sessionStorage` recovery
-- `src/exporter.js` — Pure-JS vector SVG, PNG, Print-to-PDF, CSV table, and blank CSV template export
-- `src/ui.js`, `src/styles.css`, `src/template.html` — Chrome, dual-handle link strength scrubber, Inspector drawer, inline item popover, matrix dialog, Quick-Start help
-- `src/sample-data.js` — Bundled editable Kitchen Staples starter (8 items), Shop example (32 items), and blank CSV template
-- `build.py` — Zero-dependency assembler producing `dist/nodal.html`
+- `src/exporter.js` — Pure-JS 1:1 vector SVG, PNG, CSV table, and blank CSV template export
+- `src/renderer.js` — HiDPI HTML5 Canvas2D viewport with bucketed neutral-edge batching and pure `computeFitView`
+- `src/sound.js` — Subtle zero-dependency Web Audio pentatonic bell for Spotlight mode
+- `src/canvas-controller.js` — Pointer/wheel gesture state machine, demand-driven `rAF` loop (0% idle CPU), 60Hz fixed-timestep physics, and smooth Fit camera tween
+- `src/inspector.js` — Unified expandable sidebar & editable score table (`<=30` visible rows) with rAF-coalesced patching
+- `src/chrome.js` — Top/bottom bars, accessible dual-handle Link Strength scrubber, node popover, confirm dialog, whisper line, file/drop/paste, and keyboard shortcuts
+- `src/main.js`, `src/styles.css`, `src/template.html` — Thin composition root, tokenized studio styles, and CSP-locked HTML shell
+- `src/sample-data.js` — Bundled editable Kitchen Staples starter (30 items), Shop example (32 items), and blank CSV template
+- `build.py` — Zero-dependency assembler with top-level collision & alias checks producing `dist/nodal.html`
 - `tests/core.test.mjs` — Automated unit tests using Node's built-in test runner

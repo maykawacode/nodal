@@ -2,6 +2,7 @@
 // Uses flat Float32Arrays for high-speed 60fps simulation up to 200+ nodes.
 
 import { PHYSICS_DEFAULTS } from './config.js';
+import { upperTriangleIndex } from './document.js';
 
 export class VerletEngine {
   constructor(options = {}) {
@@ -39,8 +40,9 @@ export class VerletEngine {
   /**
    * Load nodes and upper-triangle edges into the Verlet solver.
    * Uses existing node (x, y) if provided, otherwise deterministic golden-angle spiral.
+   * Pass { initialAlpha: 0 } when restoring settled/saved layouts so unlocked nodes do not drift.
    */
-  load(nodes, edges) {
+  load(nodes, edges, { initialAlpha = 1.0 } = {}) {
     const n = nodes.length;
     this.n = n;
     this.maxLen = Math.max(this.baseMaxLen, this.lenPerNode * n);
@@ -92,7 +94,7 @@ export class VerletEngine {
       }
     }
 
-    this.alpha = 1.0;
+    this.alpha = Math.max(0, Math.min(1, Number(initialAlpha) || 0));
   }
 
   /**
@@ -185,7 +187,7 @@ export class VerletEngine {
     const s = Math.max(0, Math.min(1, Number(score) || 0));
 
     // Try canonical upper-triangle index first (O(1)), fall back to linear scan
-    let k = a * this.n - (a * (a + 1)) / 2 + (b - a - 1);
+    let k = upperTriangleIndex(this.n, a, b);
     if (k < 0 || k >= this.springCount || this.sA[k] !== a || this.sB[k] !== b) {
       k = -1;
       for (let idx = 0; idx < this.springCount; idx++) {

@@ -22,6 +22,16 @@ export class HistoryStack {
     return this.cursor >= 0 ? this.entries[this.cursor] : null;
   }
 
+  /**
+   * Replace the current entry in place (e.g., recording settled coordinates
+   * for the active tip state without creating a new undo step).
+   */
+  updateCurrent(snapshot) {
+    if (this.cursor < 0 || !snapshot) return false;
+    this.entries[this.cursor] = snapshot;
+    return true;
+  }
+
   canUndo() {
     return this.cursor > 0;
   }

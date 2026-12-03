@@ -5,28 +5,29 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { APP_CONFIG, NODE_COLOR_RAMP } from '../src/config.js';
+import { hexToRgb, sampleColorRamp, lerpHex, getNodeDiameter, getNodeHex } from '../src/visuals.js';
 import { parseMatrixText, serializeMatrixToCsv } from '../src/csv.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
 import {
   createDocumentFromMatrixText,
   createBlankDocument,
-  canUseInlineEditor,
+  normalizeViewState,
+  upperTriangleIndex,
   getEdgeScore,
   setEdgeScore,
   addNode,
   removeNode,
   renameNode,
+  setNodeColor,
   applySymmetryMode,
   serializeDocument,
   deserializeDocument,
-  queryInspectorNeighbors,
   computeVisibleMask,
   buildInspectorModel,
-  hexToRgb,
-  sampleColorRamp,
 } from '../src/document.js';
 import { suggestProjectFilename } from '../src/file-io.js';
 import { HistoryStack } from '../src/history.js';
+import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString } from '../src/exporter.js';
 import { computeFitView } from '../src/renderer.js';
@@ -128,46 +129,53 @@ test('JSON project round-trip preserves positions, locks, custom colors, labels,
 
   doc.nodes[0].label = 'Draft shop plans';
   doc.nodes[0].locked = true;
-  doc.nodes[0].customColor = '#E07A38';
+  setNodeColor(doc, 0, '#E07A38');
   doc.view.twilight = true;
   doc.view.edgeLower = 0.45;
-  doc.view.commonOnly = true;
   doc.view.pinnedOnly = true;
 
   const json = serializeDocument(doc);
-  const restored = deserializeDocument(json, 'Shop.nodal.json');
+  // Simulate a legacy file carrying the retired commonOnly key
+  const withLegacyKey = JSON.parse(json);
+  withLegacyKey.view.commonOnly = true;
+  const restored = deserializeDocument(JSON.stringify(withLegacyKey), 'Shop.nodal.json');
 
   assert.equal(restored.nodes.length, 32);
   assert.equal(restored.edges.length, (32 * 31) / 2);
   assert.equal(restored.nodes[0].label, 'Draft shop plans');
   assert.equal(restored.nodes[0].locked, true);
   assert.equal(restored.nodes[0].customColor, '#E07A38');
+  assert.deepEqual(restored.nodes[0].customRgb, hexToRgb('#E07A38'));
   assert.equal(restored.nodes[0].x, doc.nodes[0].x);
   assert.equal(restored.view.twilight, true);
   assert.equal(restored.view.edgeLower, 0.45);
-  assert.equal(restored.view.commonOnly, true);
   assert.equal(restored.view.pinnedOnly, true);
+  assert.equal('commonOnly' in restored.view, false);
 });
 
-test('Inspector neighbor queries support union (ALL LINKED) and intersection (ONLY IN COMMON)', () => {
-  // A-C (0.8), A-D (0.6), B-C (0.7), B-E (0.9) -> common neighbor of A & B is only C
-  const csv = [
-    'q,A,B,C,D,E',
-    'A,1,0,0.8,0.6,0',
-    'B,0,1,0.7,0,0.9',
-    'C,0.8,0.7,1,0,0',
-    'D,0.6,0,0,1,0',
-    'E,0,0.9,0,0,1',
-  ].join('\n');
-  const doc = createDocumentFromMatrixText(csv, 'common.csv');
+test('normalizeViewState enforces invariants and visuals.js keeps Canvas and SVG consistent', () => {
+  const doc = createBlankDocument('inv', ['A', 'B', 'C']);
+  doc.view.pinnedOnly = true;
+  doc.view.edgeLower = 0.8;
+  doc.view.edgeUpper = 0.2;
+  doc.view.zoom = 50;
+  normalizeViewState(doc);
 
-  doc.view.commonOnly = false;
-  const allLinked = queryInspectorNeighbors(doc, [0, 1]).map(x => doc.nodes[x.index].label);
-  assert.deepEqual(allLinked, ['E', 'C', 'D']);
+  assert.equal(doc.view.pinnedOnly, false, 'pinnedOnly clears when zero items are pinned');
+  assert.ok(doc.view.edgeLower <= doc.view.edgeUpper, 'edgeLower never exceeds edgeUpper');
+  assert.equal(doc.view.zoom, 6.0, 'zoom clamped to upper bound');
 
-  doc.view.commonOnly = true;
-  const commonOnly = queryInspectorNeighbors(doc, [0, 1]).map(x => doc.nodes[x.index].label);
-  assert.deepEqual(commonOnly, ['C']);
+  assert.equal(upperTriangleIndex(4, 0, 1), 0);
+  assert.equal(upperTriangleIndex(4, 1, 0), 0);
+  assert.equal(upperTriangleIndex(4, 2, 3), 5);
+  assert.equal(upperTriangleIndex(4, 2, 2), -1);
+
+  assert.equal(lerpHex('#000000', '#ffffff', 0.5), '#808080');
+  doc.view.uniformSize = true;
+  doc.view.zoom = 0.25;
+  assert.equal(getNodeDiameter(doc.nodes[0], doc.view), 12 / 0.25);
+  doc.view.showColors = false;
+  assert.equal(getNodeHex(doc.nodes[0], doc.view), '#DCDCDC');
 });
 
 test('CSV export and vector SVG export produce valid output', () => {
@@ -210,7 +218,8 @@ test('inline editor document APIs enforce <=30 item cap, min 2 items, and re-ind
   const doc = createBlankDocument('How related?', ['Alpha', 'Beta', 'Gamma']);
   assert.equal(doc.nodes.length, 3);
   assert.equal(doc.edges.length, 3);
-  assert.equal(canUseInlineEditor(doc), true);
+  assert.equal(doc.activeEdges.length, 0);
+  assert.equal(buildInspectorModel(doc).canShowScores, true);
 
   // Set scores and verify symmetric lookup
   assert.equal(setEdgeScore(doc, 0, 2, 0.85), 0.85);
@@ -255,7 +264,7 @@ test('inline editor document APIs enforce <=30 item cap, min 2 items, and re-ind
 
   // Over-cap check on Shop (32 items)
   const shop = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
-  assert.equal(canUseInlineEditor(shop), false);
+  assert.equal(buildInspectorModel(shop).canShowScores, false);
 });
 
 test('VerletEngine.updateEdgeScore updates spring rest length live without resetting node positions', () => {
@@ -381,12 +390,12 @@ test('starter example (Kitchen Staples) and blank CSV template parse cleanly and
   const starter = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME);
   assert.equal(starter.nodes.length, 30);
   assert.equal(starter.isAsymmetric, false);
-  assert.equal(canUseInlineEditor(starter), true);
+  assert.equal(buildInspectorModel(starter).canShowScores, true);
 
   const tpl = createDocumentFromMatrixText(BLANK_TEMPLATE_CSV, 'nodal-template.csv');
   assert.equal(tpl.nodes.length, 4);
   assert.equal(tpl.isAsymmetric, false);
-  assert.equal(canUseInlineEditor(tpl), true);
+  assert.equal(buildInspectorModel(tpl).canShowScores, true);
 });
 
 test('HistoryStack supports bounded undo, redo, coalescing, and branch truncation', () => {
@@ -628,6 +637,83 @@ test('sampleColorRamp and autoColor map importance across cerulean -> indigo -> 
     const { r, g, b } = hexToRgb(node.autoColor);
     assert.ok(g < Math.max(r, b), `expected non-green-dominant autoColor for ${node.label}, got ${node.autoColor}`);
   }
+});
+
+test('WorkspaceStore enforces saved-layout sleep, view-preserving undo/redo, drag/shake undo, and pinnedOnly invariant', () => {
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+
+  // 1. Loading a saved document with finite positions keeps physics asleep (alpha = 0)
+  const raw = createBlankDocument('Saved', ['Alpha', 'Beta', 'Gamma']);
+  raw.nodes[0].x = -100; raw.nodes[0].y = 10;
+  raw.nodes[1].x = 100; raw.nodes[1].y = -10;
+  raw.nodes[2].x = 0; raw.nodes[2].y = 120;
+  const savedDoc = deserializeDocument(serializeDocument(raw), 'Saved.nodal.json');
+  store.loadDocument(savedDoc, 'Saved.nodal.json', { warmStart: false, isDirty: false });
+
+  assert.equal(physics.isSleeping(), true, 'saved project loads sleeping with zero drift');
+  assert.equal(store.dirty, false);
+  assert.equal(physics.x[0], -100);
+
+  // 2. Rename preview + Escape cancel (commit: false) leaves dirty === false and no extra history
+  store.renameItem(0, 'Alpha Draft', { commit: false });
+  assert.equal(store.doc.nodes[0].label, 'Alpha Draft');
+  assert.equal(store.dirty, false);
+  store.renameItem(0, 'Alpha', { commit: false });
+  assert.equal(store.doc.nodes[0].label, 'Alpha');
+  assert.equal(store.dirty, false);
+  assert.equal(store.history.canUndo(), false);
+
+  // 3. View settings survive undo/redo of document edits, and non-structural undo stays asleep
+  store.setItemColor(0, '#E07A38');
+  assert.equal(store.dirty, true);
+  store.setView({ twilight: true, edgeLower: 0.35, showEdges: false }, { markDirty: false });
+  store.setCamera({ zoom: 1.8, xpan: 42, ypan: -19 });
+
+  assert.equal(store.undo(), true);
+  assert.equal(store.doc.nodes[0].customColor, null, 'color edit undone');
+  assert.equal(store.doc.view.twilight, true, 'twilight preserved across undo');
+  assert.equal(store.doc.view.edgeLower, 0.35, 'scrubber range preserved across undo');
+  assert.equal(store.doc.view.showEdges, false, 'edge toggle preserved across undo');
+  assert.equal(store.doc.view.zoom, 1.8, 'camera preserved across undo');
+  assert.equal(physics.isSleeping(), true, 'undo of color change keeps physics asleep');
+
+  assert.equal(store.redo(), true);
+  assert.equal(store.doc.nodes[0].customColor, '#E07A38');
+  assert.equal(physics.isSleeping(), true);
+
+  // 4. Node drag is undoable and restores exact pre-drag position
+  store.beginNodeDrag(1);
+  store.moveDraggedNode(1, 240, -85);
+  store.endNodeDrag(1, { moved: true });
+  assert.equal(physics.x[1], 240);
+  assert.equal(store.undo(), true);
+  assert.equal(physics.x[1], 100, 'undo restores pre-drag X');
+  assert.equal(physics.y[1], -10, 'undo restores pre-drag Y');
+
+  // 5. pinnedOnly invariant clears automatically when the last pinned item is unpinned
+  store.setItemPinned(0, true);
+  store.setView({ pinnedOnly: true });
+  assert.equal(store.doc.view.pinnedOnly, true);
+  assert.ok(store.runtime.visibleMask instanceof Uint8Array);
+  store.setItemPinned(0, false);
+  assert.equal(store.doc.view.pinnedOnly, false, 'pinnedOnly auto-clears when last pin is removed');
+  assert.equal(store.runtime.visibleMask, null);
+
+  // 6. Score edit settles and updates tip coordinates cleanly for undo/redo
+  store.setEdgeScore(0, 1, 0.95);
+  assert.equal(physics.isSleeping(), false);
+  for (let s = 0; s < 350 && !physics.isSleeping(); s++) physics.step();
+  assert.equal(physics.isSleeping(), true);
+  store.onPhysicsSettled();
+  const settledX1 = Math.round(physics.x[1] * 100) / 100;
+
+  assert.equal(store.undo(), true);
+  assert.equal(getEdgeScore(store.doc, 0, 1), 0);
+  assert.equal(store.redo(), true);
+  assert.equal(getEdgeScore(store.doc, 0, 1), 0.95);
+  assert.equal(physics.isSleeping(), true, 'redo of settled score edit restores sleeping layout');
+  assert.equal(Math.round(physics.x[1] * 100) / 100, settledX1);
 });
 
 test('assembled single-file HTML contains valid inline JS with zero placeholders and Nodal branding', () => {

@@ -19,7 +19,6 @@ export const PALETTE = {
   bokraaGray: '#292726',
   tiara: '#BAC1BE',
   lightBg: '#FFFFFF',
-  twilightBg: '#1C202B',
   twilightStops: [
     [0.0, '#161A24'],  // calm deep twilight sky
     [0.58, '#1E2330'], // quiet dusk slate
@@ -27,7 +26,6 @@ export const PALETTE = {
     [1.0, '#463735'],  // mellow warm horizon glow
   ],
   neutralNode: '#DCDCDC',
-  uniformNode: '#464646',
 };
 
 // Multi-stop node importance color ramp (peripheral -> strongest hub):

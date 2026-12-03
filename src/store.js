@@ -1,0 +1,500 @@
+// Centralized workspace state, invariants, semantic commands, and history policy.
+// Zero DOM dependencies so all state transitions and edge cases are directly unit-testable.
+
+import {
+  normalizeViewState,
+  applySymmetryMode,
+  serializeDocument,
+  deserializeDocument,
+  buildInspectorModel,
+  setEdgeScore,
+  addNode,
+  removeNode,
+  renameNode,
+  setNodeColor,
+} from './document.js';
+import { HistoryStack } from './history.js';
+
+export class WorkspaceStore {
+  constructor(physics, { maxHistory = 40 } = {}) {
+    this.physics = physics;
+    this.history = new HistoryStack(maxHistory);
+    this.listeners = new Set();
+
+    this.doc = null;
+    this.fileName = '';
+    this.dirty = false;
+    this.query = '';
+    this.model = buildInspectorModel(null, '');
+
+    this.ui = {
+      sidebarOpen: false,
+      scoresOpen: false,
+      controlsVisible: true,
+      helpOpen: false,
+    };
+
+    this.runtime = {
+      draggingIndex: -1,
+      hoveredIndex: -1,
+      animating: false,
+      animateIndex: -1,
+      editorFocusIndex: -1,
+      editorPairIndex: -1,
+      popoverNodeIndex: -1,
+      movedWhilePinned: new Set(),
+      visibleMask: null,
+    };
+  }
+
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  _emit(type, detail = null) {
+    const event = { type, detail };
+    for (const fn of this.listeners) {
+      fn(event, this);
+    }
+  }
+
+  _syncPhysicsLocks() {
+    if (!this.doc) return;
+    for (let i = 0; i < this.doc.nodes.length; i++) {
+      const shouldLock = Boolean(this.doc.nodes[i].locked || i === this.runtime.draggingIndex);
+      this.physics.setNodeLock(i, shouldLock);
+    }
+  }
+
+  _recomputeDerived({ pruneRuntime = true } = {}) {
+    if (this.doc) {
+      normalizeViewState(this.doc);
+    }
+    this.model = buildInspectorModel(this.doc, this.query);
+    this.runtime.visibleMask = this.model.visibleMask;
+
+    if (!pruneRuntime) return;
+    const n = this.doc ? this.doc.nodes.length : 0;
+    const mask = this.runtime.visibleMask;
+    const isHidden = idx => idx < 0 || idx >= n || (mask !== null && !mask[idx]);
+
+    if (this.runtime.hoveredIndex >= 0 && isHidden(this.runtime.hoveredIndex)) {
+      this.runtime.hoveredIndex = -1;
+    }
+    if (this.runtime.editorFocusIndex >= 0 && isHidden(this.runtime.editorFocusIndex)) {
+      this.runtime.editorFocusIndex = -1;
+      this.runtime.editorPairIndex = -1;
+    }
+    if (this.runtime.editorPairIndex >= 0 && isHidden(this.runtime.editorPairIndex)) {
+      this.runtime.editorPairIndex = -1;
+    }
+    if (this.runtime.popoverNodeIndex >= 0 && isHidden(this.runtime.popoverNodeIndex)) {
+      this.runtime.popoverNodeIndex = -1;
+    }
+    if (this.runtime.animating && this.runtime.animateIndex >= 0 && isHidden(this.runtime.animateIndex)) {
+      this.runtime.animateIndex = this.nextVisibleIndex(0);
+    }
+  }
+
+  _recordHistory(coalesceKey = null) {
+    if (!this.doc) return;
+    this.physics.syncToNodes(this.doc.nodes);
+    const entry = {
+      json: serializeDocument(this.doc),
+      settled: this.physics.isSleeping(),
+    };
+    this.history.push(entry, { coalesceKey });
+  }
+
+  _markDirty() {
+    if (!this.doc) return;
+    const wasDirty = this.dirty;
+    this.dirty = true;
+    if (!wasDirty) {
+      this._emit('status');
+    }
+  }
+
+  /**
+   * Called when physics transitions from awake -> sleeping so the tip history entry
+   * captures the final settled coordinates without creating a new undo step.
+   */
+  onPhysicsSettled() {
+    if (!this.doc || !this.physics.isSleeping()) return;
+    const cur = this.history.current();
+    const atTip = this.history.cursor === this.history.entries.length - 1;
+    if (cur && atTip && !cur.settled) {
+      this.physics.syncToNodes(this.doc.nodes);
+      this.history.updateCurrent({
+        json: serializeDocument(this.doc),
+        settled: true,
+      });
+    }
+  }
+
+  serializeCurrent() {
+    if (!this.doc) return null;
+    this.physics.syncToNodes(this.doc.nodes);
+    return serializeDocument(this.doc);
+  }
+
+  nextVisibleIndex(startIdx = 0) {
+    if (!this.doc || this.doc.nodes.length === 0) return -1;
+    const n = this.doc.nodes.length;
+    const mask = this.runtime.visibleMask;
+    const base = ((startIdx % n) + n) % n;
+    for (let step = 0; step < n; step++) {
+      const idx = (base + step) % n;
+      if (!mask || mask[idx]) return idx;
+    }
+    return -1;
+  }
+
+  getSpawnPosition() {
+    const nextIndex = this.doc ? this.doc.nodes.length : 0;
+    const b = this.physics.getBounds();
+    const angle = nextIndex * 2.399963229728653;
+    const dist = Math.max(90, Math.min(200, b.diameter * 0.45 + 60));
+    return {
+      x: b.cx + Math.cos(angle) * dist,
+      y: b.cy + Math.sin(angle) * dist,
+    };
+  }
+
+  /**
+   * Load a document into the workspace.
+   * - Saved layouts (hadPositions && !warmStart) load with initialAlpha = 0 so they never drift.
+   * - Fresh imports (!hadPositions && warmStart) pre-settle, recenter, and call fitFn.
+   */
+  loadDocument(nextDoc, fileName, { warmStart = true, isDirty = false, fitFn = null } = {}) {
+    this.doc = nextDoc;
+    this.fileName = fileName || nextDoc.sourceFileName || 'Untitled';
+    this.query = '';
+
+    this.runtime.draggingIndex = -1;
+    this.runtime.hoveredIndex = -1;
+    this.runtime.animating = false;
+    this.runtime.animateIndex = -1;
+    this.runtime.editorFocusIndex = -1;
+    this.runtime.editorPairIndex = -1;
+    this.runtime.popoverNodeIndex = -1;
+    this.runtime.movedWhilePinned.clear();
+
+    const hadPositions = nextDoc.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y));
+    const initialAlpha = hadPositions && !warmStart ? 0 : 1.0;
+    this.physics.load(nextDoc.nodes, nextDoc.edges, { initialAlpha });
+    this._syncPhysicsLocks();
+
+    if (!hadPositions && warmStart) {
+      const steps = nextDoc.nodes.length <= 60 ? 55 : 25;
+      for (let s = 0; s < steps; s++) this.physics.step({ cool: false });
+      this.physics.recenter();
+      const fitted = fitFn ? fitFn(nextDoc, this.physics) : null;
+      if (fitted) {
+        nextDoc.view.zoom = fitted.zoom;
+        nextDoc.view.xpan = fitted.xpan;
+        nextDoc.view.ypan = fitted.ypan;
+      }
+    }
+
+    this.dirty = Boolean(isDirty);
+    this._recomputeDerived({ pruneRuntime: false });
+    this.physics.syncToNodes(this.doc.nodes);
+    this.history.reset({
+      json: serializeDocument(this.doc),
+      settled: this.physics.isSleeping(),
+    });
+    this._emit('load');
+  }
+
+  markSaved(newFileName = null) {
+    if (newFileName) this.fileName = newFileName;
+    this.dirty = false;
+    this._emit('status');
+  }
+
+  setEdgeScore(i, j, score) {
+    if (!this.doc) return 0;
+    const clamped = setEdgeScore(this.doc, i, j, score);
+    this.physics.updateEdgeScore(i, j, clamped);
+    this._recomputeDerived({ pruneRuntime: false });
+    this._markDirty();
+    const pairKey = `score:${Math.min(i, j)}:${Math.max(i, j)}`;
+    this._recordHistory(pairKey);
+    this._emit('scores', { i, j, score: clamped });
+    return clamped;
+  }
+
+  addItem(label, position = null) {
+    if (!this.doc) throw new Error('No document loaded.');
+    this.physics.syncToNodes(this.doc.nodes);
+    const pos = position || this.getSpawnPosition();
+    const newIdx = addNode(this.doc, label, pos);
+    this.runtime.draggingIndex = -1;
+    this.runtime.hoveredIndex = -1;
+    this.runtime.popoverNodeIndex = -1;
+    this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
+    this._syncPhysicsLocks();
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory();
+    this._emit('structure', { action: 'add', index: newIdx });
+    return newIdx;
+  }
+
+  removeItem(index) {
+    if (!this.doc) throw new Error('No document loaded.');
+    this.physics.syncToNodes(this.doc.nodes);
+    removeNode(this.doc, index);
+    this.runtime.draggingIndex = -1;
+    this.runtime.hoveredIndex = -1;
+    this.runtime.editorFocusIndex = -1;
+    this.runtime.editorPairIndex = -1;
+    this.runtime.popoverNodeIndex = -1;
+    this.runtime.movedWhilePinned.clear();
+    this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
+    this._syncPhysicsLocks();
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory();
+    this._emit('structure', { action: 'remove', index });
+  }
+
+  /**
+   * Rename an item. Pass { commit: false } for live preview while typing (no history/dirty
+   * pollution if the user presses Escape), then call with { commit: true } on confirm.
+   */
+  renameItem(index, label, { commit = true, coalesceKey = null } = {}) {
+    if (!this.doc) return false;
+    const changed = renameNode(this.doc, index, label);
+    if (!changed && !commit) return false;
+    this._recomputeDerived({ pruneRuntime: false });
+    if (commit) {
+      this._markDirty();
+      this._recordHistory(coalesceKey);
+    }
+    this._emit('meta', { action: 'rename', index, commit });
+    return changed;
+  }
+
+  setItemColor(index, color) {
+    if (!this.doc) return false;
+    const changed = setNodeColor(this.doc, index, color);
+    if (!changed) return false;
+    this._markDirty();
+    this._recordHistory();
+    this._emit('meta', { action: 'color', index });
+    return true;
+  }
+
+  setItemPinned(index, forceState = null) {
+    if (!this.doc || index < 0 || index >= this.doc.nodes.length) return false;
+    const node = this.doc.nodes[index];
+    const nextLocked = forceState !== null ? Boolean(forceState) : !node.locked;
+    if (node.locked === nextLocked) return false;
+
+    node.locked = nextLocked;
+    this._syncPhysicsLocks();
+    if (!nextLocked && this.runtime.movedWhilePinned.delete(index)) {
+      this.physics.wake(1.0);
+    }
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory();
+    this._emit('meta', { action: 'pin', index, locked: nextLocked });
+    return true;
+  }
+
+  unpinAll() {
+    if (!this.doc || !this.doc.nodes.some(n => n.locked)) return false;
+    for (const n of this.doc.nodes) n.locked = false;
+    this._syncPhysicsLocks();
+    if (this.runtime.movedWhilePinned.size > 0) {
+      this.runtime.movedWhilePinned.clear();
+      this.physics.wake(1.0);
+    }
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory();
+    this._emit('meta', { action: 'unpinAll' });
+    return true;
+  }
+
+  beginNodeDrag(index) {
+    if (!this.doc || index < 0 || index >= this.doc.nodes.length) return;
+    this.runtime.draggingIndex = index;
+    this._syncPhysicsLocks();
+    this._emit('runtime', { action: 'dragStart', index });
+  }
+
+  moveDraggedNode(index, wx, wy) {
+    if (!this.doc || index < 0 || index >= this.doc.nodes.length) return;
+    this.physics.setNodePosition(index, wx, wy);
+    if (this.doc.nodes[index].locked) {
+      this.runtime.movedWhilePinned.add(index);
+    }
+    this.physics.wake(1.0);
+    this._emit('runtime', { action: 'dragMove', index });
+  }
+
+  endNodeDrag(index, { moved = false, shiftKey = false, wasLocked = false } = {}) {
+    if (!this.doc) return;
+    this.runtime.draggingIndex = -1;
+
+    if (shiftKey && index >= 0 && index < this.doc.nodes.length) {
+      const nextLocked = moved ? true : !wasLocked;
+      if (nextLocked && moved) {
+        this.runtime.movedWhilePinned.add(index);
+      }
+      this.doc.nodes[index].locked = nextLocked;
+      this._syncPhysicsLocks();
+      if (!nextLocked && this.runtime.movedWhilePinned.delete(index)) {
+        this.physics.wake(1.0);
+      }
+      this._recomputeDerived();
+      this._markDirty();
+      this._recordHistory();
+      this._emit('meta', { action: 'pin', index, locked: nextLocked });
+      return;
+    }
+
+    this._syncPhysicsLocks();
+    if (moved) {
+      this._markDirty();
+      this._recordHistory();
+      this._emit('runtime', { action: 'dragEnd', index, moved: true });
+    } else {
+      this._emit('runtime', { action: 'dragEnd', index, moved: false });
+    }
+  }
+
+  shakeGraph() {
+    if (!this.doc) return 0;
+    const jostled = this.physics.shake();
+    if (jostled > 0) {
+      this._markDirty();
+      this._recordHistory('shake');
+      this._emit('runtime', { action: 'shake', jostled });
+    }
+    return jostled;
+  }
+
+  setSymmetryMode(mode) {
+    if (!this.doc) return false;
+    this.physics.syncToNodes(this.doc.nodes);
+    applySymmetryMode(this.doc, mode);
+    this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
+    this._syncPhysicsLocks();
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory();
+    this._emit('structure', { action: 'symmetry', mode });
+    return true;
+  }
+
+  setView(patch, { markDirty = true } = {}) {
+    if (!this.doc || !patch) return;
+    const prev = { ...this.doc.view };
+    Object.assign(this.doc.view, patch);
+    this._recomputeDerived();
+    const changed = Object.keys(this.doc.view).some(k => this.doc.view[k] !== prev[k]);
+    if (!changed) return;
+    if (markDirty) this._markDirty();
+    this._emit('view', patch);
+  }
+
+  setEdgeRange(edgeLower, edgeUpper, { markDirty = false } = {}) {
+    if (!this.doc) return;
+    this.doc.view.edgeLower = edgeLower;
+    this.doc.view.edgeUpper = edgeUpper;
+    this._recomputeDerived({ pruneRuntime: false });
+    if (markDirty) this._markDirty();
+    this._emit('view', { edgeLower: this.doc.view.edgeLower, edgeUpper: this.doc.view.edgeUpper });
+  }
+
+  setCamera({ zoom, xpan, ypan }, { markDirty = false } = {}) {
+    if (!this.doc) return;
+    if (Number.isFinite(zoom)) this.doc.view.zoom = Math.max(0.12, Math.min(6.0, zoom));
+    if (Number.isFinite(xpan)) this.doc.view.xpan = xpan;
+    if (Number.isFinite(ypan)) this.doc.view.ypan = ypan;
+    if (markDirty) this._markDirty();
+    this._emit('camera');
+  }
+
+  setQuery(nextQuery) {
+    const normalized = String(nextQuery ?? '');
+    if (normalized === this.query) return;
+    this.query = normalized;
+    this._recomputeDerived();
+    this._emit('filter');
+  }
+
+  setUI(patch) {
+    if (!patch) return;
+    let changed = false;
+    for (const key of Object.keys(patch)) {
+      if (key in this.ui && this.ui[key] !== patch[key]) {
+        this.ui[key] = Boolean(patch[key]);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    if (!this.ui.sidebarOpen) {
+      this.runtime.editorFocusIndex = -1;
+      this.runtime.editorPairIndex = -1;
+    }
+    this._emit('ui', patch);
+  }
+
+  setRuntime(patch) {
+    if (!patch) return;
+    let changed = false;
+    for (const key of Object.keys(patch)) {
+      if (key in this.runtime && this.runtime[key] !== patch[key]) {
+        this.runtime[key] = patch[key];
+        changed = true;
+      }
+    }
+    if (changed) {
+      this._emit('runtime', patch);
+    }
+  }
+
+  /**
+   * Restore a history entry (document content & layout) while preserving
+   * the user's current view settings and camera.
+   */
+  _applyHistoryEntry(entry, direction) {
+    if (!entry || !this.doc) return false;
+    const preservedView = { ...this.doc.view };
+    const restored = deserializeDocument(entry.json, this.fileName);
+    restored.view = preservedView;
+    this.doc = restored;
+
+    this.runtime.draggingIndex = -1;
+    this.runtime.hoveredIndex = -1;
+    this.runtime.editorFocusIndex = -1;
+    this.runtime.editorPairIndex = -1;
+    this.runtime.popoverNodeIndex = -1;
+    this.runtime.movedWhilePinned.clear();
+
+    const initialAlpha = entry.settled ? 0 : 1.0;
+    this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha });
+    this._syncPhysicsLocks();
+    this._recomputeDerived();
+    this._markDirty();
+    this._emit('structure', { action: direction });
+    return true;
+  }
+
+  undo() {
+    const entry = this.history.undo();
+    return entry ? this._applyHistoryEntry(entry, 'undo') : false;
+  }
+
+  redo() {
+    const entry = this.history.redo();
+    return entry ? this._applyHistoryEntry(entry, 'redo') : false;
+  }
+}

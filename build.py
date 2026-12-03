@@ -14,27 +14,51 @@ DIST = ROOT / "dist"
 # Ordered topologically so no runtime bundler is needed
 MODULE_ORDER = [
     "config.js",
+    "visuals.js",
     "sample-data.js",
     "csv.js",
-    "physics.js",
     "document.js",
+    "physics.js",
     "history.js",
+    "store.js",
     "file-io.js",
     "exporter.js",
     "renderer.js",
     "sound.js",
+    "canvas-controller.js",
     "inspector.js",
-    "ui.js",
+    "chrome.js",
+    "main.js",
 ]
 
 IMPORT_RE = re.compile(r"^\s*import\s+[\s\S]*?from\s+['\"][^'\"]+['\"];?\s*$", re.MULTILINE)
 EXPORT_RE = re.compile(r"^(\s*)export\s+(?=(?:async\s+)?(?:function|class|const|let|var)\b)", re.MULTILINE)
+TOP_DECL_RE = re.compile(r"^(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)", re.MULTILINE)
 
 
-def strip_module_syntax(source: str) -> str:
+def strip_module_syntax(source: str, mod_name: str = "") -> str:
+    for match in IMPORT_RE.finditer(source):
+        if re.search(r"\bas\b", match.group(0)):
+            raise RuntimeError(f"Import alias ('as') is not supported in flat bundle ({mod_name}): {match.group(0).strip()}")
     text = IMPORT_RE.sub("", source)
     text = EXPORT_RE.sub(r"\1", text)
     return text.strip()
+
+
+def check_top_level_collisions(named_chunks: list[tuple[str, str]]) -> None:
+    """Fail loudly if two modules declare the same top-level symbol in the flat bundle."""
+    seen: dict[str, str] = {}
+    collisions: list[str] = []
+    for mod, text in named_chunks:
+        for match in TOP_DECL_RE.finditer(text):
+            name = match.group(1)
+            prev = seen.get(name)
+            if prev is not None and prev != mod:
+                collisions.append(f"'{name}' declared in both {prev} and {mod}")
+            else:
+                seen[name] = mod
+    if collisions:
+        raise RuntimeError("Top-level symbol collision(s) in bundle:\n  - " + "\n  - ".join(collisions))
 
 
 def build() -> Path:
@@ -42,12 +66,19 @@ def build() -> Path:
     template = (SRC / "template.html").read_text(encoding="utf-8")
     css = (SRC / "styles.css").read_text(encoding="utf-8")
 
-    chunks = []
+    for placeholder in ("<!-- INLINE_CSS -->", "<!-- INLINE_JS -->"):
+        if placeholder not in template:
+            raise RuntimeError(f"Missing required placeholder {placeholder} in src/template.html")
+
+    named_chunks: list[tuple[str, str]] = []
     for mod in MODULE_ORDER:
         raw = (SRC / mod).read_text(encoding="utf-8")
-        cleaned = strip_module_syntax(raw)
-        chunks.append(f"// === {mod} ===\n{cleaned}")
+        cleaned = strip_module_syntax(raw, mod)
+        named_chunks.append((mod, cleaned))
 
+    check_top_level_collisions(named_chunks)
+
+    chunks = [f"// === {mod} ===\n{cleaned}" for mod, cleaned in named_chunks]
     bundle_js = "(function () {\n'use strict';\n\n" + "\n\n".join(chunks) + "\n})();"
     # Prevent any accidental </script> sequence inside string literals from terminating the tag
     bundle_js = bundle_js.replace("</script>", "<\\/script>")

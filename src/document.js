@@ -1,8 +1,9 @@
-// Canonical Nodal document model, metrics, node color/size mapping,
-// Inspector neighbor queries (ALL LINKED vs ONLY IN COMMON), and JSON I/O.
+// Canonical Nodal document model, invariants, metrics, active-edge index,
+// sidebar model queries, live mutations, and JSON persistence.
 
 import { APP_CONFIG, NODE_COLOR_RAMP, PHYSICS_DEFAULTS } from './config.js';
 import { parseMatrixText, resolveSymmetricEdges } from './csv.js';
+import { hexToRgb, sampleColorRamp } from './visuals.js';
 
 export function defaultViewState() {
   return {
@@ -15,7 +16,6 @@ export function defaultViewState() {
     uniformSize: false,
     twilight: false,
     pinnedOnly: false,
-    commonOnly: false,
     zoom: 1.0,
     xpan: 0.0,
     ypan: 0.0,
@@ -23,89 +23,72 @@ export function defaultViewState() {
 }
 
 /**
- * Convert HSB (h in [0, 360], s in [0, 1], b in [0, 1]) to #RRGGBB hex.
+ * Enforce all view invariants in one place:
+ * - edgeLower / edgeUpper clamped to [0, 1] with edgeLower <= edgeUpper
+ * - zoom clamped to [0.12, 6.0] and pan finite
+ * - pinnedOnly automatically disabled when zero items are pinned
  */
-export function hsbToHex(h, s, b) {
-  const c = b * s;
-  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-  const m = b - c;
-  let r = 0, g = 0, bl = 0;
-  if (h < 60) { r = c; g = x; }
-  else if (h < 120) { r = x; g = c; }
-  else if (h < 180) { g = c; bl = x; }
-  else if (h < 240) { g = x; bl = c; }
-  else if (h < 300) { r = x; bl = c; }
-  else { r = c; bl = x; }
-  const toHex = v => Math.round((v + m) * 255).toString(16).padStart(2, '0');
-  return `#${toHex(r)}${toHex(g)}${toHex(bl)}`;
-}
+export function normalizeViewState(doc) {
+  if (!doc) return;
+  const defaults = defaultViewState();
+  const src = doc.view || {};
 
-/**
- * Parse a #RRGGBB hex string into { r, g, b }.
- */
-export function hexToRgb(hex) {
-  const clean = (hex || '#999999').replace('#', '');
-  const n = parseInt(clean.length === 3
-    ? clean.split('').map(c => c + c).join('')
-    : clean, 16);
-  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-}
-
-/**
- * Linearly blend two #RRGGBB hex colors.
- */
-export function lerpHex(hexA, hexB, t = 0.5) {
-  const a = hexToRgb(hexA);
-  const b = hexToRgb(hexB);
-  const r = Math.round(a.r + (b.r - a.r) * t);
-  const g = Math.round(a.g + (b.g - a.g) * t);
-  const bl = Math.round(a.b + (b.b - a.b) * t);
-  return `rgb(${r},${g},${bl})`;
-}
-
-/**
- * Sample a multi-stop [[stop, '#RRGGBB'], ...] color ramp at t in [0, 1],
- * returning a #RRGGBB hex string.
- */
-export function sampleColorRamp(ramp, t) {
-  const u = Math.max(0, Math.min(1, Number(t) || 0));
-  if (!Array.isArray(ramp) || ramp.length === 0) return '#4E93B8';
-  if (u <= ramp[0][0]) return ramp[0][1];
-  const last = ramp[ramp.length - 1];
-  if (u >= last[0]) return last[1];
-
-  for (let k = 0; k < ramp.length - 1; k++) {
-    const [s0, hex0] = ramp[k];
-    const [s1, hex1] = ramp[k + 1];
-    if (u <= s1) {
-      const f = s1 > s0 ? (u - s0) / (s1 - s0) : 0;
-      const a = hexToRgb(hex0);
-      const b = hexToRgb(hex1);
-      const toHex = v => Math.round(v).toString(16).padStart(2, '0');
-      const r = a.r + (b.r - a.r) * f;
-      const g = a.g + (b.g - a.g) * f;
-      const bl = a.b + (b.b - a.b) * f;
-      return `#${toHex(r)}${toHex(g)}${toHex(bl)}`;
-    }
+  let edgeLower = Number.isFinite(src.edgeLower) ? Math.max(0, Math.min(1, src.edgeLower)) : defaults.edgeLower;
+  let edgeUpper = Number.isFinite(src.edgeUpper) ? Math.max(0, Math.min(1, src.edgeUpper)) : defaults.edgeUpper;
+  if (edgeLower > edgeUpper) {
+    const mid = (edgeLower + edgeUpper) * 0.5;
+    edgeLower = mid;
+    edgeUpper = mid;
   }
-  return last[1];
+
+  const hasPinned = Array.isArray(doc.nodes) && doc.nodes.some(node => node.locked);
+
+  doc.view = {
+    edgeLower,
+    edgeUpper,
+    showNodes: src.showNodes !== undefined ? Boolean(src.showNodes) : defaults.showNodes,
+    showEdges: src.showEdges !== undefined ? Boolean(src.showEdges) : defaults.showEdges,
+    showLabels: src.showLabels !== undefined ? Boolean(src.showLabels) : defaults.showLabels,
+    showColors: src.showColors !== undefined ? Boolean(src.showColors) : defaults.showColors,
+    uniformSize: src.uniformSize !== undefined ? Boolean(src.uniformSize) : defaults.uniformSize,
+    twilight: src.twilight !== undefined ? Boolean(src.twilight) : defaults.twilight,
+    pinnedOnly: hasPinned ? Boolean(src.pinnedOnly) : false,
+    zoom: Number.isFinite(src.zoom) ? Math.max(0.12, Math.min(6.0, src.zoom)) : defaults.zoom,
+    xpan: Number.isFinite(src.xpan) ? src.xpan : defaults.xpan,
+    ypan: Number.isFinite(src.ypan) ? src.ypan : defaults.ypan,
+  };
+  return doc.view;
+}
+
+/**
+ * Compute the canonical O(1) index of unordered pair (i, j) in an n-node
+ * upper-triangle edge array. Returns -1 for invalid or diagonal indices.
+ */
+export function upperTriangleIndex(n, i, j) {
+  if (i === j || i < 0 || j < 0 || i >= n || j >= n) return -1;
+  const a = i < j ? i : j;
+  const b = i < j ? j : i;
+  return a * n - (a * (a + 1)) / 2 + (b - a - 1);
 }
 
 /**
  * Compute node degree, weighted strength, importance (degree * strength),
- * auto diameter, auto color (multi-stop cerulean -> cobalt -> plum -> tangerine),
- * and per-node sorted adjacency lists.
+ * auto diameter, auto color (cerulean -> cobalt -> plum -> tangerine),
+ * cached RGB channels, compact activeEdges (score > 0), and sorted adjacency lists.
  */
 export function computeGraphMetrics(doc) {
   const n = doc.nodes.length;
   const adj = Array.from({ length: n }, () => []);
   const degree = new Int32Array(n);
   const strength = new Float32Array(n).fill(1.0);
+  const activeEdges = [];
 
-  for (const e of doc.edges) {
+  for (let k = 0; k < doc.edges.length; k++) {
+    const e = doc.edges[k];
     adj[e.i].push({ target: e.j, score: e.score });
     adj[e.j].push({ target: e.i, score: e.score });
     if (e.score > 0) {
+      activeEdges.push(e);
       degree[e.i]++;
       degree[e.j]++;
       strength[e.i] += e.score;
@@ -123,7 +106,10 @@ export function computeGraphMetrics(doc) {
     if (m > maxMetric) maxMetric = m;
     adj[i].sort((a, b) => b.score - a.score);
   }
-  if (!Number.isFinite(minMetric)) { minMetric = 0; maxMetric = 1; }
+  if (!Number.isFinite(minMetric)) {
+    minMetric = 0;
+    maxMetric = 1;
+  }
 
   const span = Math.max(maxMetric - minMetric, 1e-6);
   const { minNodeSize, maxNodeSize } = PHYSICS_DEFAULTS;
@@ -135,20 +121,22 @@ export function computeGraphMetrics(doc) {
     node.strength = strength[i];
     node.importance = metric[i];
     node.autoDiameter = minNodeSize + t * (maxNodeSize - minNodeSize);
-    // Multi-stop cerulean -> cobalt -> plum -> tangerine ramp with mild easing
-    // so right-skewed importance distributions spread across the full palette
-    const colorT = Math.pow(t, 0.7);
-    node.autoColor = sampleColorRamp(NODE_COLOR_RAMP, colorT);
+    // Mild easing spreads right-skewed importance across the full cool-to-warm ramp
+    node.autoColor = sampleColorRamp(NODE_COLOR_RAMP, Math.pow(t, 0.7));
+    node.autoRgb = hexToRgb(node.autoColor);
+    node.customRgb = node.customColor ? hexToRgb(node.customColor) : null;
     node.links = adj[i];
   }
 
-  // Draw order: larger hubs drawn first so smaller nodes remain clickable on top
+  // Draw order: larger hubs first so smaller nodes stay clickable on top
   doc.drawOrder = doc.nodes
     .map((_, idx) => idx)
     .sort((a, b) => doc.nodes[b].importance - doc.nodes[a].importance);
 
+  doc.activeEdges = activeEdges;
   doc.minMetric = minMetric;
   doc.maxMetric = maxMetric;
+  normalizeViewState(doc);
   return doc;
 }
 
@@ -214,8 +202,7 @@ export function serializeDocument(doc) {
       locked: Boolean(n.locked),
       ...(n.customColor ? { customColor: n.customColor } : {}),
     })),
-    edges: doc.edges
-      .filter(e => e.score > 0)
+    edges: (doc.activeEdges || doc.edges.filter(e => e.score > 0))
       .map(e => [e.i, e.j, Number(e.score.toFixed(6))]),
     view: { ...defaultViewState(), ...doc.view },
   };
@@ -238,7 +225,7 @@ export function deserializeDocument(jsonText, fallbackFileName = 'Project.json')
   }
 
   const n = parsed.nodes.length;
-  const scoreMap = new Float32Array(n * n);
+  const scoreMap = new Float64Array(n * n);
   if (Array.isArray(parsed.edges)) {
     for (const entry of parsed.edges) {
       const i = Array.isArray(entry) ? entry[0] : entry.i;
@@ -265,7 +252,7 @@ export function deserializeDocument(jsonText, fallbackFileName = 'Project.json')
     x: Number.isFinite(nd.x) ? nd.x : NaN,
     y: Number.isFinite(nd.y) ? nd.y : NaN,
     locked: Boolean(nd.locked),
-    customColor: typeof nd.customColor === 'string' ? nd.customColor : null,
+    customColor: typeof nd.customColor === 'string' && nd.customColor ? nd.customColor : null,
   }));
 
   const doc = {
@@ -277,60 +264,10 @@ export function deserializeDocument(jsonText, fallbackFileName = 'Project.json')
     rawMatrix: null,
     nodes,
     edges,
-    view: { ...defaultViewState(), ...(parsed.view || {}) },
+    view: parsed.view || {},
   };
 
   return computeGraphMetrics(doc);
-}
-
-/**
- * Compute Inspector linked-neighbor list for a set of locked node indices,
- * honoring edgeLower/edgeUpper range and commonOnly (intersection vs union).
- * Returns [{ index, score }] sorted descending by score.
- */
-export function queryInspectorNeighbors(doc, lockedIndices) {
-  if (!doc || lockedIndices.length === 0) return [];
-  const { edgeLower, edgeUpper, commonOnly } = doc.view;
-  const lockedSet = new Set(lockedIndices);
-
-  const neighborMaps = lockedIndices.map(idx => {
-    const map = new Map();
-    for (const link of doc.nodes[idx].links) {
-      if (lockedSet.has(link.target)) continue;
-      if (link.score >= edgeLower && link.score <= edgeUpper && link.score > 0) {
-        map.set(link.target, link.score);
-      }
-    }
-    return map;
-  });
-
-  const combined = new Map();
-  if (commonOnly) {
-    const first = neighborMaps[0];
-    for (const [target, score] of first.entries()) {
-      let minScore = score;
-      let inAll = true;
-      for (let m = 1; m < neighborMaps.length; m++) {
-        if (!neighborMaps[m].has(target)) {
-          inAll = false;
-          break;
-        }
-        minScore = Math.min(minScore, neighborMaps[m].get(target));
-      }
-      if (inAll) combined.set(target, minScore);
-    }
-  } else {
-    for (const map of neighborMaps) {
-      for (const [target, score] of map.entries()) {
-        const prev = combined.get(target);
-        if (prev === undefined || score > prev) combined.set(target, score);
-      }
-    }
-  }
-
-  return Array.from(combined.entries())
-    .map(([index, score]) => ({ index, score }))
-    .sort((a, b) => b.score - a.score);
 }
 
 /**
@@ -429,18 +366,13 @@ export function buildInspectorModel(doc, rawQuery = '') {
 }
 
 /**
- * Return true when a document is within the inline score editor's item cap (<=20).
- */
-export function canUseInlineEditor(doc) {
-  return Boolean(doc && doc.nodes.length <= APP_CONFIG.maxInlineEditorItems);
-}
-
-/**
- * Create a brand-new blank editable document (<=20 items) ready for live authoring.
+ * Create a brand-new blank editable document (<= maxInlineEditorItems) ready for live authoring.
  */
 export function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item 2', 'Item 3']) {
   const labels = Array.isArray(initialLabels) && initialLabels.length >= 2
-    ? initialLabels.slice(0, APP_CONFIG.maxInlineEditorItems).map((l, idx) => String(l || `Item ${idx + 1}`).trim() || `Item ${idx + 1}`)
+    ? initialLabels
+      .slice(0, APP_CONFIG.maxInlineEditorItems)
+      .map((l, idx) => String(l || `Item ${idx + 1}`).trim() || `Item ${idx + 1}`)
     : ['Item 1', 'Item 2', 'Item 3'];
 
   const n = labels.length;
@@ -479,13 +411,12 @@ export function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item
  * Look up the relationship score between node indices i and j (0 if invalid or same).
  */
 export function getEdgeScore(doc, i, j) {
-  if (!doc || i === j) return 0;
-  const n = doc.nodes.length;
-  if (i < 0 || j < 0 || i >= n || j >= n) return 0;
-  const a = Math.min(i, j);
-  const b = Math.max(i, j);
-  const idx = a * n - (a * (a + 1)) / 2 + (b - a - 1);
+  if (!doc) return 0;
+  const idx = upperTriangleIndex(doc.nodes.length, i, j);
+  if (idx === -1) return 0;
   const candidate = doc.edges[idx];
+  const a = i < j ? i : j;
+  const b = i < j ? j : i;
   if (candidate && candidate.i === a && candidate.j === b) {
     return candidate.score;
   }
@@ -495,30 +426,26 @@ export function getEdgeScore(doc, i, j) {
 
 /**
  * Set the symmetric relationship score (clamped to [0, 1]) between nodes i and j,
- * then recompute graph metrics (node sizes, colors, adjacency lists, draw order).
+ * then recompute graph metrics (node sizes, colors, activeEdges, adjacency lists, draw order).
  */
 export function setEdgeScore(doc, i, j, score) {
-  if (!doc || i === j) return 0;
-  const n = doc.nodes.length;
-  if (i < 0 || j < 0 || i >= n || j >= n) return 0;
+  if (!doc) return 0;
+  const idx = upperTriangleIndex(doc.nodes.length, i, j);
+  if (idx === -1) return 0;
 
-  const a = Math.min(i, j);
-  const b = Math.max(i, j);
+  const a = i < j ? i : j;
+  const b = i < j ? j : i;
   const clamped = Number.isFinite(Number(score))
     ? Math.max(0, Math.min(1, Math.round(Number(score) * 1000) / 1000))
     : 0;
 
-  const idx = a * n - (a * (a + 1)) / 2 + (b - a - 1);
   let edge = doc.edges[idx];
   if (!edge || edge.i !== a || edge.j !== b) {
     edge = doc.edges.find(e => e.i === a && e.j === b);
   }
-  if (edge) {
-    edge.score = clamped;
-  } else {
-    doc.edges.push({ i: a, j: b, score: clamped });
-  }
+  if (!edge) return 0;
 
+  edge.score = clamped;
   doc.rawMatrix = null;
   doc.isAsymmetric = false;
   computeGraphMetrics(doc);
@@ -548,7 +475,7 @@ export function addNode(doc, label, position = null) {
   if (doc.nodes.length >= maxItems) {
     throw new Error(`Built-in editor is capped at ${maxItems} items.`);
   }
-  const cleanLabel = String(label || '').trim();
+  const cleanLabel = String(label || '').trim().slice(0, 64);
   if (!cleanLabel) {
     throw new Error('Item label cannot be empty.');
   }
@@ -632,12 +559,27 @@ export function removeNode(doc, index) {
 }
 
 /**
- * Rename a node in place. Returns true if updated.
+ * Rename a node in place (trimmed, max 64 chars). Returns true if updated.
  */
 export function renameNode(doc, index, label) {
   if (!doc || index < 0 || index >= doc.nodes.length) return false;
-  const clean = String(label || '').trim();
+  const clean = String(label || '').trim().slice(0, 64);
   if (!clean) return false;
+  if (doc.nodes[index].label === clean) return false;
   doc.nodes[index].label = clean;
+  return true;
+}
+
+/**
+ * Set or clear a node's manual custom color and update its cached RGB.
+ * Returns true if the color changed.
+ */
+export function setNodeColor(doc, index, color) {
+  if (!doc || index < 0 || index >= doc.nodes.length) return false;
+  const next = typeof color === 'string' && color ? color : null;
+  const node = doc.nodes[index];
+  if (node.customColor === next) return false;
+  node.customColor = next;
+  node.customRgb = next ? hexToRgb(next) : null;
   return true;
 }

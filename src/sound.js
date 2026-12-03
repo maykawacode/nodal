@@ -99,6 +99,18 @@ export class SpotlightBell {
     osc2.frequency.setValueAtTime(freq * 2.0, now);
     osc2.connect(overtoneGain);
 
+    osc1.onended = () => {
+      try {
+        osc1.disconnect();
+        osc2.disconnect();
+        master.disconnect();
+        overtoneGain.disconnect();
+        filter.disconnect();
+      } catch {
+        // Ignore already-disconnected nodes
+      }
+    };
+
     osc1.start(now);
     osc2.start(now);
     osc1.stop(now + 0.72);
