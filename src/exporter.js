@@ -134,9 +134,24 @@ export function exportSvg(doc, physics, width, height, baseName, visibleMask = n
   downloadBlob(`${stem}.svg`, svg, 'image/svg+xml;charset=utf-8');
 }
 
-export function exportPng(canvas, baseName) {
+export function exportPng(canvas, baseName, isTwilight = false) {
   const stem = (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
-  canvas.toBlob(blob => {
+  const out = document.createElement('canvas');
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const ctx = out.getContext('2d');
+  if (isTwilight) {
+    const grad = ctx.createLinearGradient(0, 0, 0, out.height);
+    for (const [stop, color] of PALETTE.twilightStops) {
+      grad.addColorStop(stop, color);
+    }
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = PALETTE.lightBg;
+  }
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, 0, 0);
+  out.toBlob(blob => {
     if (blob) downloadBlob(`${stem}.png`, blob, 'image/png');
   }, 'image/png');
 }

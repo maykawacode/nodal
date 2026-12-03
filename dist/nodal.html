@@ -3428,9 +3428,24 @@ function exportSvg(doc, physics, width, height, baseName, visibleMask = null) {
   downloadBlob(`${stem}.svg`, svg, 'image/svg+xml;charset=utf-8');
 }
 
-function exportPng(canvas, baseName) {
+function exportPng(canvas, baseName, isTwilight = false) {
   const stem = (baseName || 'network').replace(/\.(nodal\.json|netexp\.json|json|csv|tsv)$/i, '');
-  canvas.toBlob(blob => {
+  const out = document.createElement('canvas');
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const ctx = out.getContext('2d');
+  if (isTwilight) {
+    const grad = ctx.createLinearGradient(0, 0, 0, out.height);
+    for (const [stop, color] of PALETTE.twilightStops) {
+      grad.addColorStop(stop, color);
+    }
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = PALETTE.lightBg;
+  }
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, 0, 0);
+  out.toBlob(blob => {
     if (blob) downloadBlob(`${stem}.png`, blob, 'image/png');
   }, 'image/png');
 }
@@ -3585,20 +3600,6 @@ class CanvasRenderer {
     this.width = 800;
     this.height = 600;
     this.dpr = 1;
-    this._twilightGrad = null;
-    this._twilightGradH = 0;
-  }
-
-  _getTwilightFill(height) {
-    if (!this._twilightGrad || this._twilightGradH !== height) {
-      const grad = this.ctx.createLinearGradient(0, 0, 0, height);
-      for (const [stop, color] of PALETTE.twilightStops) {
-        grad.addColorStop(stop, color);
-      }
-      this._twilightGrad = grad;
-      this._twilightGradH = height;
-    }
-    return this._twilightGrad;
   }
 
   resize() {
@@ -3693,9 +3694,8 @@ class CanvasRenderer {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Background (crisp white in Light mode, mellow horizon gradient in Twilight)
-    ctx.fillStyle = view.twilight ? this._getTwilightFill(height) : PALETTE.lightBg;
-    ctx.fillRect(0, 0, width, height);
+    // Clear to transparent so body's GPU-composited Light/Twilight background shows through
+    ctx.clearRect(0, 0, width, height);
 
     // World transform
     ctx.translate(width * 0.5 + view.xpan, height * 0.5 + view.ypan);
@@ -4968,7 +4968,7 @@ function bootApp() {
     spaceDown: false,
     animating: false,
     animateIndex: -1,
-    animateTick: 0,
+    animateLastMs: 0,
     popoverNodeIndex: -1,
     editorFocusIndex: -1,
     editorPairIndex: -1,
@@ -5563,11 +5563,13 @@ function bootApp() {
     return -1;
   }
 
+  const SPOTLIGHT_STEP_MS = 230;
+
   function toggleAnimate() {
     if (!doc) return;
     runtime.animating = !runtime.animating;
     runtime.animateIndex = runtime.animating ? nextVisibleSpotlightIndex(0) : -1;
-    runtime.animateTick = 0;
+    runtime.animateLastMs = performance.now();
     if (runtime.animating && runtime.animateIndex >= 0) {
       spotlightBell.unlock();
       spotlightBell.ring(doc.nodes[runtime.animateIndex], doc);
@@ -5872,7 +5874,7 @@ function bootApp() {
   });
   els.expPng.addEventListener('click', () => {
     if (!doc) return;
-    exportPng(canvas, displayFileName);
+    exportPng(canvas, displayFileName, Boolean(doc.view.twilight));
     showToast('Exported PNG image');
   });
   els.expPdf.addEventListener('click', () => {
@@ -6139,15 +6141,15 @@ function bootApp() {
     }
   }
 
-  function frame() {
+  function frame(now) {
     if (doc) {
       const holdEnergy = runtime.draggingIndex !== -1 || (runtime.panning && runtime.shookDuringPan);
       physics.step({ cool: !holdEnergy });
 
       if (runtime.animating && doc.nodes.length > 0) {
-        runtime.animateTick++;
-        if (runtime.animateTick >= 22) {
-          runtime.animateTick = 0;
+        const tNow = Number.isFinite(now) ? now : performance.now();
+        if (tNow - runtime.animateLastMs >= SPOTLIGHT_STEP_MS) {
+          runtime.animateLastMs = tNow;
           const nextIdx = nextVisibleSpotlightIndex((runtime.animateIndex + 1) % doc.nodes.length);
           runtime.animateIndex = nextIdx;
           if (nextIdx >= 0) spotlightBell.ring(doc.nodes[nextIdx], doc);

@@ -129,7 +129,7 @@ export function bootApp() {
     spaceDown: false,
     animating: false,
     animateIndex: -1,
-    animateTick: 0,
+    animateLastMs: 0,
     popoverNodeIndex: -1,
     editorFocusIndex: -1,
     editorPairIndex: -1,
@@ -724,11 +724,13 @@ export function bootApp() {
     return -1;
   }
 
+  const SPOTLIGHT_STEP_MS = 230;
+
   function toggleAnimate() {
     if (!doc) return;
     runtime.animating = !runtime.animating;
     runtime.animateIndex = runtime.animating ? nextVisibleSpotlightIndex(0) : -1;
-    runtime.animateTick = 0;
+    runtime.animateLastMs = performance.now();
     if (runtime.animating && runtime.animateIndex >= 0) {
       spotlightBell.unlock();
       spotlightBell.ring(doc.nodes[runtime.animateIndex], doc);
@@ -1033,7 +1035,7 @@ export function bootApp() {
   });
   els.expPng.addEventListener('click', () => {
     if (!doc) return;
-    exportPng(canvas, displayFileName);
+    exportPng(canvas, displayFileName, Boolean(doc.view.twilight));
     showToast('Exported PNG image');
   });
   els.expPdf.addEventListener('click', () => {
@@ -1300,15 +1302,15 @@ export function bootApp() {
     }
   }
 
-  function frame() {
+  function frame(now) {
     if (doc) {
       const holdEnergy = runtime.draggingIndex !== -1 || (runtime.panning && runtime.shookDuringPan);
       physics.step({ cool: !holdEnergy });
 
       if (runtime.animating && doc.nodes.length > 0) {
-        runtime.animateTick++;
-        if (runtime.animateTick >= 22) {
-          runtime.animateTick = 0;
+        const tNow = Number.isFinite(now) ? now : performance.now();
+        if (tNow - runtime.animateLastMs >= SPOTLIGHT_STEP_MS) {
+          runtime.animateLastMs = tNow;
           const nextIdx = nextVisibleSpotlightIndex((runtime.animateIndex + 1) % doc.nodes.length);
           runtime.animateIndex = nextIdx;
           if (nextIdx >= 0) spotlightBell.ring(doc.nodes[nextIdx], doc);
