@@ -76,9 +76,9 @@ export function bootApp() {
     scrubberLowHandle: document.getElementById('scrubber-low-handle'),
     scrubberHighHandle: document.getElementById('scrubber-high-handle'),
     btnFit: document.getElementById('btn-fit'),
-    onboardingStrip: document.getElementById('onboarding-strip'),
-    onboardingTable: document.getElementById('onboarding-table'),
-    onboardingDismiss: document.getElementById('onboarding-dismiss'),
+    whisperLine: document.getElementById('whisper-line'),
+    whisperText: document.getElementById('whisper-text'),
+    whisperDismiss: document.getElementById('whisper-dismiss'),
     welcomeOverlay: document.getElementById('welcome-overlay'),
     welcomeTitle: document.getElementById('welcome-title'),
     btnLoadStarter: document.getElementById('btn-load-starter'),
@@ -111,6 +111,8 @@ export function bootApp() {
   let showHelp = false;
   let recoveryTimer = null;
   let toastTimer = null;
+  let whisperTimer = null;
+  let whisperKey = null;
 
   const runtime = {
     draggingIndex: -1,
@@ -205,12 +207,30 @@ export function bootApp() {
     if (snap) applyHistorySnapshot(snap, 'Redid change');
   }
 
-  // --- Toast helper ---
+  // --- Toast & Whisper Line helpers ---
   function showToast(msg, ms = 2600) {
     els.toast.textContent = msg;
     els.toast.classList.add('visible');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => els.toast.classList.remove('visible'), ms);
+  }
+
+  function showWhisper(msg, { isError = true, key = null, persist = false, ms = 5200 } = {}) {
+    whisperKey = key;
+    els.whisperText.textContent = msg;
+    els.whisperLine.classList.toggle('is-error', Boolean(isError));
+    els.whisperLine.classList.remove('hidden');
+    clearTimeout(whisperTimer);
+    if (!persist) {
+      whisperTimer = setTimeout(() => hideWhisper(), ms);
+    }
+  }
+
+  function hideWhisper(onlyKey = null) {
+    if (onlyKey && whisperKey !== onlyKey) return;
+    clearTimeout(whisperTimer);
+    whisperKey = null;
+    els.whisperLine.classList.add('hidden');
   }
 
   // --- Dirty / Recovery helpers ---
@@ -293,7 +313,7 @@ export function bootApp() {
 
     dirty = isDirty;
     els.welcomeOverlay.classList.add('hidden');
-    hideOnboardingStrip();
+    hideWhisper();
     els.btnTable.disabled = false;
     els.btnSave.disabled = false;
     els.btnExport.disabled = false;
@@ -443,6 +463,8 @@ export function bootApp() {
       syncChromeFromDoc();
       markDirty();
     },
+    onWhisper: (msg, opts) => showWhisper(msg, opts),
+    onClearWhisper: key => hideWhisper(key),
     onUnlockAll: () => unpinAllItems(),
   });
 
@@ -585,40 +607,34 @@ export function bootApp() {
         );
       }
     } catch (err) {
-      showToast(`Could not open file: ${err.message}`, 4200);
+      showWhisper(`Could not open file: ${err.message}`, { isError: true });
     }
   }
 
   async function handleSave({ forceSaveAs = false } = {}) {
     if (!doc) return;
-    physics.syncToNodes(doc.nodes);
-    const json = serializeDocument(doc);
-    const res = await saveProjectFile(json, displayFileName, { forceSaveAs });
-    if (res.mode === 'saved') {
-      displayFileName = res.fileName;
-      clearDirty();
-      syncChromeFromDoc();
-      showToast(`Saved ${res.fileName}`);
-    } else if (res.mode === 'downloaded') {
-      // Honest browser download semantics (never mark in-place saved)
-      showToast(`Download started — ${res.fileName}`);
+    try {
+      physics.syncToNodes(doc.nodes);
+      const json = serializeDocument(doc);
+      const res = await saveProjectFile(json, displayFileName, { forceSaveAs });
+      if (res.mode === 'saved') {
+        displayFileName = res.fileName;
+        clearDirty();
+        syncChromeFromDoc();
+        showToast(`Saved ${res.fileName}`);
+      } else if (res.mode === 'downloaded') {
+        // Honest browser download semantics (never mark in-place saved)
+        showToast(`Download started — ${res.fileName}`);
+      }
+    } catch (err) {
+      showWhisper(`Could not save file: ${err.message}`, { isError: true });
     }
-  }
-
-  function showOnboardingStrip(canEditMatrix) {
-    els.onboardingTable.classList.toggle('hidden', !canEditMatrix);
-    els.onboardingStrip.classList.remove('hidden');
-  }
-
-  function hideOnboardingStrip() {
-    els.onboardingStrip.classList.add('hidden');
   }
 
   function handleLoadStarter() {
     clearActiveHandle();
     const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
     loadDocument(starterDoc, STARTER_DATASET_NAME, { warmStart: true, isDirty: false });
-    showOnboardingStrip(true);
     showToast('Loaded Kitchen Staples (30 items) — click Table to edit scores');
   }
 
@@ -626,13 +642,11 @@ export function bootApp() {
     clearActiveHandle();
     const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
     loadDocument(sampleDoc, SAMPLE_DATASET_NAME, { warmStart: true, isDirty: false });
-    showOnboardingStrip(false);
     showToast(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
   }
 
   function startNewNetwork() {
     clearActiveHandle();
-    hideOnboardingStrip();
     const blank = createBlankDocument('');
     loadDocument(blank, 'Untitled', { warmStart: true, isDirty: false });
     inspectorPanel.open({ scores: true });
@@ -1002,14 +1016,9 @@ export function bootApp() {
   els.btnWelcomeNew.addEventListener('click', startNewNetwork);
   els.btnLoadStarter.addEventListener('click', handleLoadStarter);
   els.btnTable.addEventListener('click', () => {
-    hideOnboardingStrip();
     inspectorPanel.toggleScores();
   });
-  els.onboardingTable.addEventListener('click', () => {
-    hideOnboardingStrip();
-    inspectorPanel.open({ scores: true });
-  });
-  els.onboardingDismiss.addEventListener('click', hideOnboardingStrip);
+  els.whisperDismiss.addEventListener('click', () => hideWhisper());
   els.btnOpen.addEventListener('click', handleOpenFile);
   els.btnWelcomeOpen.addEventListener('click', handleOpenFile);
   els.btnWelcomeTemplate.addEventListener('click', () => {
@@ -1128,7 +1137,7 @@ export function bootApp() {
         showToast(`Opened ${file.name} (${imported.nodes.length} items)`);
       }
     } catch (err) {
-      showToast(`Import failed: ${err.message}`, 4200);
+      showWhisper(`Import failed: ${err.message}`, { isError: true });
     }
   });
 
@@ -1190,6 +1199,7 @@ export function bootApp() {
       if (!els.confirmOverlay.classList.contains('hidden')) { closeConfirmDialog(); return; }
       if (runtime.popoverNodeIndex !== -1) { closePopover(); return; }
       if (!els.exportMenu.classList.contains('hidden')) { els.exportMenu.classList.add('hidden'); return; }
+      if (!els.whisperLine.classList.contains('hidden')) { hideWhisper(); return; }
       if (showHelp) { toggleHelpOverlay(); return; }
       if (inspectorPanel.hasActiveFilter()) { inspectorPanel.clearFilter(); return; }
       return;

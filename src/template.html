@@ -50,7 +50,6 @@
     <div class="sidebar-head">
       <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
     </div>
-    <div id="sidebar-cap-notice" class="sidebar-cap-notice hidden"></div>
     <div id="sidebar-table-wrap" class="sidebar-table-wrap"></div>
   </aside>
 
@@ -132,11 +131,10 @@
     </div>
   </footer>
 
-  <!-- Quiet Onboarding Whisper Strip (shown on examples, dismissible) -->
-  <div id="onboarding-strip" class="onboarding-strip hidden" role="note">
-    <span id="onboarding-text">Drag any item · Double-click two items to pin and stretch · Shake the canvas to re-settle</span>
-    <button id="onboarding-table" class="onboarding-action hidden" type="button">Open Table</button>
-    <button id="onboarding-dismiss" class="onboarding-close" type="button" aria-label="Dismiss tip">×</button>
+  <!-- Whisper Line (Errors & Constraints) -->
+  <div id="whisper-line" class="whisper-line hidden" role="alert" aria-live="polite">
+    <span id="whisper-text"></span>
+    <button id="whisper-dismiss" class="whisper-close" type="button" aria-label="Dismiss message">×</button>
   </div>
 
   <!-- Welcome / Empty Screen -->

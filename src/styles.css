@@ -497,22 +497,6 @@ body.twilight .sidebar-scores-btn.active {
 }
 .inspector-mini-btn:hover { color: var(--drawer-text); }
 
-.sidebar-cap-notice {
-  flex-shrink: 0;
-  width: var(--item-col-w);
-  padding: 5px 7px;
-  border-radius: 4px;
-  background: rgba(78, 147, 184, 0.14);
-  border: 1px solid rgba(78, 147, 184, 0.34);
-  color: var(--drawer-text);
-  font-size: 10.5px;
-  line-height: 1.35;
-}
-body.twilight .sidebar-cap-notice {
-  background: rgba(120, 183, 219, 0.14);
-  border-color: rgba(120, 183, 219, 0.32);
-}
-
 .sidebar-table-wrap {
   flex: 1;
   min-height: 0;
@@ -1018,8 +1002,8 @@ body.twilight .help-overlay kbd {
   color: var(--linen);
 }
 
-/* Quiet Onboarding Whisper Strip */
-.onboarding-strip {
+/* Whisper Line (Errors & Notices) */
+.whisper-line {
   position: fixed;
   top: 46px;
   left: 50%;
@@ -1035,41 +1019,36 @@ body.twilight .help-overlay kbd {
   border-radius: 999px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
   font-size: 11px;
-  z-index: 22;
+  z-index: 26;
 }
-.onboarding-strip.hidden { display: none; }
-body.twilight .onboarding-strip {
+.whisper-line.hidden { display: none; }
+.whisper-line.is-error {
+  border-color: #B93D3D;
+  background: #F9ECEC;
+  color: #7D2323;
+}
+body.twilight .whisper-line {
   background: var(--drawer-bg);
   color: var(--drawer-text);
   border-color: var(--drawer-border);
 }
-
-.onboarding-action {
-  background: var(--dark-gray);
-  color: var(--linen);
-  border: none;
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 10.5px;
-  font-family: inherit;
-  cursor: pointer;
-  flex-shrink: 0;
+body.twilight .whisper-line.is-error {
+  background: #44282C;
+  border-color: #B93D3D;
+  color: #F6D2D2;
 }
-.onboarding-action:hover { background: var(--bokraa); }
-.onboarding-action.hidden { display: none; }
-body.twilight .onboarding-action { background: var(--linen); color: var(--bokraa); }
 
-.onboarding-close {
+.whisper-close {
   background: none;
   border: none;
-  color: var(--dark-gray);
+  color: inherit;
+  opacity: 0.7;
   font-size: 14px;
   line-height: 1;
   padding: 0 2px;
   cursor: pointer;
 }
-.onboarding-close:hover { color: var(--bokraa); }
-body.twilight .onboarding-close { color: var(--nickel); }
+.whisper-close:hover { opacity: 1; }
 
 /* Welcome Empty State (keeps warm sans-serif landing card typography) */
 .welcome-overlay {
@@ -1404,7 +1383,7 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
 
 /* Clean full-bleed vector-friendly print / PDF output */
 @media print {
-  .top-bar, .bottom-bar, .inspector, .help-overlay, .onboarding-strip, .welcome-overlay,
+  .top-bar, .bottom-bar, .inspector, .help-overlay, .whisper-line, .welcome-overlay,
   .node-popover, .confirm-overlay, .drop-overlay, .toast {
     display: none !important;
   }

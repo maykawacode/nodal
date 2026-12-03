@@ -120,7 +120,6 @@ export class InspectorPanel {
       toggleBtn: document.getElementById('btn-inspector'),
       tableBtn: document.getElementById('btn-table'),
       search: document.getElementById('inspector-search'),
-      capNotice: document.getElementById('sidebar-cap-notice'),
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
 
@@ -147,6 +146,7 @@ export class InspectorPanel {
     this._cancelPendingPin();
     this.openState = false;
     this._syncOpenClasses();
+    this.cb.onClearWhisper?.('score-cap');
     this.cb.onFocusChange?.(-1, -1);
   }
 
@@ -274,11 +274,15 @@ export class InspectorPanel {
         const idx = Number(delBtn.dataset.delRow);
         if (!Number.isInteger(idx) || doc.nodes.length <= 2) return;
         this._cancelPendingPin();
-        this.cb.onBeforeMutateStructure?.();
-        removeNode(doc, idx);
-        this.cb.onMutateStructure?.();
-        this.render({ forceRebuild: true });
-        this.cb.onFocusChange?.(-1, -1);
+        try {
+          this.cb.onBeforeMutateStructure?.();
+          removeNode(doc, idx);
+          this.cb.onMutateStructure?.();
+          this.render({ forceRebuild: true });
+          this.cb.onFocusChange?.(-1, -1);
+        } catch (err) {
+          this.cb.onWhisper?.(err.message, { isError: true });
+        }
         return;
       }
 
@@ -605,11 +609,12 @@ export class InspectorPanel {
     this._unlockAllBtnEl = null;
 
     if (this.scoresOpen && model.overScoreCap) {
-      this.els.capNotice.textContent =
-        `Filter to ${APP_CONFIG.maxInlineEditorItems} or fewer items to show scores.`;
-      this.els.capNotice.classList.remove('hidden');
+      this.cb.onWhisper?.(
+        `Filter to ${APP_CONFIG.maxInlineEditorItems} or fewer items to show scores.`,
+        { key: 'score-cap', isError: true, persist: true }
+      );
     } else {
-      this.els.capNotice.classList.add('hidden');
+      this.cb.onClearWhisper?.('score-cap');
     }
 
     this._syncPanelWidth(doc, showScores);
@@ -809,12 +814,16 @@ export class InspectorPanel {
       const commitAdd = () => {
         const label = addInput.value.trim();
         if (!label || doc.nodes.length >= APP_CONFIG.maxInlineEditorItems) return;
-        this.cb.onBeforeMutateStructure?.();
-        const pos = this.cb.getSpawnPosition?.(doc.nodes.length) || null;
-        addNode(doc, label, pos);
-        this.cb.onMutateStructure?.();
-        this.render({ forceRebuild: true });
-        this.focusAddInput();
+        try {
+          this.cb.onBeforeMutateStructure?.();
+          const pos = this.cb.getSpawnPosition?.(doc.nodes.length) || null;
+          addNode(doc, label, pos);
+          this.cb.onMutateStructure?.();
+          this.render({ forceRebuild: true });
+          this.focusAddInput();
+        } catch (err) {
+          this.cb.onWhisper?.(err.message, { isError: true });
+        }
       };
 
       addBtn.addEventListener('click', commitAdd);

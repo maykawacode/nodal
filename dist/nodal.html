@@ -505,22 +505,6 @@ body.twilight .sidebar-scores-btn.active {
 }
 .inspector-mini-btn:hover { color: var(--drawer-text); }
 
-.sidebar-cap-notice {
-  flex-shrink: 0;
-  width: var(--item-col-w);
-  padding: 5px 7px;
-  border-radius: 4px;
-  background: rgba(78, 147, 184, 0.14);
-  border: 1px solid rgba(78, 147, 184, 0.34);
-  color: var(--drawer-text);
-  font-size: 10.5px;
-  line-height: 1.35;
-}
-body.twilight .sidebar-cap-notice {
-  background: rgba(120, 183, 219, 0.14);
-  border-color: rgba(120, 183, 219, 0.32);
-}
-
 .sidebar-table-wrap {
   flex: 1;
   min-height: 0;
@@ -1026,8 +1010,8 @@ body.twilight .help-overlay kbd {
   color: var(--linen);
 }
 
-/* Quiet Onboarding Whisper Strip */
-.onboarding-strip {
+/* Whisper Line (Errors & Notices) */
+.whisper-line {
   position: fixed;
   top: 46px;
   left: 50%;
@@ -1043,41 +1027,36 @@ body.twilight .help-overlay kbd {
   border-radius: 999px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
   font-size: 11px;
-  z-index: 22;
+  z-index: 26;
 }
-.onboarding-strip.hidden { display: none; }
-body.twilight .onboarding-strip {
+.whisper-line.hidden { display: none; }
+.whisper-line.is-error {
+  border-color: #B93D3D;
+  background: #F9ECEC;
+  color: #7D2323;
+}
+body.twilight .whisper-line {
   background: var(--drawer-bg);
   color: var(--drawer-text);
   border-color: var(--drawer-border);
 }
-
-.onboarding-action {
-  background: var(--dark-gray);
-  color: var(--linen);
-  border: none;
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 10.5px;
-  font-family: inherit;
-  cursor: pointer;
-  flex-shrink: 0;
+body.twilight .whisper-line.is-error {
+  background: #44282C;
+  border-color: #B93D3D;
+  color: #F6D2D2;
 }
-.onboarding-action:hover { background: var(--bokraa); }
-.onboarding-action.hidden { display: none; }
-body.twilight .onboarding-action { background: var(--linen); color: var(--bokraa); }
 
-.onboarding-close {
+.whisper-close {
   background: none;
   border: none;
-  color: var(--dark-gray);
+  color: inherit;
+  opacity: 0.7;
   font-size: 14px;
   line-height: 1;
   padding: 0 2px;
   cursor: pointer;
 }
-.onboarding-close:hover { color: var(--bokraa); }
-body.twilight .onboarding-close { color: var(--nickel); }
+.whisper-close:hover { opacity: 1; }
 
 /* Welcome Empty State (keeps warm sans-serif landing card typography) */
 .welcome-overlay {
@@ -1412,7 +1391,7 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
 
 /* Clean full-bleed vector-friendly print / PDF output */
 @media print {
-  .top-bar, .bottom-bar, .inspector, .help-overlay, .onboarding-strip, .welcome-overlay,
+  .top-bar, .bottom-bar, .inspector, .help-overlay, .whisper-line, .welcome-overlay,
   .node-popover, .confirm-overlay, .drop-overlay, .toast {
     display: none !important;
   }
@@ -1468,7 +1447,6 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
     <div class="sidebar-head">
       <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
     </div>
-    <div id="sidebar-cap-notice" class="sidebar-cap-notice hidden"></div>
     <div id="sidebar-table-wrap" class="sidebar-table-wrap"></div>
   </aside>
 
@@ -1550,11 +1528,10 @@ body.twilight .confirm-card .pill-btn:hover { background: #3E3B38; }
     </div>
   </footer>
 
-  <!-- Quiet Onboarding Whisper Strip (shown on examples, dismissible) -->
-  <div id="onboarding-strip" class="onboarding-strip hidden" role="note">
-    <span id="onboarding-text">Drag any item · Double-click two items to pin and stretch · Shake the canvas to re-settle</span>
-    <button id="onboarding-table" class="onboarding-action hidden" type="button">Open Table</button>
-    <button id="onboarding-dismiss" class="onboarding-close" type="button" aria-label="Dismiss tip">×</button>
+  <!-- Whisper Line (Errors & Constraints) -->
+  <div id="whisper-line" class="whisper-line hidden" role="alert" aria-live="polite">
+    <span id="whisper-text"></span>
+    <button id="whisper-dismiss" class="whisper-close" type="button" aria-label="Dismiss message">×</button>
   </div>
 
   <!-- Welcome / Empty Screen -->
@@ -4079,7 +4056,6 @@ class InspectorPanel {
       toggleBtn: document.getElementById('btn-inspector'),
       tableBtn: document.getElementById('btn-table'),
       search: document.getElementById('inspector-search'),
-      capNotice: document.getElementById('sidebar-cap-notice'),
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
 
@@ -4106,6 +4082,7 @@ class InspectorPanel {
     this._cancelPendingPin();
     this.openState = false;
     this._syncOpenClasses();
+    this.cb.onClearWhisper?.('score-cap');
     this.cb.onFocusChange?.(-1, -1);
   }
 
@@ -4233,11 +4210,15 @@ class InspectorPanel {
         const idx = Number(delBtn.dataset.delRow);
         if (!Number.isInteger(idx) || doc.nodes.length <= 2) return;
         this._cancelPendingPin();
-        this.cb.onBeforeMutateStructure?.();
-        removeNode(doc, idx);
-        this.cb.onMutateStructure?.();
-        this.render({ forceRebuild: true });
-        this.cb.onFocusChange?.(-1, -1);
+        try {
+          this.cb.onBeforeMutateStructure?.();
+          removeNode(doc, idx);
+          this.cb.onMutateStructure?.();
+          this.render({ forceRebuild: true });
+          this.cb.onFocusChange?.(-1, -1);
+        } catch (err) {
+          this.cb.onWhisper?.(err.message, { isError: true });
+        }
         return;
       }
 
@@ -4564,11 +4545,12 @@ class InspectorPanel {
     this._unlockAllBtnEl = null;
 
     if (this.scoresOpen && model.overScoreCap) {
-      this.els.capNotice.textContent =
-        `Filter to ${APP_CONFIG.maxInlineEditorItems} or fewer items to show scores.`;
-      this.els.capNotice.classList.remove('hidden');
+      this.cb.onWhisper?.(
+        `Filter to ${APP_CONFIG.maxInlineEditorItems} or fewer items to show scores.`,
+        { key: 'score-cap', isError: true, persist: true }
+      );
     } else {
-      this.els.capNotice.classList.add('hidden');
+      this.cb.onClearWhisper?.('score-cap');
     }
 
     this._syncPanelWidth(doc, showScores);
@@ -4768,12 +4750,16 @@ class InspectorPanel {
       const commitAdd = () => {
         const label = addInput.value.trim();
         if (!label || doc.nodes.length >= APP_CONFIG.maxInlineEditorItems) return;
-        this.cb.onBeforeMutateStructure?.();
-        const pos = this.cb.getSpawnPosition?.(doc.nodes.length) || null;
-        addNode(doc, label, pos);
-        this.cb.onMutateStructure?.();
-        this.render({ forceRebuild: true });
-        this.focusAddInput();
+        try {
+          this.cb.onBeforeMutateStructure?.();
+          const pos = this.cb.getSpawnPosition?.(doc.nodes.length) || null;
+          addNode(doc, label, pos);
+          this.cb.onMutateStructure?.();
+          this.render({ forceRebuild: true });
+          this.focusAddInput();
+        } catch (err) {
+          this.cb.onWhisper?.(err.message, { isError: true });
+        }
       };
 
       addBtn.addEventListener('click', commitAdd);
@@ -4915,9 +4901,9 @@ function bootApp() {
     scrubberLowHandle: document.getElementById('scrubber-low-handle'),
     scrubberHighHandle: document.getElementById('scrubber-high-handle'),
     btnFit: document.getElementById('btn-fit'),
-    onboardingStrip: document.getElementById('onboarding-strip'),
-    onboardingTable: document.getElementById('onboarding-table'),
-    onboardingDismiss: document.getElementById('onboarding-dismiss'),
+    whisperLine: document.getElementById('whisper-line'),
+    whisperText: document.getElementById('whisper-text'),
+    whisperDismiss: document.getElementById('whisper-dismiss'),
     welcomeOverlay: document.getElementById('welcome-overlay'),
     welcomeTitle: document.getElementById('welcome-title'),
     btnLoadStarter: document.getElementById('btn-load-starter'),
@@ -4950,6 +4936,8 @@ function bootApp() {
   let showHelp = false;
   let recoveryTimer = null;
   let toastTimer = null;
+  let whisperTimer = null;
+  let whisperKey = null;
 
   const runtime = {
     draggingIndex: -1,
@@ -5044,12 +5032,30 @@ function bootApp() {
     if (snap) applyHistorySnapshot(snap, 'Redid change');
   }
 
-  // --- Toast helper ---
+  // --- Toast & Whisper Line helpers ---
   function showToast(msg, ms = 2600) {
     els.toast.textContent = msg;
     els.toast.classList.add('visible');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => els.toast.classList.remove('visible'), ms);
+  }
+
+  function showWhisper(msg, { isError = true, key = null, persist = false, ms = 5200 } = {}) {
+    whisperKey = key;
+    els.whisperText.textContent = msg;
+    els.whisperLine.classList.toggle('is-error', Boolean(isError));
+    els.whisperLine.classList.remove('hidden');
+    clearTimeout(whisperTimer);
+    if (!persist) {
+      whisperTimer = setTimeout(() => hideWhisper(), ms);
+    }
+  }
+
+  function hideWhisper(onlyKey = null) {
+    if (onlyKey && whisperKey !== onlyKey) return;
+    clearTimeout(whisperTimer);
+    whisperKey = null;
+    els.whisperLine.classList.add('hidden');
   }
 
   // --- Dirty / Recovery helpers ---
@@ -5132,7 +5138,7 @@ function bootApp() {
 
     dirty = isDirty;
     els.welcomeOverlay.classList.add('hidden');
-    hideOnboardingStrip();
+    hideWhisper();
     els.btnTable.disabled = false;
     els.btnSave.disabled = false;
     els.btnExport.disabled = false;
@@ -5282,6 +5288,8 @@ function bootApp() {
       syncChromeFromDoc();
       markDirty();
     },
+    onWhisper: (msg, opts) => showWhisper(msg, opts),
+    onClearWhisper: key => hideWhisper(key),
     onUnlockAll: () => unpinAllItems(),
   });
 
@@ -5424,40 +5432,34 @@ function bootApp() {
         );
       }
     } catch (err) {
-      showToast(`Could not open file: ${err.message}`, 4200);
+      showWhisper(`Could not open file: ${err.message}`, { isError: true });
     }
   }
 
   async function handleSave({ forceSaveAs = false } = {}) {
     if (!doc) return;
-    physics.syncToNodes(doc.nodes);
-    const json = serializeDocument(doc);
-    const res = await saveProjectFile(json, displayFileName, { forceSaveAs });
-    if (res.mode === 'saved') {
-      displayFileName = res.fileName;
-      clearDirty();
-      syncChromeFromDoc();
-      showToast(`Saved ${res.fileName}`);
-    } else if (res.mode === 'downloaded') {
-      // Honest browser download semantics (never mark in-place saved)
-      showToast(`Download started — ${res.fileName}`);
+    try {
+      physics.syncToNodes(doc.nodes);
+      const json = serializeDocument(doc);
+      const res = await saveProjectFile(json, displayFileName, { forceSaveAs });
+      if (res.mode === 'saved') {
+        displayFileName = res.fileName;
+        clearDirty();
+        syncChromeFromDoc();
+        showToast(`Saved ${res.fileName}`);
+      } else if (res.mode === 'downloaded') {
+        // Honest browser download semantics (never mark in-place saved)
+        showToast(`Download started — ${res.fileName}`);
+      }
+    } catch (err) {
+      showWhisper(`Could not save file: ${err.message}`, { isError: true });
     }
-  }
-
-  function showOnboardingStrip(canEditMatrix) {
-    els.onboardingTable.classList.toggle('hidden', !canEditMatrix);
-    els.onboardingStrip.classList.remove('hidden');
-  }
-
-  function hideOnboardingStrip() {
-    els.onboardingStrip.classList.add('hidden');
   }
 
   function handleLoadStarter() {
     clearActiveHandle();
     const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
     loadDocument(starterDoc, STARTER_DATASET_NAME, { warmStart: true, isDirty: false });
-    showOnboardingStrip(true);
     showToast('Loaded Kitchen Staples (30 items) — click Table to edit scores');
   }
 
@@ -5465,13 +5467,11 @@ function bootApp() {
     clearActiveHandle();
     const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
     loadDocument(sampleDoc, SAMPLE_DATASET_NAME, { warmStart: true, isDirty: false });
-    showOnboardingStrip(false);
     showToast(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
   }
 
   function startNewNetwork() {
     clearActiveHandle();
-    hideOnboardingStrip();
     const blank = createBlankDocument('');
     loadDocument(blank, 'Untitled', { warmStart: true, isDirty: false });
     inspectorPanel.open({ scores: true });
@@ -5841,14 +5841,9 @@ function bootApp() {
   els.btnWelcomeNew.addEventListener('click', startNewNetwork);
   els.btnLoadStarter.addEventListener('click', handleLoadStarter);
   els.btnTable.addEventListener('click', () => {
-    hideOnboardingStrip();
     inspectorPanel.toggleScores();
   });
-  els.onboardingTable.addEventListener('click', () => {
-    hideOnboardingStrip();
-    inspectorPanel.open({ scores: true });
-  });
-  els.onboardingDismiss.addEventListener('click', hideOnboardingStrip);
+  els.whisperDismiss.addEventListener('click', () => hideWhisper());
   els.btnOpen.addEventListener('click', handleOpenFile);
   els.btnWelcomeOpen.addEventListener('click', handleOpenFile);
   els.btnWelcomeTemplate.addEventListener('click', () => {
@@ -5967,7 +5962,7 @@ function bootApp() {
         showToast(`Opened ${file.name} (${imported.nodes.length} items)`);
       }
     } catch (err) {
-      showToast(`Import failed: ${err.message}`, 4200);
+      showWhisper(`Import failed: ${err.message}`, { isError: true });
     }
   });
 
@@ -6029,6 +6024,7 @@ function bootApp() {
       if (!els.confirmOverlay.classList.contains('hidden')) { closeConfirmDialog(); return; }
       if (runtime.popoverNodeIndex !== -1) { closePopover(); return; }
       if (!els.exportMenu.classList.contains('hidden')) { els.exportMenu.classList.add('hidden'); return; }
+      if (!els.whisperLine.classList.contains('hidden')) { hideWhisper(); return; }
       if (showHelp) { toggleHelpOverlay(); return; }
       if (inspectorPanel.hasActiveFilter()) { inspectorPanel.clearFilter(); return; }
       return;
