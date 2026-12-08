@@ -80,15 +80,21 @@ export function getNodeRgb(node, view) {
 }
 
 /**
- * Resolve a node's world-space diameter (with zoom floor in uniform-size mode).
+ * Resolve a node's world-space diameter honoring view.minNodeSize and uniform-size zoom floor.
  */
 export function getNodeDiameter(node, view) {
+  const minSize = Number.isFinite(view?.minNodeSize)
+    ? Math.max(6, Math.min(48, view.minNodeSize))
+    : PHYSICS_DEFAULTS.minNodeSize;
   if (view && view.uniformSize) {
-    const base = PHYSICS_DEFAULTS.minNodeSize;
     const z = view.zoom || 1;
-    return z < 0.55 ? base / z : base;
+    return z < 0.55 ? minSize / z : minSize;
   }
-  return node.autoDiameter || PHYSICS_DEFAULTS.minNodeSize;
+  if (Number.isFinite(node.importanceNorm)) {
+    const maxSize = Math.max(minSize, PHYSICS_DEFAULTS.maxNodeSize);
+    return minSize + node.importanceNorm * (maxSize - minSize);
+  }
+  return Math.max(minSize, node.autoDiameter || minSize);
 }
 
 /**
@@ -99,20 +105,22 @@ export function scoreToEdgeWeight(score) {
   return minEdgeWeight + score * (maxEdgeWeight - minEdgeWeight);
 }
 
+export const NODE_LABEL_FONT_FAMILY =
+  '"SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace';
+
 const LIGHT_THEME_VISUALS = {
   neutralEdgeHex: '#A8A59E',
   neutralEdgeRgb: '168,165,158',
   neutralEdgeAlpha: 0.28,
-  hoverEdgeAlpha: 0.38,
-  highlightEdgeAlpha: 0.68,
-  nodeBaseAlpha: 0.72,
-  nodeHoverAlpha: 0.86,
+  hoverEdgeAlpha: 0.48,
+  highlightEdgeAlpha: 0.80,
+  nodeBaseAlpha: 0.76,
+  nodeHoverAlpha: 0.88,
   nodeActiveAlpha: 0.92,
   defaultBorderStroke: 'rgba(255,255,255,0.92)',
   selectedBorderStroke: 'rgba(20,20,20,0.92)',
   selectedBorderHex: '#141414',
-  labelFill: '#1E1D1B',
-  labelHaloStroke: 'rgba(255,255,255,0.88)',
+  labelFill: '#141414',
 };
 
 const TWILIGHT_THEME_VISUALS = {
@@ -121,14 +129,13 @@ const TWILIGHT_THEME_VISUALS = {
   neutralEdgeAlpha: 0.24,
   hoverEdgeAlpha: 0.44,
   highlightEdgeAlpha: 0.78,
-  nodeBaseAlpha: 0.78,
-  nodeHoverAlpha: 0.88,
-  nodeActiveAlpha: 0.92,
+  nodeBaseAlpha: 0.62,
+  nodeHoverAlpha: 0.72,
+  nodeActiveAlpha: 0.76,
   defaultBorderStroke: 'rgba(255,255,255,0.92)',
   selectedBorderStroke: 'rgba(242,239,232,0.95)',
   selectedBorderHex: '#F2EFE8',
-  labelFill: '#F2EFE8',
-  labelHaloStroke: 'rgba(24,28,39,0.84)',
+  labelFill: '#F4F1EA',
 };
 
 export function getThemeVisuals(isTwilight) {

@@ -32,25 +32,26 @@ export const PALETTE = {
 };
 
 // Multi-stop node importance color ramp (peripheral -> strongest hub):
-// Cerulean -> Cobalt Indigo -> Plum -> Tangerine (crisp cool-to-warm, no green skew)
+// Luminous Cerulean -> Periwinkle Indigo -> Orchid Plum -> Warm Tangerine
+// Tuned for >= 8.0:1 (WCAG AAA) black-text contrast even on pinned nodes (0.92 alpha), no green skew.
 export const NODE_COLOR_RAMP = [
-  [0.0, '#4E93B8'],  // cerulean blue
-  [0.36, '#5E72C4'], // cobalt indigo
-  [0.70, '#B05D96'], // plum
-  [1.0, '#E87C3E'],  // warm tangerine
+  [0.0, '#76B8DC'],  // sky cerulean
+  [0.36, '#8DA2EA'], // periwinkle indigo
+  [0.70, '#D48EC0'], // orchid plum
+  [1.0, '#F49D62'],  // warm tangerine
 ];
 
-// Custom color swatches for manual node tagging (2016 next-iteration wishlist)
+// Custom color swatches for manual node tagging (all >= 7.4:1 contrast with black labels)
 export const NODE_COLOR_SWATCHES = [
-  '#E07A38', // warm amber
-  '#D94F4F', // coral red
-  '#C49A2B', // ochre gold
-  '#5BA352', // leaf green
-  '#2E9E8B', // teal
-  '#3B82C4', // cobalt blue
-  '#7D5EC6', // violet
-  '#C45C9B', // magenta
-  '#6E6A63', // warm slate
+  '#F29C5E', // warm amber
+  '#F08484', // coral red
+  '#DFBC5A', // ochre gold
+  '#88C77E', // leaf green
+  '#66C2B2', // teal
+  '#79B1E4', // sky cobalt
+  '#A890E4', // lavender violet
+  '#DF8EC0', // orchid magenta
+  '#ABA69E', // warm stone
 ];
 
 // Physics & visual encoding constants matching Toxiclibs Verlet defaults

@@ -188,6 +188,19 @@ test('normalizeViewState enforces invariants and visuals.js keeps Canvas and SVG
   doc.view.uniformSize = true;
   doc.view.zoom = 0.25;
   assert.equal(getNodeDiameter(doc.nodes[0], doc.view), 12 / 0.25);
+
+  // Adjustable minNodeSize clamps to [6, 48] and scales both normal & uniform diameters
+  doc.view.minNodeSize = 24;
+  normalizeViewState(doc);
+  assert.equal(doc.view.minNodeSize, 24);
+  assert.equal(getNodeDiameter(doc.nodes[0], doc.view), 24 / 0.25);
+  doc.view.uniformSize = false;
+  doc.view.zoom = 1.0;
+  assert.ok(getNodeDiameter(doc.nodes[0], doc.view) >= 24);
+  doc.view.minNodeSize = 200;
+  normalizeViewState(doc);
+  assert.equal(doc.view.minNodeSize, 48);
+
   doc.view.showColors = false;
   assert.equal(getNodeHex(doc.nodes[0], doc.view), '#DCDCDC');
 });
@@ -1039,12 +1052,15 @@ test('computeEdgeHistogram, figure-framed SVG, live scrubber fast-path, and Spot
   assert.ok(seen.includes('view'));
   assert.equal(store.dirty, true);
 
-  // Figure-framed SVG ignores off-center viewport pan and includes label halo + zoom-scaled glow
+  // Figure-framed SVG ignores off-center viewport pan and matches drawer monospace font (400 normal / 600 pinned)
   doc.view.xpan = 9999;
   const framed = computeFigureFrame(doc, physics, 800, 600);
   assert.ok(Math.abs(framed.xpan) < 500, 'figure frame recenters ignoring stale viewport pan');
   const svg = buildSvgString(doc, physics, 800, 600, null, { frameTight: true });
-  assert.ok(svg.includes('paint-order="stroke"'), 'SVG labels include crisp stroke halos');
+  assert.ok(svg.includes('font-weight="600"'), 'pinned SVG labels render in bold 600 weight');
+  assert.ok(svg.includes('font-weight="400"'), 'unpinned SVG labels render in 400 weight');
+  assert.ok(svg.includes('SF Mono'), 'SVG labels match drawer monospace stack');
+  assert.ok(!svg.includes('paint-order="stroke"'), 'SVG labels render cleanly without stroke halos');
 
   // SpotlightBell mute toggle
   const bell = new SpotlightBell();

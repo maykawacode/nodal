@@ -16,6 +16,7 @@ export function defaultViewState() {
     uniformSize: false,
     twilight: false,
     pinnedOnly: false,
+    minNodeSize: PHYSICS_DEFAULTS.minNodeSize,
     zoom: 1.0,
     xpan: 0.0,
     ypan: 0.0,
@@ -53,6 +54,9 @@ export function normalizeViewState(doc) {
     uniformSize: src.uniformSize !== undefined ? Boolean(src.uniformSize) : defaults.uniformSize,
     twilight: src.twilight !== undefined ? Boolean(src.twilight) : defaults.twilight,
     pinnedOnly: hasPinned ? Boolean(src.pinnedOnly) : false,
+    minNodeSize: Number.isFinite(src.minNodeSize)
+      ? Math.max(6, Math.min(48, Math.round(src.minNodeSize)))
+      : defaults.minNodeSize,
     zoom: Number.isFinite(src.zoom) ? Math.max(0.12, Math.min(6.0, src.zoom)) : defaults.zoom,
     xpan: Number.isFinite(src.xpan) ? src.xpan : defaults.xpan,
     ypan: Number.isFinite(src.ypan) ? src.ypan : defaults.ypan,
@@ -120,6 +124,7 @@ export function computeGraphMetrics(doc) {
     node.degree = degree[i];
     node.strength = strength[i];
     node.importance = metric[i];
+    node.importanceNorm = t;
     node.autoDiameter = minNodeSize + t * (maxNodeSize - minNodeSize);
     // Mild easing spreads right-skewed importance across the full cool-to-warm ramp
     node.autoColor = sampleColorRamp(NODE_COLOR_RAMP, Math.pow(t, 0.7));

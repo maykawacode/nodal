@@ -3,7 +3,7 @@
 // and keyboard shortcuts. Modal dialogs and async file/import orchestration live
 // in dialogs.js and session.js.
 
-import { APP_CONFIG, NODE_COLOR_SWATCHES } from './config.js';
+import { APP_CONFIG, NODE_COLOR_SWATCHES, PHYSICS_DEFAULTS } from './config.js';
 import { computeEdgeHistogram } from './document.js';
 import {
   supportsInPlaceSaving,
@@ -104,6 +104,9 @@ export class ChromeController {
       btnControls: document.getElementById('btn-controls'),
       btnHelp: document.getElementById('btn-help'),
       helpOverlay: document.getElementById('help-overlay'),
+      settingMinNodeSize: document.getElementById('setting-min-node-size'),
+      settingMinNodeVal: document.getElementById('setting-min-node-val'),
+      settingMinNodeReset: document.getElementById('setting-min-node-reset'),
       bottomBar: document.getElementById('bottom-bar'),
       chkNodes: document.getElementById('chk-nodes'),
       chkEdges: document.getElementById('chk-edges'),
@@ -152,6 +155,7 @@ export class ChromeController {
 
     this._unsubscribe = this.store.subscribe(ev => this._onStoreEvent(ev));
     this._syncUIChrome();
+    this._syncSettingsUI();
   }
 
   _syncPlatformLabels() {
@@ -347,13 +351,14 @@ export class ChromeController {
       return;
     }
 
-    if (!this._editingTopName && this.store.runtime.animating && this.store.runtime.animateIndex >= 0) {
+    if (!this._editingTopName && this.store.runtime.animateIndex >= 0) {
       const aNode = doc.nodes[this.store.runtime.animateIndex];
       if (aNode) {
         const links = aNode.degree || 0;
+        const modeHint = this.store.runtime.animating ? 'A stop' : 'A auto-tour  ·  Esc clear';
         e.infoFilename.classList.add('hidden');
         e.infoText.textContent =
-          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  ←/→ step  ·  A stop`;
+          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  ←/→ step  ·  ${modeHint}`;
         return;
       }
     }
@@ -394,6 +399,18 @@ export class ChromeController {
 
     document.body.classList.toggle('twilight', v.twilight);
     this._syncScrubberUI();
+    this._syncSettingsUI();
+  }
+
+  _syncSettingsUI() {
+    const e = this.els;
+    if (!e.settingMinNodeSize) return;
+    const doc = this.store.doc;
+    const val = doc ? (doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize) : PHYSICS_DEFAULTS.minNodeSize;
+    e.settingMinNodeSize.disabled = !doc;
+    e.settingMinNodeSize.value = String(val);
+    if (e.settingMinNodeVal) e.settingMinNodeVal.textContent = `${val}px`;
+    e.settingMinNodeReset?.classList.toggle('hidden', !doc || val === PHYSICS_DEFAULTS.minNodeSize);
   }
 
   _syncScrubberUI() {
@@ -888,6 +905,21 @@ export class ChromeController {
       this.spotlightBell?.toggleMuted();
       this._syncSpotlightControls();
     });
+
+    e.settingMinNodeSize?.addEventListener('input', () => {
+      if (!this.store.doc) return;
+      const val = Number(e.settingMinNodeSize.value);
+      this.store.setView({ minNodeSize: val }, { markDirty: false });
+    });
+    e.settingMinNodeSize?.addEventListener('change', () => {
+      if (!this.store.doc) return;
+      const val = Number(e.settingMinNodeSize.value);
+      this.store.setView({ minNodeSize: val }, { markDirty: true });
+    });
+    e.settingMinNodeReset?.addEventListener('click', () => {
+      if (!this.store.doc) return;
+      this.store.setView({ minNodeSize: PHYSICS_DEFAULTS.minNodeSize }, { markDirty: true });
+    });
   }
 
   _bindFileDropAndPaste() {
@@ -938,6 +970,7 @@ export class ChromeController {
           return;
         }
         if (!e.whisperLine.classList.contains('hidden')) { this.hideWhisper(); return; }
+        if (this.canvasCtrl.clearSpotlight()) return;
         if (this.store.ui.helpOpen) { this.store.setUI({ helpOpen: false }); return; }
         if (this.store.query.trim().length > 0) { this.store.setQuery(''); return; }
         return;
@@ -980,8 +1013,12 @@ export class ChromeController {
         return;
       }
 
-      // Never intercept bare character keys while a <select> or slider has focus
-      if (document.activeElement?.tagName === 'SELECT') return;
+      // Never intercept bare keys while a <select>, range input, or ARIA slider handle has focus
+      if (
+        document.activeElement?.tagName === 'SELECT' ||
+        document.activeElement?.type === 'range' ||
+        document.activeElement?.getAttribute?.('role') === 'slider'
+      ) return;
 
       const k = ev.key.toLowerCase();
       if (k === 'h' || ev.key === '?') {
@@ -993,8 +1030,8 @@ export class ChromeController {
       const doc = this.store.doc;
       if (!doc) return;
 
-      // Spotlight manual stepping with Left/Right arrows
-      if (this.store.runtime.animating && (k === 'arrowright' || k === 'arrowleft')) {
+      // Manual Spotlight walk with Left/Right arrows (works anytime a study is open)
+      if (k === 'arrowright' || k === 'arrowleft') {
         ev.preventDefault();
         this.canvasCtrl.stepSpotlight(k === 'arrowright' ? 1 : -1);
         return;

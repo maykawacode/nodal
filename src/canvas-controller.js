@@ -10,12 +10,12 @@ import { ShakeDetector } from './physics.js';
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
 const SPOTLIGHT_STEP_MS = 230;
-const SPOTLIGHT_MANUAL_PAUSE_MS = 2600;
 const FIT_TWEEN_MS = 180;
 const HOVER_INTENT_MS = 45;
 const HOVER_FADE_IN_MS = 130;
 const HOVER_FADE_OUT_MS = 160;
 const FOCUS_DIM_EASE_MS = 150;
+const PRESS_VISUAL_DELAY_MS = 150;
 
 function prefersReducedMotion() {
   return (
@@ -79,7 +79,6 @@ export class CanvasController {
     this._lastFrameMs = null;
     this._physAccumMs = 0;
     this._animateLastMs = 0;
-    this._spotlightPausedUntilMs = 0;
     this._camTween = null;
 
     // Smooth visual easing state (hover soft-link fade + committed ~30% node focus dim)
@@ -88,6 +87,8 @@ export class CanvasController {
     this._hoverVisualIdx = -1;
     this._hoverMix = 0;
     this._focusDimMix = 0;
+    this._pressVisualTimer = null;
+    this._dragVisualActive = false;
 
     this._unsubscribe = this.store.subscribe(ev => {
       if (ev.type === 'load' || ev.type === 'structure') {
@@ -170,45 +171,69 @@ export class CanvasController {
   toggleSpotlight() {
     const doc = this.store.doc;
     if (!doc) return;
-    const next = !this.store.runtime.animating;
-    const nextIdx = next ? this.store.nextVisibleIndex(0) : -1;
-    const now = performance.now();
-    this._animateLastMs = now;
-    this._spotlightPausedUntilMs = 0;
-    this.store.setRuntime({ animating: next, animateIndex: nextIdx });
-    if (next && nextIdx >= 0) {
+    const rt = this.store.runtime;
+    if (rt.animating) {
+      // Stop auto-tour and clear spotlight highlight
+      this.store.setRuntime({ animating: false, animateIndex: -1 });
+      this.requestRender();
+      return;
+    }
+    // Start (or resume) auto-tour from current manual spotlight position or first visible node
+    const startIdx = rt.animateIndex >= 0 ? rt.animateIndex : this.store.nextVisibleIndex(0);
+    this._animateLastMs = performance.now();
+    this.store.setRuntime({ animating: true, animateIndex: startIdx });
+    if (startIdx >= 0) {
       this.spotlightBell.unlock();
-      this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+      this.spotlightBell.ring(doc.nodes[startIdx], doc);
     }
     this.requestRender();
   }
 
   /**
-   * Manually step Spotlight forward (+1) or backward (-1) during live presentations.
+   * Manually walk through all visible items (including pinned items) with ← / →.
+   * Works anytime a document is open; pauses auto-tour if currently running.
    */
   stepSpotlight(dir = 1) {
     const doc = this.store.doc;
-    if (!doc || !this.store.runtime.animating || doc.nodes.length === 0) return;
+    if (!doc || doc.nodes.length === 0) return;
     const n = doc.nodes.length;
     const cur = this.store.runtime.animateIndex;
     const mask = this.store.runtime.visibleMask;
+
     let nextIdx = -1;
-    for (let step = 1; step <= n; step++) {
-      const candidate = ((cur + dir * step) % n + n) % n;
-      if (!mask || mask[candidate]) {
-        nextIdx = candidate;
-        break;
+    if (cur < 0) {
+      // Starting fresh manual walk: Right -> first visible item, Left -> last visible item
+      if (dir >= 0) {
+        nextIdx = this.store.nextVisibleIndex(0);
+      } else {
+        for (let idx = n - 1; idx >= 0; idx--) {
+          if (!mask || mask[idx]) { nextIdx = idx; break; }
+        }
+      }
+    } else {
+      for (let step = 1; step <= n; step++) {
+        const candidate = ((cur + dir * step) % n + n) % n;
+        if (!mask || mask[candidate]) {
+          nextIdx = candidate;
+          break;
+        }
       }
     }
+
     if (nextIdx >= 0) {
-      const now = performance.now();
-      this._animateLastMs = now;
-      this._spotlightPausedUntilMs = now + SPOTLIGHT_MANUAL_PAUSE_MS;
-      this.store.setRuntime({ animateIndex: nextIdx });
-      this.spotlightBell.unlock();
-      this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+      this._animateLastMs = performance.now();
+      this.store.setRuntime({ animating: false, animateIndex: nextIdx });
       this.requestRender();
     }
+  }
+
+  clearSpotlight() {
+    if (this.store.runtime.animating || this.store.runtime.animateIndex !== -1) {
+      this.store.setRuntime({ animating: false, animateIndex: -1 });
+      this.requestRender();
+      return true;
+    }
+    return false;
   }
 
   _clearHoverIntent() {
@@ -263,7 +288,16 @@ export class CanvasController {
     this._syncHoverSource();
   }
 
+  _clearPressVisualTimer() {
+    if (this._pressVisualTimer !== null) {
+      clearTimeout(this._pressVisualTimer);
+      this._pressVisualTimer = null;
+    }
+  }
+
   _cancelGesture() {
+    this._clearPressVisualTimer();
+    this._dragVisualActive = false;
     this._activePointers.clear();
     if (!this._gesture) return;
     const g = this._gesture;
@@ -349,6 +383,9 @@ export class CanvasController {
 
       const hit = this.renderer.hitTest(sx, sy, doc, this.store.physics, this.store.runtime.visibleMask);
       if (hit !== -1) {
+        if (!this.store.runtime.animating && this.store.runtime.animateIndex !== -1) {
+          this.store.setRuntime({ animateIndex: -1 });
+        }
         this._camTween = null;
         this._gesture = {
           mode: 'drag',
@@ -359,10 +396,22 @@ export class CanvasController {
           startY: e.clientY,
           wasLocked: doc.nodes[hit].locked,
         };
+        this._dragVisualActive = false;
+        this._clearPressVisualTimer();
+        this._pressVisualTimer = setTimeout(() => {
+          this._pressVisualTimer = null;
+          if (this._gesture?.mode === 'drag' && this._gesture.index === hit) {
+            this._dragVisualActive = true;
+            this.requestRender();
+          }
+        }, PRESS_VISUAL_DELAY_MS);
         this.store.beginNodeDrag(hit);
         canvas.classList.add('cursor-grabbing');
         canvas.setPointerCapture?.(e.pointerId);
       } else {
+        if (!this.store.runtime.animating && this.store.runtime.animateIndex !== -1) {
+          this.store.setRuntime({ animateIndex: -1 });
+        }
         this._startPan(e);
       }
     });
@@ -398,10 +447,7 @@ export class CanvasController {
         });
         if (this.shakeDetector.update(e.clientX, e.clientY, performance.now())) {
           const jostled = this.store.shakeGraph();
-          if (jostled > 0 && !g.shook) {
-            g.shook = true;
-            this.onWhisper('Shook graph — re-settling…', { ms: 1800 });
-          }
+          if (jostled > 0) g.shook = true;
         }
         return;
       }
@@ -411,6 +457,8 @@ export class CanvasController {
         const g = this._gesture;
         if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 3) {
           g.moved = true;
+          this._clearPressVisualTimer();
+          this._dragVisualActive = true;
         }
         if (g.moved) {
           const w = this.renderer.screenToWorld(sx, sy, doc.view);
@@ -443,6 +491,8 @@ export class CanvasController {
       if (e.pointerId !== this._gesture.pointerId) return;
       const g = this._gesture;
       this._gesture = null;
+      this._clearPressVisualTimer();
+      this._dragVisualActive = false;
       canvas.classList.remove('cursor-grabbing');
       if (g.mode === 'drag') {
         this.store.endNodeDrag(g.index, {
@@ -554,8 +604,8 @@ export class CanvasController {
       }
     }
 
-    // 3. Spotlight tour stepping (wall-clock 230ms cadence, paused briefly after manual ←/→ step)
-    if (this.store.runtime.animating && doc.nodes.length > 0 && tNow >= this._spotlightPausedUntilMs) {
+    // 3. Spotlight tour auto-stepping (wall-clock 230ms cadence across all visible nodes)
+    if (this.store.runtime.animating && doc.nodes.length > 0) {
       if (tNow - this._animateLastMs >= SPOTLIGHT_STEP_MS) {
         this._animateLastMs = tNow;
         const nextIdx = this.store.nextVisibleIndex((this.store.runtime.animateIndex + 1) % doc.nodes.length);
@@ -573,7 +623,7 @@ export class CanvasController {
     const hoverTarget =
       this._hoverTargetIdx >= 0 &&
       this._hoverTargetIdx < doc.nodes.length &&
-      this.store.runtime.draggingIndex === -1 &&
+      !this._dragVisualActive &&
       this.store.runtime.animateIndex === -1
         ? 1
         : 0;
@@ -591,7 +641,7 @@ export class CanvasController {
     }
 
     const mask = this.store.runtime.visibleMask;
-    let hasCommittedFocus = this.store.runtime.draggingIndex >= 0;
+    let hasCommittedFocus = this.store.runtime.draggingIndex >= 0 || this.store.runtime.animateIndex >= 0;
     if (!hasCommittedFocus) {
       for (let i = 0; i < doc.nodes.length; i++) {
         if (doc.nodes[i].locked && (!mask || mask[i])) {
@@ -616,6 +666,7 @@ export class CanvasController {
       hoverNodeIdx: this._hoverVisualIdx,
       hoverMix: this._hoverMix,
       focusDimMix: this._focusDimMix,
+      dragVisualActive: this._dragVisualActive,
     });
 
     // 6. Keep scheduling only while active work or fade transition remains (0% idle CPU/GPU)

@@ -1064,6 +1064,42 @@ body.twilight .sidebar-add-btn {
   font-size: 10.5px;
 }
 
+.help-settings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid var(--westar);
+  font-size: 10.5px;
+}
+.help-settings-title {
+  margin-bottom: 0;
+}
+.help-setting-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--drawer-text);
+}
+.help-range {
+  width: 110px;
+  accent-color: var(--dark-gray);
+  cursor: pointer;
+  margin: 0;
+}
+body.twilight .help-range {
+  accent-color: var(--linen);
+}
+body.twilight .help-settings {
+  border-top-color: var(--drawer-border);
+}
+.help-setting-val {
+  min-width: 30px;
+  color: var(--drawer-muted);
+}
+
 .help-overlay kbd {
   display: inline-block;
   min-width: 18px;
@@ -1602,6 +1638,16 @@ body.twilight .confirm-card .pill-btn:hover {
         <div><kbd>Right</kbd>-Click Style item</div>
         <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
       </div>
+
+      <div class="help-settings">
+        <span class="help-section-title help-settings-title">Settings</span>
+        <label class="help-setting-item" for="setting-min-node-size">
+          <span>Min node size</span>
+          <input id="setting-min-node-size" class="help-range" type="range" min="6" max="48" step="1" value="12" />
+          <span id="setting-min-node-val" class="help-setting-val">12px</span>
+        </label>
+        <button id="setting-min-node-reset" class="inspector-mini-btn hidden" type="button">Reset</button>
+      </div>
     </div>
   </section>
 
@@ -1768,25 +1814,26 @@ const PALETTE = {
 };
 
 // Multi-stop node importance color ramp (peripheral -> strongest hub):
-// Cerulean -> Cobalt Indigo -> Plum -> Tangerine (crisp cool-to-warm, no green skew)
+// Luminous Cerulean -> Periwinkle Indigo -> Orchid Plum -> Warm Tangerine
+// Tuned for >= 8.0:1 (WCAG AAA) black-text contrast even on pinned nodes (0.92 alpha), no green skew.
 const NODE_COLOR_RAMP = [
-  [0.0, '#4E93B8'],  // cerulean blue
-  [0.36, '#5E72C4'], // cobalt indigo
-  [0.70, '#B05D96'], // plum
-  [1.0, '#E87C3E'],  // warm tangerine
+  [0.0, '#76B8DC'],  // sky cerulean
+  [0.36, '#8DA2EA'], // periwinkle indigo
+  [0.70, '#D48EC0'], // orchid plum
+  [1.0, '#F49D62'],  // warm tangerine
 ];
 
-// Custom color swatches for manual node tagging (2016 next-iteration wishlist)
+// Custom color swatches for manual node tagging (all >= 7.4:1 contrast with black labels)
 const NODE_COLOR_SWATCHES = [
-  '#E07A38', // warm amber
-  '#D94F4F', // coral red
-  '#C49A2B', // ochre gold
-  '#5BA352', // leaf green
-  '#2E9E8B', // teal
-  '#3B82C4', // cobalt blue
-  '#7D5EC6', // violet
-  '#C45C9B', // magenta
-  '#6E6A63', // warm slate
+  '#F29C5E', // warm amber
+  '#F08484', // coral red
+  '#DFBC5A', // ochre gold
+  '#88C77E', // leaf green
+  '#66C2B2', // teal
+  '#79B1E4', // sky cobalt
+  '#A890E4', // lavender violet
+  '#DF8EC0', // orchid magenta
+  '#ABA69E', // warm stone
 ];
 
 // Physics & visual encoding constants matching Toxiclibs Verlet defaults
@@ -1887,15 +1934,21 @@ function getNodeRgb(node, view) {
 }
 
 /**
- * Resolve a node's world-space diameter (with zoom floor in uniform-size mode).
+ * Resolve a node's world-space diameter honoring view.minNodeSize and uniform-size zoom floor.
  */
 function getNodeDiameter(node, view) {
+  const minSize = Number.isFinite(view?.minNodeSize)
+    ? Math.max(6, Math.min(48, view.minNodeSize))
+    : PHYSICS_DEFAULTS.minNodeSize;
   if (view && view.uniformSize) {
-    const base = PHYSICS_DEFAULTS.minNodeSize;
     const z = view.zoom || 1;
-    return z < 0.55 ? base / z : base;
+    return z < 0.55 ? minSize / z : minSize;
   }
-  return node.autoDiameter || PHYSICS_DEFAULTS.minNodeSize;
+  if (Number.isFinite(node.importanceNorm)) {
+    const maxSize = Math.max(minSize, PHYSICS_DEFAULTS.maxNodeSize);
+    return minSize + node.importanceNorm * (maxSize - minSize);
+  }
+  return Math.max(minSize, node.autoDiameter || minSize);
 }
 
 /**
@@ -1906,20 +1959,22 @@ function scoreToEdgeWeight(score) {
   return minEdgeWeight + score * (maxEdgeWeight - minEdgeWeight);
 }
 
+const NODE_LABEL_FONT_FAMILY =
+  '"SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace';
+
 const LIGHT_THEME_VISUALS = {
   neutralEdgeHex: '#A8A59E',
   neutralEdgeRgb: '168,165,158',
   neutralEdgeAlpha: 0.28,
-  hoverEdgeAlpha: 0.38,
-  highlightEdgeAlpha: 0.68,
-  nodeBaseAlpha: 0.72,
-  nodeHoverAlpha: 0.86,
+  hoverEdgeAlpha: 0.48,
+  highlightEdgeAlpha: 0.80,
+  nodeBaseAlpha: 0.76,
+  nodeHoverAlpha: 0.88,
   nodeActiveAlpha: 0.92,
   defaultBorderStroke: 'rgba(255,255,255,0.92)',
   selectedBorderStroke: 'rgba(20,20,20,0.92)',
   selectedBorderHex: '#141414',
-  labelFill: '#1E1D1B',
-  labelHaloStroke: 'rgba(255,255,255,0.88)',
+  labelFill: '#141414',
 };
 
 const TWILIGHT_THEME_VISUALS = {
@@ -1928,14 +1983,13 @@ const TWILIGHT_THEME_VISUALS = {
   neutralEdgeAlpha: 0.24,
   hoverEdgeAlpha: 0.44,
   highlightEdgeAlpha: 0.78,
-  nodeBaseAlpha: 0.78,
-  nodeHoverAlpha: 0.88,
-  nodeActiveAlpha: 0.92,
+  nodeBaseAlpha: 0.62,
+  nodeHoverAlpha: 0.72,
+  nodeActiveAlpha: 0.76,
   defaultBorderStroke: 'rgba(255,255,255,0.92)',
   selectedBorderStroke: 'rgba(242,239,232,0.95)',
   selectedBorderHex: '#F2EFE8',
-  labelFill: '#F2EFE8',
-  labelHaloStroke: 'rgba(24,28,39,0.84)',
+  labelFill: '#F4F1EA',
 };
 
 function getThemeVisuals(isTwilight) {
@@ -3145,6 +3199,7 @@ function defaultViewState() {
     uniformSize: false,
     twilight: false,
     pinnedOnly: false,
+    minNodeSize: PHYSICS_DEFAULTS.minNodeSize,
     zoom: 1.0,
     xpan: 0.0,
     ypan: 0.0,
@@ -3182,6 +3237,9 @@ function normalizeViewState(doc) {
     uniformSize: src.uniformSize !== undefined ? Boolean(src.uniformSize) : defaults.uniformSize,
     twilight: src.twilight !== undefined ? Boolean(src.twilight) : defaults.twilight,
     pinnedOnly: hasPinned ? Boolean(src.pinnedOnly) : false,
+    minNodeSize: Number.isFinite(src.minNodeSize)
+      ? Math.max(6, Math.min(48, Math.round(src.minNodeSize)))
+      : defaults.minNodeSize,
     zoom: Number.isFinite(src.zoom) ? Math.max(0.12, Math.min(6.0, src.zoom)) : defaults.zoom,
     xpan: Number.isFinite(src.xpan) ? src.xpan : defaults.xpan,
     ypan: Number.isFinite(src.ypan) ? src.ypan : defaults.ypan,
@@ -3249,6 +3307,7 @@ function computeGraphMetrics(doc) {
     node.degree = degree[i];
     node.strength = strength[i];
     node.importance = metric[i];
+    node.importanceNorm = t;
     node.autoDiameter = minNodeSize + t * (maxNodeSize - minNodeSize);
     // Mild easing spreads right-skewed importance across the full cool-to-warm ramp
     node.autoColor = sampleColorRamp(NODE_COLOR_RAMP, Math.pow(t, 0.7));
@@ -5265,13 +5324,14 @@ function computeFitView(doc, physics, viewport, options = {}) {
   const showNodes = view.showNodes !== false;
   const showLabels = view.showLabels !== false;
   const uniformSize = Boolean(view.uniformSize);
-  const minR = PHYSICS_DEFAULTS.minNodeSize * 0.5;
+  const minSize = Number.isFinite(view.minNodeSize) ? view.minNodeSize : PHYSICS_DEFAULTS.minNodeSize;
+  const minR = minSize * 0.5;
   const labelHalfH = showLabels ? 8 : 0;
 
   const items = visible.map(idx => {
     const node = doc.nodes[idx];
     const baseR = showNodes
-      ? (uniformSize ? minR : (node.autoDiameter || PHYSICS_DEFAULTS.minNodeSize) * 0.5)
+      ? (uniformSize ? minR : getNodeDiameter(node, { ...view, uniformSize: false }) * 0.5)
       : 0;
     const labelW = showLabels
       ? (measureLabel ? measureLabel(node.label) : String(node.label || '').length * 6.5)
@@ -5423,7 +5483,7 @@ class CanvasRenderer {
     if (!text) return 0;
     const ctx = this.ctx;
     ctx.save();
-    ctx.font = '400 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
+    ctx.font = `400 11px ${NODE_LABEL_FONT_FAMILY}`;
     const w = ctx.measureText(String(text)).width;
     ctx.restore();
     return w;
@@ -5450,6 +5510,7 @@ class CanvasRenderer {
       hoverNodeIdx = null,
       hoverMix = 1,
       focusDimMix = null,
+      dragVisualActive = true,
       targetCtx = null,
       targetView = null,
       targetWidth = null,
@@ -5490,11 +5551,12 @@ class CanvasRenderer {
       : 0;
 
     const hasPairFocus = editorFocusIdx >= 0 && editorPairIdx >= 0 && editorFocusIdx !== editorPairIdx;
-    const isSingleEditorFocus = editorFocusIdx >= 0 && !hasPairFocus;
+    const isSpotlightActive = animateIdx >= 0 && animateIdx < n;
 
-    // Committed focus (pinned items OR active mousedown/drag) dims unrelated nodes by ~30%
-    // while leaving neutral gray links untouched and sparing all pinned/held items & their neighbors.
-    let hasCommittedFocus = draggingIdx >= 0 && draggingIdx < n;
+    // Committed focus (Spotlight tour/walk, pinned items, or active mousedown/drag) dims unrelated nodes ~30%
+    // while leaving neutral gray links untouched. During Spotlight, the spotlight beam takes exclusive stage
+    // so cycling through pinned nodes visibly highlights them just like every other node.
+    let hasCommittedFocus = isSpotlightActive || (draggingIdx >= 0 && draggingIdx < n);
     if (!hasCommittedFocus) {
       for (let i = 0; i < n; i++) {
         if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) {
@@ -5507,7 +5569,7 @@ class CanvasRenderer {
       ? Math.max(0, Math.min(1, focusDimMix))
       : (hasCommittedFocus ? 1 : 0);
 
-    // Build O(pinned_degree + drag_degree) keep mask for nodes that stay at 100% clarity
+    // Build O(degree) keep mask for nodes that stay at 100% clarity
     if (effDimMix > 0.005) {
       if (this._focusKeep.length < n) this._focusKeep = new Uint8Array(n);
       this._focusKeep.fill(0, 0, n);
@@ -5522,22 +5584,25 @@ class CanvasRenderer {
           }
         }
       };
-      for (let i = 0; i < n; i++) {
-        if (doc.nodes[i].locked) markNeighborhood(i);
+      if (isSpotlightActive) {
+        markNeighborhood(animateIdx);
+      } else {
+        for (let i = 0; i < n; i++) {
+          if (doc.nodes[i].locked) markNeighborhood(i);
+        }
+        if (draggingIdx >= 0 && draggingIdx < n) markNeighborhood(draggingIdx);
       }
-      if (draggingIdx >= 0 && draggingIdx < n) markNeighborhood(draggingIdx);
       if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
       if (editorFocusIdx >= 0 && editorFocusIdx < n) this._focusKeep[editorFocusIdx] = 1;
       if (editorPairIdx >= 0 && editorPairIdx < n) this._focusKeep[editorPairIdx] = 1;
-      if (animateIdx >= 0 && animateIdx < n) markNeighborhood(animateIdx);
     }
 
-    // Committed full-strength link highlights (pinned, mousedown/drag, Spotlight)
-    // Drawer label hover uses the same soft eased hover-tint pass as canvas mouseover.
+    // Committed full-strength link highlights.
+    // During Spotlight, only animateIdx radiates spotlight links so pinned nodes visibly cycle too.
     const isCommittedLinks = idx =>
-      doc.nodes[idx].locked ||
-      idx === draggingIdx ||
-      idx === animateIdx;
+      isSpotlightActive
+        ? idx === animateIdx
+        : (doc.nodes[idx].locked || (dragVisualActive && idx === draggingIdx));
 
     const isPairEdge = (a, b) =>
       hasPairFocus && (
@@ -5545,14 +5610,16 @@ class CanvasRenderer {
         (a === editorPairIdx && b === editorFocusIdx)
       );
 
-    // 2x black border selection ring: pinned, mousedown/drag, Spotlight, or drawer/table selection
-    // (intentionally NOT drawn on passive canvas mouseover)
+    // 1x black border selection ring: Spotlight focus, pinned, active hold/drag, or drawer/table selection
     const hasSelectedBorder = idx =>
-      doc.nodes[idx].locked ||
-      idx === draggingIdx ||
-      idx === animateIdx ||
-      idx === editorFocusIdx ||
-      idx === editorPairIdx;
+      isSpotlightActive
+        ? (idx === animateIdx || idx === editorFocusIdx || idx === editorPairIdx)
+        : (
+          doc.nodes[idx].locked ||
+          (dragVisualActive && idx === draggingIdx) ||
+          idx === editorFocusIdx ||
+          idx === editorPairIdx
+        );
 
     const nodeDimScale = idx =>
       effDimMix > 0.005 && !this._focusKeep[idx] ? 1 - 0.30 * effDimMix : 1;
@@ -5646,12 +5713,11 @@ class CanvasRenderer {
       ctx.stroke();
     }
 
-    // 2. Draw Nodes (clean circles: default 1x white border; selected/pinned/drawer 2x black border; no radial glow)
+    // 2. Draw Nodes (clean circles: 1x white border normally, 1x black border when selected/pinned/drawer-focused)
     let visibleCount = 0;
     if (view.showNodes) {
       const zoomClamped35 = Math.max(view.zoom, 0.35);
       const borderWidth = 0.9 / zoomClamped35;
-      const selectedBorderWidth = borderWidth * 2;
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
@@ -5678,11 +5744,10 @@ class CanvasRenderer {
 
         if (selected) {
           ctx.strokeStyle = theme.selectedBorderStroke;
-          ctx.lineWidth = selectedBorderWidth;
         } else {
           ctx.strokeStyle = dim < 0.99 ? `rgba(255,255,255,${(0.92 * dim).toFixed(3)})` : theme.defaultBorderStroke;
-          ctx.lineWidth = borderWidth;
         }
+        ctx.lineWidth = borderWidth;
         ctx.stroke();
       }
     } else {
@@ -5691,19 +5756,17 @@ class CanvasRenderer {
       }
     }
 
-    // 3. Draw Labels on top (zoom-compensated, crisp background halo, conservative high-N de-collision)
+    // 3. Draw Labels on top (drawer monospace stack, 400 normal / 600 bold when pinned, zoom-compensated)
     if (view.showLabels) {
       const zClamped = Math.max(view.zoom, 0.25);
-      const fontSize = 11.5 / zClamped;
-      ctx.font = `400 ${fontSize.toFixed(2)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif`;
+      const fontSize = (11 / zClamped).toFixed(2);
+      const normalFont = `400 ${fontSize}px ${NODE_LABEL_FONT_FAMILY}`;
+      const pinnedFont = `600 ${fontSize}px ${NODE_LABEL_FONT_FAMILY}`;
+      let activeFont = '';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.lineJoin = 'round';
-      ctx.miterLimit = 2;
+      ctx.fillStyle = theme.labelFill;
 
-      // Skip expensive strokeText halos during active pan/zoom on large graphs (>80 nodes) for 60-120fps fluidity
-      const drawHalo = !(isInteracting && visibleCount > 80);
-      const haloWidth = 2.8 / zClamped;
       const useDecollision = visibleCount > 40;
       const placed = this._placedLabels;
       placed.length = 0;
@@ -5717,7 +5780,7 @@ class CanvasRenderer {
         if (useDecollision && !priority) {
           const sx = nx * view.zoom + width * 0.5 + view.xpan;
           const sy = ny * view.zoom + height * 0.5 + view.ypan;
-          const estW = Math.max(24, node.label.length * 6.4);
+          const estW = Math.max(24, node.label.length * 6.8);
           const halfH = 6.5;
           const x0 = sx - 2;
           const x1 = sx + estW + 4;
@@ -5733,17 +5796,16 @@ class CanvasRenderer {
         } else if (useDecollision && priority) {
           const sx = nx * view.zoom + width * 0.5 + view.xpan;
           const sy = ny * view.zoom + height * 0.5 + view.ypan;
-          const estW = Math.max(24, node.label.length * 6.4);
+          const estW = Math.max(24, node.label.length * 6.8);
           placed.push([sx - 2, sy - 6.5, sx + estW + 4, sy + 6.5]);
         }
 
-        if (dim < 0.99) ctx.globalAlpha = dim;
-        if (drawHalo) {
-          ctx.strokeStyle = theme.labelHaloStroke;
-          ctx.lineWidth = haloWidth;
-          ctx.strokeText(node.label, nx, ny);
+        const nextFont = node.locked ? pinnedFont : normalFont;
+        if (nextFont !== activeFont) {
+          ctx.font = nextFont;
+          activeFont = nextFont;
         }
-        ctx.fillStyle = theme.labelFill;
+        if (dim < 0.99) ctx.globalAlpha = dim;
         ctx.fillText(node.label, nx, ny);
         if (dim < 0.99) ctx.globalAlpha = 1;
       };
@@ -5906,8 +5968,7 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
   }
 
   if (view.showNodes) {
-    const baseStrokeW = 0.9 / Math.max(z, 0.35);
-    const selStrokeW = baseStrokeW * 2;
+    const strokeW = 0.9 / Math.max(z, 0.35);
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
@@ -5916,7 +5977,6 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
       const dim = hasPinned && !focusKeep[idx] ? 0.7 : 1;
       const fillOp = ((node.locked ? theme.nodeActiveAlpha : theme.nodeBaseAlpha) * dim).toFixed(3);
       const strokeCol = node.locked ? theme.selectedBorderHex : '#FFFFFF';
-      const strokeW = node.locked ? selStrokeW : baseStrokeW;
       lines.push(
         `    <circle cx="${physics.x[idx].toFixed(2)}" cy="${physics.y[idx].toFixed(2)}" r="${r.toFixed(2)}" ` +
         `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-width="${strokeW.toFixed(2)}"/>`
@@ -5924,20 +5984,20 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
     }
   }
 
-  // Labels (zoom-compensated with background-matched halo matching CanvasRenderer)
+  // Labels (drawer monospace stack, 400 normal / 600 bold when pinned, matching CanvasRenderer)
   if (view.showLabels) {
     const zClamped = Math.max(z, 0.25);
-    const fontSize = (11.5 / zClamped).toFixed(2);
-    const haloW = (2.8 / zClamped).toFixed(2);
+    const fontSize = (11 / zClamped).toFixed(2);
+    const svgFontFamily = xmlEscape(NODE_LABEL_FONT_FAMILY);
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
+      const weight = node.locked ? 600 : 400;
       const opAttr = hasPinned && !focusKeep[idx] ? ' opacity="0.7"' : '';
       lines.push(
         `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
-        `font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" ` +
-        `font-size="${fontSize}" fill="${theme.labelFill}" stroke="${theme.labelHaloStroke}" ` +
-        `stroke-width="${haloW}" stroke-linejoin="round" paint-order="stroke"${opAttr}>${xmlEscape(node.label)}</text>`
+        `font-family="${svgFontFamily}" ` +
+        `font-size="${fontSize}" font-weight="${weight}" fill="${theme.labelFill}"${opAttr}>${xmlEscape(node.label)}</text>`
       );
     }
   }
@@ -6151,12 +6211,12 @@ class SpotlightBell {
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
 const SPOTLIGHT_STEP_MS = 230;
-const SPOTLIGHT_MANUAL_PAUSE_MS = 2600;
 const FIT_TWEEN_MS = 180;
 const HOVER_INTENT_MS = 45;
 const HOVER_FADE_IN_MS = 130;
 const HOVER_FADE_OUT_MS = 160;
 const FOCUS_DIM_EASE_MS = 150;
+const PRESS_VISUAL_DELAY_MS = 150;
 
 function prefersReducedMotion() {
   return (
@@ -6220,7 +6280,6 @@ class CanvasController {
     this._lastFrameMs = null;
     this._physAccumMs = 0;
     this._animateLastMs = 0;
-    this._spotlightPausedUntilMs = 0;
     this._camTween = null;
 
     // Smooth visual easing state (hover soft-link fade + committed ~30% node focus dim)
@@ -6229,6 +6288,8 @@ class CanvasController {
     this._hoverVisualIdx = -1;
     this._hoverMix = 0;
     this._focusDimMix = 0;
+    this._pressVisualTimer = null;
+    this._dragVisualActive = false;
 
     this._unsubscribe = this.store.subscribe(ev => {
       if (ev.type === 'load' || ev.type === 'structure') {
@@ -6311,45 +6372,69 @@ class CanvasController {
   toggleSpotlight() {
     const doc = this.store.doc;
     if (!doc) return;
-    const next = !this.store.runtime.animating;
-    const nextIdx = next ? this.store.nextVisibleIndex(0) : -1;
-    const now = performance.now();
-    this._animateLastMs = now;
-    this._spotlightPausedUntilMs = 0;
-    this.store.setRuntime({ animating: next, animateIndex: nextIdx });
-    if (next && nextIdx >= 0) {
+    const rt = this.store.runtime;
+    if (rt.animating) {
+      // Stop auto-tour and clear spotlight highlight
+      this.store.setRuntime({ animating: false, animateIndex: -1 });
+      this.requestRender();
+      return;
+    }
+    // Start (or resume) auto-tour from current manual spotlight position or first visible node
+    const startIdx = rt.animateIndex >= 0 ? rt.animateIndex : this.store.nextVisibleIndex(0);
+    this._animateLastMs = performance.now();
+    this.store.setRuntime({ animating: true, animateIndex: startIdx });
+    if (startIdx >= 0) {
       this.spotlightBell.unlock();
-      this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+      this.spotlightBell.ring(doc.nodes[startIdx], doc);
     }
     this.requestRender();
   }
 
   /**
-   * Manually step Spotlight forward (+1) or backward (-1) during live presentations.
+   * Manually walk through all visible items (including pinned items) with ← / →.
+   * Works anytime a document is open; pauses auto-tour if currently running.
    */
   stepSpotlight(dir = 1) {
     const doc = this.store.doc;
-    if (!doc || !this.store.runtime.animating || doc.nodes.length === 0) return;
+    if (!doc || doc.nodes.length === 0) return;
     const n = doc.nodes.length;
     const cur = this.store.runtime.animateIndex;
     const mask = this.store.runtime.visibleMask;
+
     let nextIdx = -1;
-    for (let step = 1; step <= n; step++) {
-      const candidate = ((cur + dir * step) % n + n) % n;
-      if (!mask || mask[candidate]) {
-        nextIdx = candidate;
-        break;
+    if (cur < 0) {
+      // Starting fresh manual walk: Right -> first visible item, Left -> last visible item
+      if (dir >= 0) {
+        nextIdx = this.store.nextVisibleIndex(0);
+      } else {
+        for (let idx = n - 1; idx >= 0; idx--) {
+          if (!mask || mask[idx]) { nextIdx = idx; break; }
+        }
+      }
+    } else {
+      for (let step = 1; step <= n; step++) {
+        const candidate = ((cur + dir * step) % n + n) % n;
+        if (!mask || mask[candidate]) {
+          nextIdx = candidate;
+          break;
+        }
       }
     }
+
     if (nextIdx >= 0) {
-      const now = performance.now();
-      this._animateLastMs = now;
-      this._spotlightPausedUntilMs = now + SPOTLIGHT_MANUAL_PAUSE_MS;
-      this.store.setRuntime({ animateIndex: nextIdx });
-      this.spotlightBell.unlock();
-      this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+      this._animateLastMs = performance.now();
+      this.store.setRuntime({ animating: false, animateIndex: nextIdx });
       this.requestRender();
     }
+  }
+
+  clearSpotlight() {
+    if (this.store.runtime.animating || this.store.runtime.animateIndex !== -1) {
+      this.store.setRuntime({ animating: false, animateIndex: -1 });
+      this.requestRender();
+      return true;
+    }
+    return false;
   }
 
   _clearHoverIntent() {
@@ -6404,7 +6489,16 @@ class CanvasController {
     this._syncHoverSource();
   }
 
+  _clearPressVisualTimer() {
+    if (this._pressVisualTimer !== null) {
+      clearTimeout(this._pressVisualTimer);
+      this._pressVisualTimer = null;
+    }
+  }
+
   _cancelGesture() {
+    this._clearPressVisualTimer();
+    this._dragVisualActive = false;
     this._activePointers.clear();
     if (!this._gesture) return;
     const g = this._gesture;
@@ -6490,6 +6584,9 @@ class CanvasController {
 
       const hit = this.renderer.hitTest(sx, sy, doc, this.store.physics, this.store.runtime.visibleMask);
       if (hit !== -1) {
+        if (!this.store.runtime.animating && this.store.runtime.animateIndex !== -1) {
+          this.store.setRuntime({ animateIndex: -1 });
+        }
         this._camTween = null;
         this._gesture = {
           mode: 'drag',
@@ -6500,10 +6597,22 @@ class CanvasController {
           startY: e.clientY,
           wasLocked: doc.nodes[hit].locked,
         };
+        this._dragVisualActive = false;
+        this._clearPressVisualTimer();
+        this._pressVisualTimer = setTimeout(() => {
+          this._pressVisualTimer = null;
+          if (this._gesture?.mode === 'drag' && this._gesture.index === hit) {
+            this._dragVisualActive = true;
+            this.requestRender();
+          }
+        }, PRESS_VISUAL_DELAY_MS);
         this.store.beginNodeDrag(hit);
         canvas.classList.add('cursor-grabbing');
         canvas.setPointerCapture?.(e.pointerId);
       } else {
+        if (!this.store.runtime.animating && this.store.runtime.animateIndex !== -1) {
+          this.store.setRuntime({ animateIndex: -1 });
+        }
         this._startPan(e);
       }
     });
@@ -6539,10 +6648,7 @@ class CanvasController {
         });
         if (this.shakeDetector.update(e.clientX, e.clientY, performance.now())) {
           const jostled = this.store.shakeGraph();
-          if (jostled > 0 && !g.shook) {
-            g.shook = true;
-            this.onWhisper('Shook graph — re-settling…', { ms: 1800 });
-          }
+          if (jostled > 0) g.shook = true;
         }
         return;
       }
@@ -6552,6 +6658,8 @@ class CanvasController {
         const g = this._gesture;
         if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 3) {
           g.moved = true;
+          this._clearPressVisualTimer();
+          this._dragVisualActive = true;
         }
         if (g.moved) {
           const w = this.renderer.screenToWorld(sx, sy, doc.view);
@@ -6584,6 +6692,8 @@ class CanvasController {
       if (e.pointerId !== this._gesture.pointerId) return;
       const g = this._gesture;
       this._gesture = null;
+      this._clearPressVisualTimer();
+      this._dragVisualActive = false;
       canvas.classList.remove('cursor-grabbing');
       if (g.mode === 'drag') {
         this.store.endNodeDrag(g.index, {
@@ -6695,8 +6805,8 @@ class CanvasController {
       }
     }
 
-    // 3. Spotlight tour stepping (wall-clock 230ms cadence, paused briefly after manual ←/→ step)
-    if (this.store.runtime.animating && doc.nodes.length > 0 && tNow >= this._spotlightPausedUntilMs) {
+    // 3. Spotlight tour auto-stepping (wall-clock 230ms cadence across all visible nodes)
+    if (this.store.runtime.animating && doc.nodes.length > 0) {
       if (tNow - this._animateLastMs >= SPOTLIGHT_STEP_MS) {
         this._animateLastMs = tNow;
         const nextIdx = this.store.nextVisibleIndex((this.store.runtime.animateIndex + 1) % doc.nodes.length);
@@ -6714,7 +6824,7 @@ class CanvasController {
     const hoverTarget =
       this._hoverTargetIdx >= 0 &&
       this._hoverTargetIdx < doc.nodes.length &&
-      this.store.runtime.draggingIndex === -1 &&
+      !this._dragVisualActive &&
       this.store.runtime.animateIndex === -1
         ? 1
         : 0;
@@ -6732,7 +6842,7 @@ class CanvasController {
     }
 
     const mask = this.store.runtime.visibleMask;
-    let hasCommittedFocus = this.store.runtime.draggingIndex >= 0;
+    let hasCommittedFocus = this.store.runtime.draggingIndex >= 0 || this.store.runtime.animateIndex >= 0;
     if (!hasCommittedFocus) {
       for (let i = 0; i < doc.nodes.length; i++) {
         if (doc.nodes[i].locked && (!mask || mask[i])) {
@@ -6757,6 +6867,7 @@ class CanvasController {
       hoverNodeIdx: this._hoverVisualIdx,
       hoverMix: this._hoverMix,
       focusDimMix: this._focusDimMix,
+      dragVisualActive: this._dragVisualActive,
     });
 
     // 6. Keep scheduling only while active work or fade transition remains (0% idle CPU/GPU)
@@ -8428,6 +8539,9 @@ class ChromeController {
       btnControls: document.getElementById('btn-controls'),
       btnHelp: document.getElementById('btn-help'),
       helpOverlay: document.getElementById('help-overlay'),
+      settingMinNodeSize: document.getElementById('setting-min-node-size'),
+      settingMinNodeVal: document.getElementById('setting-min-node-val'),
+      settingMinNodeReset: document.getElementById('setting-min-node-reset'),
       bottomBar: document.getElementById('bottom-bar'),
       chkNodes: document.getElementById('chk-nodes'),
       chkEdges: document.getElementById('chk-edges'),
@@ -8476,6 +8590,7 @@ class ChromeController {
 
     this._unsubscribe = this.store.subscribe(ev => this._onStoreEvent(ev));
     this._syncUIChrome();
+    this._syncSettingsUI();
   }
 
   _syncPlatformLabels() {
@@ -8671,13 +8786,14 @@ class ChromeController {
       return;
     }
 
-    if (!this._editingTopName && this.store.runtime.animating && this.store.runtime.animateIndex >= 0) {
+    if (!this._editingTopName && this.store.runtime.animateIndex >= 0) {
       const aNode = doc.nodes[this.store.runtime.animateIndex];
       if (aNode) {
         const links = aNode.degree || 0;
+        const modeHint = this.store.runtime.animating ? 'A stop' : 'A auto-tour  ·  Esc clear';
         e.infoFilename.classList.add('hidden');
         e.infoText.textContent =
-          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  ←/→ step  ·  A stop`;
+          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  ←/→ step  ·  ${modeHint}`;
         return;
       }
     }
@@ -8718,6 +8834,18 @@ class ChromeController {
 
     document.body.classList.toggle('twilight', v.twilight);
     this._syncScrubberUI();
+    this._syncSettingsUI();
+  }
+
+  _syncSettingsUI() {
+    const e = this.els;
+    if (!e.settingMinNodeSize) return;
+    const doc = this.store.doc;
+    const val = doc ? (doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize) : PHYSICS_DEFAULTS.minNodeSize;
+    e.settingMinNodeSize.disabled = !doc;
+    e.settingMinNodeSize.value = String(val);
+    if (e.settingMinNodeVal) e.settingMinNodeVal.textContent = `${val}px`;
+    e.settingMinNodeReset?.classList.toggle('hidden', !doc || val === PHYSICS_DEFAULTS.minNodeSize);
   }
 
   _syncScrubberUI() {
@@ -9212,6 +9340,21 @@ class ChromeController {
       this.spotlightBell?.toggleMuted();
       this._syncSpotlightControls();
     });
+
+    e.settingMinNodeSize?.addEventListener('input', () => {
+      if (!this.store.doc) return;
+      const val = Number(e.settingMinNodeSize.value);
+      this.store.setView({ minNodeSize: val }, { markDirty: false });
+    });
+    e.settingMinNodeSize?.addEventListener('change', () => {
+      if (!this.store.doc) return;
+      const val = Number(e.settingMinNodeSize.value);
+      this.store.setView({ minNodeSize: val }, { markDirty: true });
+    });
+    e.settingMinNodeReset?.addEventListener('click', () => {
+      if (!this.store.doc) return;
+      this.store.setView({ minNodeSize: PHYSICS_DEFAULTS.minNodeSize }, { markDirty: true });
+    });
   }
 
   _bindFileDropAndPaste() {
@@ -9262,6 +9405,7 @@ class ChromeController {
           return;
         }
         if (!e.whisperLine.classList.contains('hidden')) { this.hideWhisper(); return; }
+        if (this.canvasCtrl.clearSpotlight()) return;
         if (this.store.ui.helpOpen) { this.store.setUI({ helpOpen: false }); return; }
         if (this.store.query.trim().length > 0) { this.store.setQuery(''); return; }
         return;
@@ -9304,8 +9448,12 @@ class ChromeController {
         return;
       }
 
-      // Never intercept bare character keys while a <select> or slider has focus
-      if (document.activeElement?.tagName === 'SELECT') return;
+      // Never intercept bare keys while a <select>, range input, or ARIA slider handle has focus
+      if (
+        document.activeElement?.tagName === 'SELECT' ||
+        document.activeElement?.type === 'range' ||
+        document.activeElement?.getAttribute?.('role') === 'slider'
+      ) return;
 
       const k = ev.key.toLowerCase();
       if (k === 'h' || ev.key === '?') {
@@ -9317,8 +9465,8 @@ class ChromeController {
       const doc = this.store.doc;
       if (!doc) return;
 
-      // Spotlight manual stepping with Left/Right arrows
-      if (this.store.runtime.animating && (k === 'arrowright' || k === 'arrowleft')) {
+      // Manual Spotlight walk with Left/Right arrows (works anytime a study is open)
+      if (k === 'arrowright' || k === 'arrowleft') {
         ev.preventDefault();
         this.canvasCtrl.stepSpotlight(k === 'arrowright' ? 1 : -1);
         return;

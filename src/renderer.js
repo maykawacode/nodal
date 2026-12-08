@@ -4,6 +4,7 @@
 
 import { PHYSICS_DEFAULTS } from './config.js';
 import {
+  NODE_LABEL_FONT_FAMILY,
   getNodeDiameter,
   getNodeRgb,
   getThemeVisuals,
@@ -56,13 +57,14 @@ export function computeFitView(doc, physics, viewport, options = {}) {
   const showNodes = view.showNodes !== false;
   const showLabels = view.showLabels !== false;
   const uniformSize = Boolean(view.uniformSize);
-  const minR = PHYSICS_DEFAULTS.minNodeSize * 0.5;
+  const minSize = Number.isFinite(view.minNodeSize) ? view.minNodeSize : PHYSICS_DEFAULTS.minNodeSize;
+  const minR = minSize * 0.5;
   const labelHalfH = showLabels ? 8 : 0;
 
   const items = visible.map(idx => {
     const node = doc.nodes[idx];
     const baseR = showNodes
-      ? (uniformSize ? minR : (node.autoDiameter || PHYSICS_DEFAULTS.minNodeSize) * 0.5)
+      ? (uniformSize ? minR : getNodeDiameter(node, { ...view, uniformSize: false }) * 0.5)
       : 0;
     const labelW = showLabels
       ? (measureLabel ? measureLabel(node.label) : String(node.label || '').length * 6.5)
@@ -214,7 +216,7 @@ export class CanvasRenderer {
     if (!text) return 0;
     const ctx = this.ctx;
     ctx.save();
-    ctx.font = '400 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
+    ctx.font = `400 11px ${NODE_LABEL_FONT_FAMILY}`;
     const w = ctx.measureText(String(text)).width;
     ctx.restore();
     return w;
@@ -241,6 +243,7 @@ export class CanvasRenderer {
       hoverNodeIdx = null,
       hoverMix = 1,
       focusDimMix = null,
+      dragVisualActive = true,
       targetCtx = null,
       targetView = null,
       targetWidth = null,
@@ -281,11 +284,12 @@ export class CanvasRenderer {
       : 0;
 
     const hasPairFocus = editorFocusIdx >= 0 && editorPairIdx >= 0 && editorFocusIdx !== editorPairIdx;
-    const isSingleEditorFocus = editorFocusIdx >= 0 && !hasPairFocus;
+    const isSpotlightActive = animateIdx >= 0 && animateIdx < n;
 
-    // Committed focus (pinned items OR active mousedown/drag) dims unrelated nodes by ~30%
-    // while leaving neutral gray links untouched and sparing all pinned/held items & their neighbors.
-    let hasCommittedFocus = draggingIdx >= 0 && draggingIdx < n;
+    // Committed focus (Spotlight tour/walk, pinned items, or active mousedown/drag) dims unrelated nodes ~30%
+    // while leaving neutral gray links untouched. During Spotlight, the spotlight beam takes exclusive stage
+    // so cycling through pinned nodes visibly highlights them just like every other node.
+    let hasCommittedFocus = isSpotlightActive || (draggingIdx >= 0 && draggingIdx < n);
     if (!hasCommittedFocus) {
       for (let i = 0; i < n; i++) {
         if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) {
@@ -298,7 +302,7 @@ export class CanvasRenderer {
       ? Math.max(0, Math.min(1, focusDimMix))
       : (hasCommittedFocus ? 1 : 0);
 
-    // Build O(pinned_degree + drag_degree) keep mask for nodes that stay at 100% clarity
+    // Build O(degree) keep mask for nodes that stay at 100% clarity
     if (effDimMix > 0.005) {
       if (this._focusKeep.length < n) this._focusKeep = new Uint8Array(n);
       this._focusKeep.fill(0, 0, n);
@@ -313,22 +317,25 @@ export class CanvasRenderer {
           }
         }
       };
-      for (let i = 0; i < n; i++) {
-        if (doc.nodes[i].locked) markNeighborhood(i);
+      if (isSpotlightActive) {
+        markNeighborhood(animateIdx);
+      } else {
+        for (let i = 0; i < n; i++) {
+          if (doc.nodes[i].locked) markNeighborhood(i);
+        }
+        if (draggingIdx >= 0 && draggingIdx < n) markNeighborhood(draggingIdx);
       }
-      if (draggingIdx >= 0 && draggingIdx < n) markNeighborhood(draggingIdx);
       if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
       if (editorFocusIdx >= 0 && editorFocusIdx < n) this._focusKeep[editorFocusIdx] = 1;
       if (editorPairIdx >= 0 && editorPairIdx < n) this._focusKeep[editorPairIdx] = 1;
-      if (animateIdx >= 0 && animateIdx < n) markNeighborhood(animateIdx);
     }
 
-    // Committed full-strength link highlights (pinned, mousedown/drag, Spotlight)
-    // Drawer label hover uses the same soft eased hover-tint pass as canvas mouseover.
+    // Committed full-strength link highlights.
+    // During Spotlight, only animateIdx radiates spotlight links so pinned nodes visibly cycle too.
     const isCommittedLinks = idx =>
-      doc.nodes[idx].locked ||
-      idx === draggingIdx ||
-      idx === animateIdx;
+      isSpotlightActive
+        ? idx === animateIdx
+        : (doc.nodes[idx].locked || (dragVisualActive && idx === draggingIdx));
 
     const isPairEdge = (a, b) =>
       hasPairFocus && (
@@ -336,14 +343,16 @@ export class CanvasRenderer {
         (a === editorPairIdx && b === editorFocusIdx)
       );
 
-    // 2x black border selection ring: pinned, mousedown/drag, Spotlight, or drawer/table selection
-    // (intentionally NOT drawn on passive canvas mouseover)
+    // 1x black border selection ring: Spotlight focus, pinned, active hold/drag, or drawer/table selection
     const hasSelectedBorder = idx =>
-      doc.nodes[idx].locked ||
-      idx === draggingIdx ||
-      idx === animateIdx ||
-      idx === editorFocusIdx ||
-      idx === editorPairIdx;
+      isSpotlightActive
+        ? (idx === animateIdx || idx === editorFocusIdx || idx === editorPairIdx)
+        : (
+          doc.nodes[idx].locked ||
+          (dragVisualActive && idx === draggingIdx) ||
+          idx === editorFocusIdx ||
+          idx === editorPairIdx
+        );
 
     const nodeDimScale = idx =>
       effDimMix > 0.005 && !this._focusKeep[idx] ? 1 - 0.30 * effDimMix : 1;
@@ -437,12 +446,11 @@ export class CanvasRenderer {
       ctx.stroke();
     }
 
-    // 2. Draw Nodes (clean circles: default 1x white border; selected/pinned/drawer 2x black border; no radial glow)
+    // 2. Draw Nodes (clean circles: 1x white border normally, 1x black border when selected/pinned/drawer-focused)
     let visibleCount = 0;
     if (view.showNodes) {
       const zoomClamped35 = Math.max(view.zoom, 0.35);
       const borderWidth = 0.9 / zoomClamped35;
-      const selectedBorderWidth = borderWidth * 2;
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
@@ -469,11 +477,10 @@ export class CanvasRenderer {
 
         if (selected) {
           ctx.strokeStyle = theme.selectedBorderStroke;
-          ctx.lineWidth = selectedBorderWidth;
         } else {
           ctx.strokeStyle = dim < 0.99 ? `rgba(255,255,255,${(0.92 * dim).toFixed(3)})` : theme.defaultBorderStroke;
-          ctx.lineWidth = borderWidth;
         }
+        ctx.lineWidth = borderWidth;
         ctx.stroke();
       }
     } else {
@@ -482,19 +489,17 @@ export class CanvasRenderer {
       }
     }
 
-    // 3. Draw Labels on top (zoom-compensated, crisp background halo, conservative high-N de-collision)
+    // 3. Draw Labels on top (drawer monospace stack, 400 normal / 600 bold when pinned, zoom-compensated)
     if (view.showLabels) {
       const zClamped = Math.max(view.zoom, 0.25);
-      const fontSize = 11.5 / zClamped;
-      ctx.font = `400 ${fontSize.toFixed(2)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif`;
+      const fontSize = (11 / zClamped).toFixed(2);
+      const normalFont = `400 ${fontSize}px ${NODE_LABEL_FONT_FAMILY}`;
+      const pinnedFont = `600 ${fontSize}px ${NODE_LABEL_FONT_FAMILY}`;
+      let activeFont = '';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.lineJoin = 'round';
-      ctx.miterLimit = 2;
+      ctx.fillStyle = theme.labelFill;
 
-      // Skip expensive strokeText halos during active pan/zoom on large graphs (>80 nodes) for 60-120fps fluidity
-      const drawHalo = !(isInteracting && visibleCount > 80);
-      const haloWidth = 2.8 / zClamped;
       const useDecollision = visibleCount > 40;
       const placed = this._placedLabels;
       placed.length = 0;
@@ -508,7 +513,7 @@ export class CanvasRenderer {
         if (useDecollision && !priority) {
           const sx = nx * view.zoom + width * 0.5 + view.xpan;
           const sy = ny * view.zoom + height * 0.5 + view.ypan;
-          const estW = Math.max(24, node.label.length * 6.4);
+          const estW = Math.max(24, node.label.length * 6.8);
           const halfH = 6.5;
           const x0 = sx - 2;
           const x1 = sx + estW + 4;
@@ -524,17 +529,16 @@ export class CanvasRenderer {
         } else if (useDecollision && priority) {
           const sx = nx * view.zoom + width * 0.5 + view.xpan;
           const sy = ny * view.zoom + height * 0.5 + view.ypan;
-          const estW = Math.max(24, node.label.length * 6.4);
+          const estW = Math.max(24, node.label.length * 6.8);
           placed.push([sx - 2, sy - 6.5, sx + estW + 4, sy + 6.5]);
         }
 
-        if (dim < 0.99) ctx.globalAlpha = dim;
-        if (drawHalo) {
-          ctx.strokeStyle = theme.labelHaloStroke;
-          ctx.lineWidth = haloWidth;
-          ctx.strokeText(node.label, nx, ny);
+        const nextFont = node.locked ? pinnedFont : normalFont;
+        if (nextFont !== activeFont) {
+          ctx.font = nextFont;
+          activeFont = nextFont;
         }
-        ctx.fillStyle = theme.labelFill;
+        if (dim < 0.99) ctx.globalAlpha = dim;
         ctx.fillText(node.label, nx, ny);
         if (dim < 0.99) ctx.globalAlpha = 1;
       };

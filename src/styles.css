@@ -1056,6 +1056,42 @@ body.twilight .sidebar-add-btn {
   font-size: 10.5px;
 }
 
+.help-settings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid var(--westar);
+  font-size: 10.5px;
+}
+.help-settings-title {
+  margin-bottom: 0;
+}
+.help-setting-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--drawer-text);
+}
+.help-range {
+  width: 110px;
+  accent-color: var(--dark-gray);
+  cursor: pointer;
+  margin: 0;
+}
+body.twilight .help-range {
+  accent-color: var(--linen);
+}
+body.twilight .help-settings {
+  border-top-color: var(--drawer-border);
+}
+.help-setting-val {
+  min-width: 30px;
+  color: var(--drawer-muted);
+}
+
 .help-overlay kbd {
   display: inline-block;
   min-width: 18px;

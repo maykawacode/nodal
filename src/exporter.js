@@ -3,6 +3,7 @@
 
 import { PALETTE } from './config.js';
 import {
+  NODE_LABEL_FONT_FAMILY,
   getNodeDiameter,
   getNodeHex,
   getThemeVisuals,
@@ -136,8 +137,7 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
   }
 
   if (view.showNodes) {
-    const baseStrokeW = 0.9 / Math.max(z, 0.35);
-    const selStrokeW = baseStrokeW * 2;
+    const strokeW = 0.9 / Math.max(z, 0.35);
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
@@ -146,7 +146,6 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
       const dim = hasPinned && !focusKeep[idx] ? 0.7 : 1;
       const fillOp = ((node.locked ? theme.nodeActiveAlpha : theme.nodeBaseAlpha) * dim).toFixed(3);
       const strokeCol = node.locked ? theme.selectedBorderHex : '#FFFFFF';
-      const strokeW = node.locked ? selStrokeW : baseStrokeW;
       lines.push(
         `    <circle cx="${physics.x[idx].toFixed(2)}" cy="${physics.y[idx].toFixed(2)}" r="${r.toFixed(2)}" ` +
         `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-width="${strokeW.toFixed(2)}"/>`
@@ -154,20 +153,20 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
     }
   }
 
-  // Labels (zoom-compensated with background-matched halo matching CanvasRenderer)
+  // Labels (drawer monospace stack, 400 normal / 600 bold when pinned, matching CanvasRenderer)
   if (view.showLabels) {
     const zClamped = Math.max(z, 0.25);
-    const fontSize = (11.5 / zClamped).toFixed(2);
-    const haloW = (2.8 / zClamped).toFixed(2);
+    const fontSize = (11 / zClamped).toFixed(2);
+    const svgFontFamily = xmlEscape(NODE_LABEL_FONT_FAMILY);
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
+      const weight = node.locked ? 600 : 400;
       const opAttr = hasPinned && !focusKeep[idx] ? ' opacity="0.7"' : '';
       lines.push(
         `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
-        `font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" ` +
-        `font-size="${fontSize}" fill="${theme.labelFill}" stroke="${theme.labelHaloStroke}" ` +
-        `stroke-width="${haloW}" stroke-linejoin="round" paint-order="stroke"${opAttr}>${xmlEscape(node.label)}</text>`
+        `font-family="${svgFontFamily}" ` +
+        `font-size="${fontSize}" font-weight="${weight}" fill="${theme.labelFill}"${opAttr}>${xmlEscape(node.label)}</text>`
       );
     }
   }
