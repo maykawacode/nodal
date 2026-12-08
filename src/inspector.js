@@ -108,8 +108,6 @@ export class InspectorPanel {
     this._scoresBtnEl = null;
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
-    this._pinClickTimer = null;
-    this._pendingPinNodeId = null;
     this._patchRafId = null;
 
     this.els = {
@@ -124,11 +122,10 @@ export class InspectorPanel {
 
   _onStoreEvent(ev) {
     const { type, detail } = ev;
-    if (type === 'camera' || type === 'runtime' || type === 'status') return;
+    if (type === 'camera' || type === 'runtime' || type === 'status' || type === 'scrubber') return;
 
     if (type === 'load') {
       this.els.search.value = this.store.query;
-      this._cancelPendingPin();
       this.render({ forceRebuild: true });
       return;
     }
@@ -136,7 +133,6 @@ export class InspectorPanel {
     if (type === 'ui') {
       this._syncLayoutClasses();
       if (!this.store.ui.sidebarOpen) {
-        this._cancelPendingPin();
         this.onClearWhisper('score-cap');
         return;
       }
@@ -213,23 +209,6 @@ export class InspectorPanel {
     }
   }
 
-  _cancelPendingPin() {
-    if (this._pinClickTimer !== null) {
-      clearTimeout(this._pinClickTimer);
-      this._pinClickTimer = null;
-      this._pendingPinNodeId = null;
-    }
-  }
-
-  _commitPendingPin(nodeId) {
-    const doc = this.store.doc;
-    if (!doc || !nodeId) return;
-    const idx = doc.nodes.findIndex(n => n.id === nodeId);
-    if (idx !== -1) {
-      this.store.setItemPinned(idx);
-    }
-  }
-
   _schedulePatch() {
     if (this._patchRafId !== null) return;
     this._patchRafId = requestAnimationFrame(() => {
@@ -281,7 +260,6 @@ export class InspectorPanel {
         ev.stopPropagation();
         const idx = Number(delBtn.dataset.delRow);
         if (!Number.isInteger(idx) || doc.nodes.length <= 2) return;
-        this._cancelPendingPin();
         try {
           this.store.removeItem(idx);
         } catch (err) {
@@ -294,32 +272,14 @@ export class InspectorPanel {
         return;
       }
 
-      const rowTh = ev.target.closest('th[data-row]');
-      if (!rowTh) return;
-      const idx = Number(rowTh.dataset.row);
-      if (!Number.isInteger(idx) || idx < 0 || idx >= doc.nodes.length || idx === this._editingLabelIdx) return;
-
-      const nodeId = doc.nodes[idx].id;
-      const onLabel = Boolean(ev.target.closest('.sidebar-label'));
-      if (onLabel) {
-        // If clicking a different row while a previous label click is pending, flush the previous one
-        if (this._pinClickTimer !== null && this._pendingPinNodeId && this._pendingPinNodeId !== nodeId) {
-          const prevId = this._pendingPinNodeId;
-          this._cancelPendingPin();
-          this._commitPendingPin(prevId);
-        } else {
-          this._cancelPendingPin();
+      // Match map behavior: Shift+Click pins/unpins; double-click pins/unpins
+      if (ev.shiftKey) {
+        const rowTh = ev.target.closest('th[data-row]');
+        if (!rowTh) return;
+        const idx = Number(rowTh.dataset.row);
+        if (Number.isInteger(idx) && idx >= 0 && idx < doc.nodes.length && idx !== this._editingLabelIdx) {
+          this.store.setItemPinned(idx);
         }
-        this._pendingPinNodeId = nodeId;
-        this._pinClickTimer = setTimeout(() => {
-          const targetId = this._pendingPinNodeId;
-          this._pinClickTimer = null;
-          this._pendingPinNodeId = null;
-          this._commitPendingPin(targetId);
-        }, 165);
-      } else {
-        this._cancelPendingPin();
-        this.store.setItemPinned(idx);
       }
     });
 
@@ -327,10 +287,9 @@ export class InspectorPanel {
       const rowTh = ev.target.closest('th[data-row]');
       if (!rowTh) return;
       if (ev.target.closest('.sidebar-del-btn, .sidebar-rename-input')) return;
-      this._cancelPendingPin();
       const idx = Number(rowTh.dataset.row);
-      if (Number.isInteger(idx)) {
-        this._startInlineRename(idx);
+      if (Number.isInteger(idx) && idx !== this._editingLabelIdx) {
+        this.store.setItemPinned(idx);
       }
     });
 
@@ -339,7 +298,6 @@ export class InspectorPanel {
       if (!rowTh) return;
       ev.preventDefault();
       ev.stopPropagation();
-      this._cancelPendingPin();
       const idx = Number(rowTh.dataset.row);
       if (Number.isInteger(idx)) {
         this.onEditItem(idx, ev.clientX, ev.clientY);
@@ -637,12 +595,12 @@ export class InspectorPanel {
       const node = doc.nodes[i];
       if (!node) continue;
       const isPinned = model.pinnedSet.has(i);
-      const isRelated = model.relatedSet.has(i);
+      const isRelated = !isPinned && model.relatedSet.has(i);
 
       ref.tr.classList.toggle('is-pinned', isPinned);
-      ref.tr.classList.toggle('is-related', !isPinned && isRelated);
+      ref.tr.classList.toggle('is-related', isRelated);
       ref.dot.style.background = getNodeHex(node, doc.view);
-      ref.th.title = `${node.label} — click to ${isPinned ? 'unpin' : 'pin'} · double-click to rename · right-click to style`;
+      ref.th.title = `${node.label} — double-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
       if (this._editingLabelIdx !== i) {
         ref.labelEl.textContent = node.label;
       }
@@ -693,8 +651,8 @@ export class InspectorPanel {
     const n = doc.nodes.length;
     const isTwilight = Boolean(doc.view.twilight);
     const { edgeLower, edgeUpper } = doc.view;
-    const canDelete = showScores && n > 2;
-    const canAdd = showScores && n < APP_CONFIG.maxInlineEditorItems && !model.query;
+    const canDelete = n > 2 && (showScores || n <= APP_CONFIG.maxInlineEditorItems);
+    const canAdd = n < APP_CONFIG.maxInlineEditorItems && !model.query;
 
     const table = document.createElement('table');
     table.className = 'sidebar-table' + (showScores ? ' with-scores' : '');
@@ -770,7 +728,7 @@ export class InspectorPanel {
       for (const i of model.rows) {
         const node = doc.nodes[i];
         const isPinned = model.pinnedSet.has(i);
-        const isRelated = model.relatedSet.has(i);
+        const isRelated = !isPinned && model.relatedSet.has(i);
 
         const tr = document.createElement('tr');
         tr.className = 'sidebar-row';
@@ -780,7 +738,7 @@ export class InspectorPanel {
         const rowTh = document.createElement('th');
         rowTh.className = 'sidebar-row-hdr';
         rowTh.dataset.row = String(i);
-        rowTh.title = `${node.label} — click to ${isPinned ? 'unpin' : 'pin'} · double-click to rename · right-click to style`;
+        rowTh.title = `${node.label} — double-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
 
         const inner = document.createElement('div');
         inner.className = 'sidebar-row-inner';
@@ -803,6 +761,7 @@ export class InspectorPanel {
           delBtn.dataset.delRow = String(i);
           delBtn.textContent = '×';
           delBtn.title = `Remove "${node.label}"`;
+          delBtn.setAttribute('aria-label', `Remove ${node.label}`);
           inner.appendChild(delBtn);
         }
 

@@ -103,7 +103,7 @@ export class WorkspaceStore {
     if (!this.doc) return;
     this.physics.syncToNodes(this.doc.nodes);
     const entry = {
-      json: serializeDocument(this.doc),
+      json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
       settled: this.physics.isSleeping(),
     };
     this.history.push(entry, { coalesceKey });
@@ -130,7 +130,7 @@ export class WorkspaceStore {
     if (cur && atTip && !cur.settled) {
       this.physics.syncToNodes(this.doc.nodes);
       this.history.updateCurrent({
-        json: serializeDocument(this.doc),
+        json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
         settled: true,
       });
     }
@@ -208,7 +208,7 @@ export class WorkspaceStore {
     this._recomputeDerived({ pruneRuntime: false });
     this.physics.syncToNodes(this.doc.nodes);
     this.history.reset({
-      json: serializeDocument(this.doc),
+      json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
       settled: this.physics.isSleeping(),
     });
     this._emit('load');
@@ -454,10 +454,17 @@ export class WorkspaceStore {
     this._emit('view', patch);
   }
 
-  setEdgeRange(edgeLower, edgeUpper, { markDirty = false } = {}) {
+  setEdgeRange(edgeLower, edgeUpper, { markDirty = false, live = false } = {}) {
     if (!this.doc) return;
-    this.doc.view.edgeLower = edgeLower;
-    this.doc.view.edgeUpper = edgeUpper;
+    const lo = Number.isFinite(edgeLower) ? Math.max(0, Math.min(1, edgeLower)) : 0;
+    const hi = Number.isFinite(edgeUpper) ? Math.max(lo, Math.min(1, edgeUpper)) : 1;
+    this.doc.view.edgeLower = lo;
+    this.doc.view.edgeUpper = hi;
+    if (live) {
+      // Fast-path during active scrubber drag: skip full inspector model rebuild & DOM chrome churn
+      this._emit('scrubber', { edgeLower: lo, edgeUpper: hi });
+      return;
+    }
     this._recomputeDerived({ pruneRuntime: false });
     if (markDirty) this._markDirty();
     this._emit('view', { edgeLower: this.doc.view.edgeLower, edgeUpper: this.doc.view.edgeUpper });

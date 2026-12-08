@@ -160,6 +160,11 @@ function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode) {
     symmetryMode,
     isAsymmetric: parsed.isAsymmetric,
     rawMatrix: Array.from(parsed.rawMatrix),
+    importMeta: {
+      format: parsed.format || 'matrix',
+      trimmedRows: parsed.trimmedRows || 0,
+      scale: parsed.scale || { minRaw: 0, maxRaw: 1, outOfRangeCount: 0, normalized: false },
+    },
     nodes,
     edges,
     view: defaultViewState(),
@@ -169,17 +174,27 @@ function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode) {
 }
 
 /**
- * Build a fresh document from CSV / TSV text.
+ * Build a fresh document from CSV / TSV text (square matrix or 2/3-column edge list).
  */
-export function createDocumentFromMatrixText(rawText, sourceFileName = 'Imported.csv', symmetryMode = 'average') {
-  return createDocumentFromParsedMatrix(parseMatrixText(rawText), sourceFileName, symmetryMode);
+export function createDocumentFromMatrixText(
+  rawText,
+  sourceFileName = 'Imported.csv',
+  symmetryMode = 'average',
+  parseOptions = {}
+) {
+  return createDocumentFromParsedMatrix(parseMatrixText(rawText, parseOptions), sourceFileName, symmetryMode);
 }
 
 /**
  * Build a fresh document from a pre-parsed 2D cell grid (e.g., Excel .xlsx worksheet).
  */
-export function createDocumentFromMatrixGrid(rows, sourceFileName = 'Imported.xlsx', symmetryMode = 'average') {
-  return createDocumentFromParsedMatrix(buildMatrixFromGrid(rows), sourceFileName, symmetryMode);
+export function createDocumentFromMatrixGrid(
+  rows,
+  sourceFileName = 'Imported.xlsx',
+  symmetryMode = 'average',
+  parseOptions = {}
+) {
+  return createDocumentFromParsedMatrix(buildMatrixFromGrid(rows, parseOptions), sourceFileName, symmetryMode);
 }
 
 /**
@@ -193,13 +208,14 @@ export function applySymmetryMode(doc, symmetryMode) {
 }
 
 /**
- * Serialize a document into canonical human-readable JSON for local file persistence.
+ * Serialize a document into canonical JSON.
+ * Pass { pretty: false, includeTimestamp: false } for deterministic, compact undo history entries.
  */
-export function serializeDocument(doc) {
+export function serializeDocument(doc, { pretty = true, includeTimestamp = true } = {}) {
   const payload = {
     schemaVersion: APP_CONFIG.schemaVersion,
     app: APP_CONFIG.name,
-    savedAt: new Date().toISOString(),
+    ...(includeTimestamp ? { savedAt: new Date().toISOString() } : {}),
     title: doc.title || '',
     sourceFileName: doc.sourceFileName || '',
     symmetryMode: doc.symmetryMode || 'average',
@@ -216,7 +232,7 @@ export function serializeDocument(doc) {
       .map(e => [e.i, e.j, Number(e.score.toFixed(6))]),
     view: { ...defaultViewState(), ...doc.view },
   };
-  return JSON.stringify(payload, null, 2);
+  return pretty ? JSON.stringify(payload, null, 2) : JSON.stringify(payload);
 }
 
 /**
@@ -373,6 +389,28 @@ export function buildInspectorModel(doc, rawQuery = '') {
     overScoreCap,
     canShowScores: !overScoreCap,
   };
+}
+
+/**
+ * Compute normalized edge-score distribution histogram (bins in [0, 1]) for the scrubber track.
+ * Returns { counts: Uint32Array, maxCount: number, totalActive: number }.
+ */
+export function computeEdgeHistogram(doc, bins = 16, visibleMask = null) {
+  const counts = new Uint32Array(bins);
+  if (!doc) return { counts, maxCount: 0, totalActive: 0 };
+  const edges = doc.activeEdges || doc.edges;
+  let maxCount = 0;
+  let totalActive = 0;
+  for (let k = 0; k < edges.length; k++) {
+    const e = edges[k];
+    if (e.score <= 0) continue;
+    if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+    const b = Math.min(bins - 1, Math.max(0, Math.floor(e.score * bins)));
+    counts[b]++;
+    totalActive++;
+    if (counts[b] > maxCount) maxCount = counts[b];
+  }
+  return { counts, maxCount, totalActive };
 }
 
 /**

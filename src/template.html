@@ -85,17 +85,17 @@
         </div>
         <div class="help-beat">
           <strong>4. Filter &amp; inspect</strong>
-          <span>Open the sidebar (<kbd>D</kbd>) to filter the map, click items to pin, and expand scores right alongside the list.</span>
+          <span>Open the sidebar (<kbd>D</kbd>) to filter the map, double-click items to pin, and expand scores right alongside the list.</span>
         </div>
       </div>
 
       <div class="help-section-title help-shortcuts-title">Shortcuts &amp; gestures</div>
       <div class="help-grid">
-        <div><kbd>Cmd+O</kbd> Open file</div>
-        <div><kbd>Cmd+S</kbd> Save</div>
-        <div><kbd>Cmd+⇧+S</kbd> Save As</div>
-        <div><kbd>Cmd+P</kbd> Print / PDF</div>
-        <div><kbd>Cmd+Z</kbd> Undo edit</div>
+        <div><kbd data-mod-key="O">Cmd+O</kbd> Open file</div>
+        <div><kbd data-mod-key="S">Cmd+S</kbd> Save</div>
+        <div><kbd data-mod-key="Shift+S">Cmd+⇧+S</kbd> Save As</div>
+        <div><kbd data-mod-key="P">Cmd+P</kbd> Print / PDF</div>
+        <div><kbd data-mod-key="Z">Cmd+Z</kbd> Undo edit</div>
         <div><kbd>T</kbd> Toggle table</div>
         <div><kbd>D</kbd> Toggle sidebar</div>
         <div><kbd>N</kbd> Toggle items</div>
@@ -108,7 +108,7 @@
         <div><kbd>B</kbd> Control bar</div>
         <div><kbd>=</kbd> Fit to window</div>
         <div><kbd>A</kbd> Spotlight tour</div>
-        <div><kbd>H</kbd> Toggle help</div>
+        <div><kbd>←→</kbd> Step spotlight</div>
         <div><kbd>Right</kbd>-Click Style item</div>
         <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
       </div>
@@ -119,6 +119,7 @@
   <footer id="bottom-bar" class="bottom-bar">
     <div class="pill-group">
       <button id="btn-fit" class="pill-btn" title="Fit displayed items comfortably in view (=)">Fit</button>
+      <button id="btn-mute" class="pill-btn hidden" title="Mute or unmute Spotlight bell">Bell: On</button>
     </div>
 
     <div class="toggle-group">
@@ -132,6 +133,7 @@
       <span class="scrubber-caption">Link strength</span>
       <span id="scrubber-low-val" class="scrubber-val low">0.00</span>
       <div id="scrubber-track" class="scrubber-track">
+        <div id="scrubber-hist" class="scrubber-hist" aria-hidden="true"></div>
         <div class="scrubber-rail"></div>
         <div class="scrubber-ticks">
           <span></span><span></span><span></span><span></span><span></span>
@@ -198,6 +200,7 @@
       <p id="confirm-message" class="confirm-message"></p>
       <div class="popover-footer confirm-footer">
         <button id="confirm-cancel" class="pill-btn" type="button">Cancel</button>
+        <button id="confirm-alt" class="pill-btn hidden" type="button">Discard</button>
         <button id="confirm-ok" class="primary-btn confirm-ok-btn" type="button">Start New</button>
       </div>
     </div>

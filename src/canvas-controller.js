@@ -2,14 +2,20 @@
 // - Runs requestAnimationFrame ONLY while physics is awake, Spotlight is running,
 //   a camera transition is active, or a render was requested (0% idle CPU/GPU).
 // - Uses a 60Hz fixed-timestep accumulator so 120Hz/144Hz monitors match 60Hz feel.
-// - Handles pointercancel, lostpointercapture, and window blur so gestures never stick.
+// - Classifies Mac trackpad 2-finger pan vs. pinch-to-zoom vs. discrete mouse wheel,
+//   guards all pointer gestures by pointerId, and supports 2-finger touch pinch-zoom.
 
 import { ShakeDetector } from './physics.js';
 
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
 const SPOTLIGHT_STEP_MS = 230;
+const SPOTLIGHT_MANUAL_PAUSE_MS = 2600;
 const FIT_TWEEN_MS = 180;
+const HOVER_INTENT_MS = 45;
+const HOVER_FADE_IN_MS = 130;
+const HOVER_FADE_OUT_MS = 160;
+const FOCUS_DIM_EASE_MS = 150;
 
 function prefersReducedMotion() {
   return (
@@ -17,6 +23,41 @@ function prefersReducedMotion() {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
+}
+
+/**
+ * Pure wheel-event classifier (zero DOM, unit-testable) matching Figma/Maps ergonomics:
+ * - Pinch gesture (ctrlKey) -> smooth cursor-centered zoom
+ * - Discrete mouse wheel (line/page deltaMode, or vertical wheel ticks) -> zoom
+ * - Mac/laptop trackpad 2-finger scroll -> smooth 2D canvas pan
+ */
+export function classifyWheelEvent(e) {
+  const deltaMode = e.deltaMode || 0;
+  const lineScale = deltaMode === 1 ? 16 : deltaMode === 2 ? 400 : 1;
+  const dx = (Number(e.deltaX) || 0) * lineScale;
+  const dy = (Number(e.deltaY) || 0) * lineScale;
+
+  if (e.ctrlKey) {
+    // Trackpad pinch-to-zoom (or Ctrl+Wheel) sends smaller continuous deltas
+    const clamped = Math.max(-60, Math.min(60, dy));
+    return { mode: 'zoom', factor: Math.exp(-clamped * 0.01) };
+  }
+
+  if (deltaMode !== 0) {
+    return { mode: 'zoom', factor: Math.exp(-dy * 0.0018) };
+  }
+
+  const hasHoriz = Math.abs(dx) > 0;
+  const absY = Math.abs(dy);
+  const wheelDeltaY = typeof e.wheelDeltaY === 'number' ? e.wheelDeltaY : null;
+  const discreteWheelDelta = wheelDeltaY !== null && wheelDeltaY !== 0 && wheelDeltaY % 120 === 0;
+  const discretePixelTick = absY >= 50 && (absY % 40 === 0 || absY % 50 === 0 || absY % 100 === 0);
+
+  if (!hasHoriz && (discreteWheelDelta || discretePixelTick)) {
+    return { mode: 'zoom', factor: Math.exp(-dy * 0.0018) };
+  }
+
+  return { mode: 'pan', dx: -dx, dy: -dy };
 }
 
 export class CanvasController {
@@ -31,18 +72,34 @@ export class CanvasController {
     this.onWhisper = onWhisper || (() => {});
 
     this.shakeDetector = new ShakeDetector();
-    this._gesture = null; // null | { mode: 'pan', ... } | { mode: 'drag', ... }
+    this._gesture = null; // null | { mode: 'pan'|'drag'|'pinch', ... }
+    this._activePointers = new Map(); // pointerId -> { x, y }
     this._spaceDown = false;
     this._rafId = null;
     this._lastFrameMs = null;
     this._physAccumMs = 0;
     this._animateLastMs = 0;
+    this._spotlightPausedUntilMs = 0;
     this._camTween = null;
+
+    // Smooth visual easing state (hover soft-link fade + committed ~30% node focus dim)
+    this._hoverIntentTimer = null;
+    this._hoverTargetIdx = -1;
+    this._hoverVisualIdx = -1;
+    this._hoverMix = 0;
+    this._focusDimMix = 0;
 
     this._unsubscribe = this.store.subscribe(ev => {
       if (ev.type === 'load' || ev.type === 'structure') {
         this._camTween = null;
+        this._clearHoverIntent();
+        this._hoverTargetIdx = -1;
+        this._hoverVisualIdx = -1;
+        this._hoverMix = 0;
+        this._focusDimMix = 0;
         this._cancelGesture();
+      } else if (ev.type === 'runtime' && ('editorFocusIndex' in (ev.detail || {}) || 'editorPairIndex' in (ev.detail || {}))) {
+        this._syncHoverSource();
       }
       this.requestRender();
     });
@@ -75,10 +132,6 @@ export class CanvasController {
     this._camTween = null;
   }
 
-  /**
-   * Fit displayed items inside unobstructed viewport insets.
-   * Uses a short ease-out tween unless reduced motion is preferred or animate=false.
-   */
   fitToWindow({ animate = true } = {}) {
     const doc = this.store.doc;
     if (!doc) return;
@@ -119,7 +172,9 @@ export class CanvasController {
     if (!doc) return;
     const next = !this.store.runtime.animating;
     const nextIdx = next ? this.store.nextVisibleIndex(0) : -1;
-    this._animateLastMs = performance.now();
+    const now = performance.now();
+    this._animateLastMs = now;
+    this._spotlightPausedUntilMs = 0;
     this.store.setRuntime({ animating: next, animateIndex: nextIdx });
     if (next && nextIdx >= 0) {
       this.spotlightBell.unlock();
@@ -128,7 +183,88 @@ export class CanvasController {
     this.requestRender();
   }
 
+  /**
+   * Manually step Spotlight forward (+1) or backward (-1) during live presentations.
+   */
+  stepSpotlight(dir = 1) {
+    const doc = this.store.doc;
+    if (!doc || !this.store.runtime.animating || doc.nodes.length === 0) return;
+    const n = doc.nodes.length;
+    const cur = this.store.runtime.animateIndex;
+    const mask = this.store.runtime.visibleMask;
+    let nextIdx = -1;
+    for (let step = 1; step <= n; step++) {
+      const candidate = ((cur + dir * step) % n + n) % n;
+      if (!mask || mask[candidate]) {
+        nextIdx = candidate;
+        break;
+      }
+    }
+    if (nextIdx >= 0) {
+      const now = performance.now();
+      this._animateLastMs = now;
+      this._spotlightPausedUntilMs = now + SPOTLIGHT_MANUAL_PAUSE_MS;
+      this.store.setRuntime({ animateIndex: nextIdx });
+      this.spotlightBell.unlock();
+      this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+      this.requestRender();
+    }
+  }
+
+  _clearHoverIntent() {
+    if (this._hoverIntentTimer !== null) {
+      clearTimeout(this._hoverIntentTimer);
+      this._hoverIntentTimer = null;
+    }
+  }
+
+  _getDesiredHoverSource() {
+    const rt = this.store.runtime;
+    if (rt.hoveredIndex >= 0) return rt.hoveredIndex;
+    if (rt.editorFocusIndex >= 0 && rt.editorPairIndex < 0) return rt.editorFocusIndex;
+    return -1;
+  }
+
+  _syncHoverSource() {
+    const hit = this._getDesiredHoverSource();
+    this._clearHoverIntent();
+
+    if (hit === -1) {
+      this._hoverTargetIdx = -1;
+      this.requestRender();
+      return;
+    }
+
+    // Brief hover-intent grace prevents flashing links when sweeping rapidly across nodes or drawer rows
+    if (prefersReducedMotion()) {
+      this._hoverTargetIdx = hit;
+      this._hoverVisualIdx = hit;
+      this._hoverMix = 1;
+      this.requestRender();
+      return;
+    }
+
+    this._hoverIntentTimer = setTimeout(() => {
+      this._hoverIntentTimer = null;
+      if (this._getDesiredHoverSource() === hit) {
+        if (this._hoverVisualIdx !== hit) {
+          this._hoverVisualIdx = hit;
+          this._hoverMix = 0;
+        }
+        this._hoverTargetIdx = hit;
+        this.requestRender();
+      }
+    }, HOVER_INTENT_MS);
+  }
+
+  _setRawHovered(hit) {
+    if (hit === this.store.runtime.hoveredIndex) return;
+    this.store.setRuntime({ hoveredIndex: hit });
+    this._syncHoverSource();
+  }
+
   _cancelGesture() {
+    this._activePointers.clear();
     if (!this._gesture) return;
     const g = this._gesture;
     this._gesture = null;
@@ -155,6 +291,34 @@ export class CanvasController {
     this.canvas.setPointerCapture?.(e.pointerId);
   }
 
+  _startPinch() {
+    const doc = this.store.doc;
+    if (!doc || this._activePointers.size < 2) return;
+    if (this._gesture?.mode === 'drag') {
+      this.store.endNodeDrag(this._gesture.index, {
+        moved: this._gesture.moved,
+        shiftKey: false,
+        wasLocked: this._gesture.wasLocked,
+      });
+    }
+    this._camTween = null;
+    const pts = Array.from(this._activePointers.values());
+    const p0 = pts[0];
+    const p1 = pts[1];
+    const midX = (p0.x + p1.x) * 0.5;
+    const midY = (p0.y + p1.y) * 0.5;
+    const midCanvas = this.renderer.clientToCanvas(midX, midY);
+    this._gesture = {
+      mode: 'pinch',
+      startDist: Math.max(10, Math.hypot(p1.x - p0.x, p1.y - p0.y)),
+      startMidX: midCanvas.x,
+      startMidY: midCanvas.y,
+      startWorld: this.renderer.screenToWorld(midCanvas.x, midCanvas.y, doc.view),
+      startZoom: doc.view.zoom,
+    };
+    this.canvas.classList.remove('cursor-grabbing');
+  }
+
   _bindEvents() {
     const canvas = this.canvas;
 
@@ -165,7 +329,16 @@ export class CanvasController {
         document.activeElement.blur?.();
       }
       this.onDismissPopups();
-      if (e.button === 2) return; // handled by contextmenu
+      if (e.button === 2) return;
+
+      this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Two active touch pointers switch seamlessly into pinch-zoom + pan
+      if (this._activePointers.size === 2) {
+        this._startPinch();
+        return;
+      }
+      if (this._activePointers.size > 2) return;
 
       const { x: sx, y: sy } = this.renderer.clientToCanvas(e.clientX, e.clientY);
 
@@ -197,9 +370,27 @@ export class CanvasController {
     canvas.addEventListener('pointermove', e => {
       const doc = this.store.doc;
       if (!doc) return;
+
+      if (this._activePointers.has(e.pointerId)) {
+        this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (this._gesture?.mode === 'pinch' && this._activePointers.size >= 2) {
+        const g = this._gesture;
+        const pts = Array.from(this._activePointers.values());
+        const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const mid = this.renderer.clientToCanvas((pts[0].x + pts[1].x) * 0.5, (pts[0].y + pts[1].y) * 0.5);
+        const nextZoom = Math.max(0.12, Math.min(6.0, g.startZoom * (dist / g.startDist)));
+        const xpan = mid.x - this.renderer.width * 0.5 - g.startWorld.x * nextZoom;
+        const ypan = mid.y - this.renderer.height * 0.5 - g.startWorld.y * nextZoom;
+        this.store.setCamera({ zoom: nextZoom, xpan, ypan });
+        return;
+      }
+
       const { x: sx, y: sy } = this.renderer.clientToCanvas(e.clientX, e.clientY);
 
       if (this._gesture?.mode === 'pan') {
+        if (e.pointerId !== this._gesture.pointerId) return;
         const g = this._gesture;
         this.store.setCamera({
           xpan: g.originX + (e.clientX - g.startX),
@@ -216,6 +407,7 @@ export class CanvasController {
       }
 
       if (this._gesture?.mode === 'drag') {
+        if (e.pointerId !== this._gesture.pointerId) return;
         const g = this._gesture;
         if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 3) {
           g.moved = true;
@@ -228,21 +420,27 @@ export class CanvasController {
       }
 
       const hit = this.renderer.hitTest(sx, sy, doc, this.store.physics, this.store.runtime.visibleMask);
-      if (hit !== this.store.runtime.hoveredIndex) {
-        this.store.setRuntime({ hoveredIndex: hit });
-      }
+      this._setRawHovered(hit);
       canvas.classList.toggle('cursor-pointer', hit !== -1 && !this._spaceDown);
       canvas.classList.toggle('cursor-grab', this._spaceDown);
     });
 
     canvas.addEventListener('pointerleave', () => {
-      if (this.store.runtime.hoveredIndex !== -1) {
-        this.store.setRuntime({ hoveredIndex: -1 });
-      }
+      this._setRawHovered(-1);
     });
 
     canvas.addEventListener('pointerup', e => {
+      this._activePointers.delete(e.pointerId);
       if (!this.store.doc || !this._gesture) return;
+
+      if (this._gesture.mode === 'pinch') {
+        if (this._activePointers.size < 2) {
+          this._gesture = null;
+        }
+        return;
+      }
+
+      if (e.pointerId !== this._gesture.pointerId) return;
       const g = this._gesture;
       this._gesture = null;
       canvas.classList.remove('cursor-grabbing');
@@ -255,7 +453,10 @@ export class CanvasController {
       }
     });
 
-    canvas.addEventListener('pointercancel', () => this._cancelGesture());
+    canvas.addEventListener('pointercancel', e => {
+      this._activePointers.delete(e.pointerId);
+      this._cancelGesture();
+    });
     canvas.addEventListener('lostpointercapture', () => this._cancelGesture());
 
     canvas.addEventListener('dblclick', e => {
@@ -280,11 +481,20 @@ export class CanvasController {
     });
 
     canvas.addEventListener('wheel', e => {
-      if (!this.store.doc) return;
+      const doc = this.store.doc;
+      if (!doc) return;
       e.preventDefault();
-      const { x: sx, y: sy } = this.renderer.clientToCanvas(e.clientX, e.clientY);
-      const factor = Math.exp(-e.deltaY * 0.0018);
-      this.zoomAroundPoint(factor, sx, sy);
+      const action = classifyWheelEvent(e);
+      if (action.mode === 'zoom') {
+        const { x: sx, y: sy } = this.renderer.clientToCanvas(e.clientX, e.clientY);
+        this.zoomAroundPoint(action.factor, sx, sy);
+      } else {
+        this._camTween = null;
+        this.store.setCamera({
+          xpan: doc.view.xpan + action.dx,
+          ypan: doc.view.ypan + action.dy,
+        });
+      }
     }, { passive: false });
 
     window.addEventListener('resize', () => this.resize());
@@ -344,26 +554,79 @@ export class CanvasController {
       }
     }
 
-    // 3. Spotlight tour stepping (wall-clock 230ms cadence)
-    if (this.store.runtime.animating && doc.nodes.length > 0) {
+    // 3. Spotlight tour stepping (wall-clock 230ms cadence, paused briefly after manual ←/→ step)
+    if (this.store.runtime.animating && doc.nodes.length > 0 && tNow >= this._spotlightPausedUntilMs) {
       if (tNow - this._animateLastMs >= SPOTLIGHT_STEP_MS) {
         this._animateLastMs = tNow;
         const nextIdx = this.store.nextVisibleIndex((this.store.runtime.animateIndex + 1) % doc.nodes.length);
-        this.store.runtime.animateIndex = nextIdx;
-        if (nextIdx >= 0) {
-          this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+        if (nextIdx !== this.store.runtime.animateIndex) {
+          this.store.setRuntime({ animateIndex: nextIdx });
+          if (nextIdx >= 0) {
+            this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+          }
         }
       }
     }
 
-    // 4. Render frame
-    this.renderer.draw(doc, physics, this.store.runtime);
+    // 4. Smooth visual easing for soft hover link tint and ~30% node focus dim (pin / mousedown)
+    const reducedMotion = prefersReducedMotion();
+    const hoverTarget =
+      this._hoverTargetIdx >= 0 &&
+      this._hoverTargetIdx < doc.nodes.length &&
+      this.store.runtime.draggingIndex === -1 &&
+      this.store.runtime.animateIndex === -1
+        ? 1
+        : 0;
 
-    // 5. Keep scheduling only while active work remains (0% idle CPU/GPU)
+    if (reducedMotion) {
+      this._hoverMix = hoverTarget;
+    } else if (this._hoverMix < hoverTarget) {
+      this._hoverMix = Math.min(hoverTarget, this._hoverMix + dt / HOVER_FADE_IN_MS);
+    } else if (this._hoverMix > hoverTarget) {
+      this._hoverMix = Math.max(hoverTarget, this._hoverMix - dt / HOVER_FADE_OUT_MS);
+    }
+    if (this._hoverMix <= 0.001 && hoverTarget === 0) {
+      this._hoverMix = 0;
+      this._hoverVisualIdx = -1;
+    }
+
+    const mask = this.store.runtime.visibleMask;
+    let hasCommittedFocus = this.store.runtime.draggingIndex >= 0;
+    if (!hasCommittedFocus) {
+      for (let i = 0; i < doc.nodes.length; i++) {
+        if (doc.nodes[i].locked && (!mask || mask[i])) {
+          hasCommittedFocus = true;
+          break;
+        }
+      }
+    }
+    const dimTarget = hasCommittedFocus ? 1 : 0;
+    if (reducedMotion) {
+      this._focusDimMix = dimTarget;
+    } else if (this._focusDimMix < dimTarget) {
+      this._focusDimMix = Math.min(dimTarget, this._focusDimMix + dt / FOCUS_DIM_EASE_MS);
+    } else if (this._focusDimMix > dimTarget) {
+      this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
+    }
+
+    // 5. Render frame (flag active interaction so high-N label halos skip during pan/zoom)
+    const isInteracting = this._gesture !== null || this._camTween !== null;
+    this.renderer.draw(doc, physics, this.store.runtime, {
+      isInteracting,
+      hoverNodeIdx: this._hoverVisualIdx,
+      hoverMix: this._hoverMix,
+      focusDimMix: this._focusDimMix,
+    });
+
+    // 6. Keep scheduling only while active work or fade transition remains (0% idle CPU/GPU)
+    const visualAnimating =
+      Math.abs(this._hoverMix - hoverTarget) > 0.002 ||
+      Math.abs(this._focusDimMix - dimTarget) > 0.002;
     const keepAnimating =
       !physics.isSleeping() ||
       this.store.runtime.animating ||
-      this._camTween !== null;
+      this._camTween !== null ||
+      visualAnimating;
 
     if (keepAnimating) {
       this.requestRender();

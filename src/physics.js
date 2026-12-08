@@ -1,8 +1,12 @@
 // Zero-dependency all-pairs Verlet spring solver matching Toxiclibs VerletPhysics2D.
-// Uses flat Float32Arrays for high-speed 60fps simulation up to 200+ nodes.
+// Uses flat Float64Arrays with simultaneous force accumulation to eliminate row-order
+// bias and rotational limit-cycle drift while staying fast (<1ms/step on 190+ nodes).
 
 import { PHYSICS_DEFAULTS } from './config.js';
 import { upperTriangleIndex } from './document.js';
+
+const MAX_SPRING_DISP_PER_TICK = 40;
+const MAX_SPRING_DISP_SQ = MAX_SPRING_DISP_PER_TICK * MAX_SPRING_DISP_PER_TICK;
 
 export class VerletEngine {
   constructor(options = {}) {
@@ -19,18 +23,20 @@ export class VerletEngine {
     this.n = 0;
     this.alpha = 0;
     this.maxLen = this.baseMaxLen;
-    this.x = new Float32Array(0);
-    this.y = new Float32Array(0);
-    this.px = new Float32Array(0);
-    this.py = new Float32Array(0);
+    this.x = new Float64Array(0);
+    this.y = new Float64Array(0);
+    this.px = new Float64Array(0);
+    this.py = new Float64Array(0);
+    this.dxAcc = new Float64Array(0);
+    this.dyAcc = new Float64Array(0);
     this.locked = new Uint8Array(0);
 
     // Flat spring arrays for cache-friendly O(E) relaxation
     this.springCount = 0;
     this.sA = new Int32Array(0);
     this.sB = new Int32Array(0);
-    this.sLen = new Float32Array(0);
-    this.sStr = new Float32Array(0);
+    this.sLen = new Float64Array(0);
+    this.sStr = new Float64Array(0);
   }
 
   scoreToLength(score) {
@@ -47,10 +53,12 @@ export class VerletEngine {
     this.n = n;
     this.maxLen = Math.max(this.baseMaxLen, this.lenPerNode * n);
 
-    this.x = new Float32Array(n);
-    this.y = new Float32Array(n);
-    this.px = new Float32Array(n);
-    this.py = new Float32Array(n);
+    this.x = new Float64Array(n);
+    this.y = new Float64Array(n);
+    this.px = new Float64Array(n);
+    this.py = new Float64Array(n);
+    this.dxAcc = new Float64Array(n);
+    this.dyAcc = new Float64Array(n);
     this.locked = new Uint8Array(n);
 
     const spread = Math.max(40, Math.sqrt(n) * 26);
@@ -77,8 +85,8 @@ export class VerletEngine {
     this.springCount = count;
     this.sA = new Int32Array(count);
     this.sB = new Int32Array(count);
-    this.sLen = new Float32Array(count);
-    this.sStr = new Float32Array(count);
+    this.sLen = new Float64Array(count);
+    this.sStr = new Float64Array(count);
 
     for (let k = 0; k < count; k++) {
       const e = edges[k];
@@ -244,12 +252,21 @@ export class VerletEngine {
       y[i] += vy;
     }
 
-    // 2. All-pairs VerletSpring2D relaxation scaled by alpha cooling
+    // 2. Simultaneous all-pairs VerletSpring2D relaxation scaled by alpha cooling.
+    // Accumulating into scratch buffers eliminates row-order bias & rotational drift.
     const count = this.springCount;
     const sA = this.sA;
     const sB = this.sB;
     const sLen = this.sLen;
     const sStr = this.sStr;
+    const dxAcc = this.dxAcc;
+    const dyAcc = this.dyAcc;
+    dxAcc.fill(0);
+    dyAcc.fill(0);
+
+    // Guard simultaneous Jacobi stability on dense large graphs (N > 100)
+    const stabilityScale = n > 100 ? Math.min(1, 1.5 / (n * this.activeStiffness)) : 1;
+    const alphaScaled = alpha * stabilityScale;
     const EPS = 1e-6;
 
     for (let k = 0; k < count; k++) {
@@ -261,25 +278,35 @@ export class VerletEngine {
 
       const dx = x[b] - x[a];
       const dy = y[b] - y[a];
-      const dist = Math.hypot(dx, dy) + EPS;
+      const dist = Math.sqrt(dx * dx + dy * dy) + EPS;
       const invSum = (lockA ? 0 : 1) + (lockB ? 0 : 1);
-      const normDist = ((dist - sLen[k]) / (dist * invSum)) * sStr[k] * alpha;
+      const normDist = ((dist - sLen[k]) / (dist * invSum)) * sStr[k] * alphaScaled;
       const ox = dx * normDist;
       const oy = dy * normDist;
 
       if (!lockA) {
-        x[a] += ox;
-        y[a] += oy;
+        dxAcc[a] += ox;
+        dyAcc[a] += oy;
       }
       if (!lockB) {
-        x[b] -= ox;
-        y[b] -= oy;
+        dxAcc[b] -= ox;
+        dyAcc[b] -= oy;
       }
     }
 
     let energy = 0;
     for (let i = 0; i < n; i++) {
       if (!locked[i]) {
+        let ax = dxAcc[i];
+        let ay = dyAcc[i];
+        const magSq = ax * ax + ay * ay;
+        if (magSq > MAX_SPRING_DISP_SQ) {
+          const s = MAX_SPRING_DISP_PER_TICK / Math.sqrt(magSq);
+          ax *= s;
+          ay *= s;
+        }
+        x[i] += ax;
+        y[i] += ay;
         energy += Math.abs(x[i] - px[i]) + Math.abs(y[i] - py[i]);
       }
     }

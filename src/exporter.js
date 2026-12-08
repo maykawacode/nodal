@@ -13,6 +13,7 @@ import { serializeMatrixToCsv } from './csv.js';
 import { buildXlsxWorkbookBytes } from './xlsx.js';
 import { BLANK_TEMPLATE_CSV } from './sample-data.js';
 import { downloadBlob, displayFileStem } from './file-io.js';
+import { computeFitView } from './renderer.js';
 
 function xmlEscape(str) {
   return String(str ?? '')
@@ -28,10 +29,33 @@ function stripExportStem(baseName) {
 }
 
 /**
- * Generate a standalone vector SVG matching the current canvas state and viewport.
+ * Compute a clean figure-centered camera { zoom, xpan, ypan } ignoring open sidebars/toolbars
+ * so exported SVGs and PNGs never inherit UI chrome gutters.
  */
-export function buildSvgString(doc, physics, width, height, visibleMask = null) {
-  const view = doc.view;
+export function computeFigureFrame(doc, physics, width, height, visibleMask = null, measureLabel = null) {
+  const fitted = computeFitView(
+    doc,
+    physics,
+    { width, height, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    {
+      visibleMask,
+      fillRatio: 0.92,
+      minMarginPx: 28,
+      measureLabel,
+    }
+  );
+  if (!fitted) return { ...doc.view };
+  return { ...doc.view, zoom: fitted.zoom, xpan: fitted.xpan, ypan: fitted.ypan };
+}
+
+/**
+ * Generate a standalone vector SVG matching the current canvas state.
+ * Pass { frameTight: true } to center the visible graph cleanly without sidebar gutters.
+ */
+export function buildSvgString(doc, physics, width, height, visibleMask = null, { frameTight = false } = {}) {
+  const view = frameTight
+    ? computeFigureFrame(doc, physics, width, height, visibleMask)
+    : doc.view;
   const theme = getThemeVisuals(view.twilight);
 
   const cx = width * 0.5 + view.xpan;
@@ -41,19 +65,15 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null) 
   const lines = [];
   lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
   lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
-  lines.push(`  <defs>`);
   if (view.twilight) {
+    lines.push(`  <defs>`);
     lines.push(`    <linearGradient id="twilight-bg" x1="0" y1="0" x2="0" y2="1">`);
     for (const [stop, color] of PALETTE.twilightStops) {
       lines.push(`      <stop offset="${Math.round(stop * 100)}%" stop-color="${color}"/>`);
     }
     lines.push(`    </linearGradient>`);
+    lines.push(`  </defs>`);
   }
-  lines.push(`    <filter id="node-glow" x="-60%" y="-60%" width="220%" height="220%">`);
-  lines.push(`      <feGaussianBlur stdDeviation="8" result="blur"/>`);
-  lines.push(`      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>`);
-  lines.push(`    </filter>`);
-  lines.push(`  </defs>`);
   lines.push(`  <rect width="100%" height="100%" fill="${view.twilight ? 'url(#twilight-bg)' : PALETTE.lightBg}"/>`);
   lines.push(`  <g transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${z.toFixed(4)})">`);
 
@@ -100,34 +120,54 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null) 
     );
   }
 
-  // Nodes
+  // Nodes (matches Canvas2D: 2x selected border on pinned items, ~30% calm dim on unrelated nodes when pinned, no radial glow)
+  const hasPinned = doc.nodes.some((nd, idx) => nd.locked && (!visibleMask || visibleMask[idx]));
+  const focusKeep = new Uint8Array(doc.nodes.length);
+  if (hasPinned) {
+    for (let i = 0; i < doc.nodes.length; i++) {
+      if (!doc.nodes[i].locked) continue;
+      focusKeep[i] = 1;
+      for (const l of doc.nodes[i].links || []) {
+        if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
+          focusKeep[l.target] = 1;
+        }
+      }
+    }
+  }
+
   if (view.showNodes) {
-    const strokeCol = '#FFFFFF';
-    const strokeW = 0.9 / Math.max(z, 0.35);
+    const baseStrokeW = 0.9 / Math.max(z, 0.35);
+    const selStrokeW = baseStrokeW * 2;
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       const r = getNodeDiameter(node, view) * 0.5;
       const fill = getNodeHex(node, view);
-      const fillOp = node.locked ? theme.nodeActiveAlpha : theme.nodeBaseAlpha;
-      const filterAttr = node.locked ? ' filter="url(#node-glow)"' : '';
+      const dim = hasPinned && !focusKeep[idx] ? 0.7 : 1;
+      const fillOp = ((node.locked ? theme.nodeActiveAlpha : theme.nodeBaseAlpha) * dim).toFixed(3);
+      const strokeCol = node.locked ? theme.selectedBorderHex : '#FFFFFF';
+      const strokeW = node.locked ? selStrokeW : baseStrokeW;
       lines.push(
         `    <circle cx="${physics.x[idx].toFixed(2)}" cy="${physics.y[idx].toFixed(2)}" r="${r.toFixed(2)}" ` +
-        `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-width="${strokeW.toFixed(2)}"${filterAttr}/>`
+        `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-width="${strokeW.toFixed(2)}"/>`
       );
     }
   }
 
-  // Labels (zoom-compensated)
+  // Labels (zoom-compensated with background-matched halo matching CanvasRenderer)
   if (view.showLabels) {
-    const fontSize = (11.5 / Math.max(z, 0.25)).toFixed(2);
+    const zClamped = Math.max(z, 0.25);
+    const fontSize = (11.5 / zClamped).toFixed(2);
+    const haloW = (2.8 / zClamped).toFixed(2);
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
+      const opAttr = hasPinned && !focusKeep[idx] ? ' opacity="0.7"' : '';
       lines.push(
         `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
         `font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" ` +
-        `font-size="${fontSize}" fill="${theme.labelFill}">${xmlEscape(node.label)}</text>`
+        `font-size="${fontSize}" fill="${theme.labelFill}" stroke="${theme.labelHaloStroke}" ` +
+        `stroke-width="${haloW}" stroke-linejoin="round" paint-order="stroke"${opAttr}>${xmlEscape(node.label)}</text>`
       );
     }
   }
@@ -137,15 +177,19 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null) 
   return lines.join('\n');
 }
 
-export function exportSvg(doc, physics, width, height, baseName, visibleMask = null) {
-  const svg = buildSvgString(doc, physics, width, height, visibleMask);
+export function exportSvg(doc, physics, width, height, baseName, visibleMask = null, options = {}) {
+  const svg = buildSvgString(doc, physics, width, height, visibleMask, options);
   downloadBlob(`${stripExportStem(baseName)}.svg`, svg, 'image/svg+xml;charset=utf-8');
 }
 
-export function exportPng(canvas, baseName, isTwilight = false) {
+export function exportPng(canvas, baseName, isTwilight = false, { doc = null, physics = null, renderer = null, visibleMask = null } = {}) {
   const out = document.createElement('canvas');
-  out.width = canvas.width;
-  out.height = canvas.height;
+  const dpr = renderer ? renderer.dpr : Math.min(window.devicePixelRatio || 1, 2.5);
+  const cssW = renderer ? renderer.width : Math.max(1, Math.round(canvas.width / dpr));
+  const cssH = renderer ? renderer.height : Math.max(1, Math.round(canvas.height / dpr));
+  out.width = Math.max(1, Math.floor(cssW * dpr));
+  out.height = Math.max(1, Math.floor(cssH * dpr));
+
   const ctx = out.getContext('2d');
   if (isTwilight) {
     const grad = ctx.createLinearGradient(0, 0, 0, out.height);
@@ -157,7 +201,19 @@ export function exportPng(canvas, baseName, isTwilight = false) {
     ctx.fillStyle = PALETTE.lightBg;
   }
   ctx.fillRect(0, 0, out.width, out.height);
-  ctx.drawImage(canvas, 0, 0);
+
+  if (doc && physics && renderer) {
+    const framedView = computeFigureFrame(doc, physics, cssW, cssH, visibleMask, text => renderer.measureLabelWidth(text));
+    renderer.draw(
+      doc,
+      physics,
+      { draggingIndex: -1, hoveredIndex: -1, animateIndex: -1, editorFocusIndex: -1, editorPairIndex: -1, visibleMask },
+      { isInteracting: false, targetCtx: ctx, targetView: framedView, targetWidth: cssW, targetHeight: cssH, targetDpr: dpr }
+    );
+  } else {
+    ctx.drawImage(canvas, 0, 0);
+  }
+
   out.toBlob(blob => {
     if (blob) downloadBlob(`${stripExportStem(baseName)}.png`, blob, 'image/png');
   }, 'image/png');

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { APP_CONFIG, NODE_COLOR_RAMP } from '../src/config.js';
 import { hexToRgb, sampleColorRamp, lerpHex, getNodeDiameter, getNodeHex } from '../src/visuals.js';
-import { parseMatrixText, serializeMatrixToCsv } from '../src/csv.js';
+import { parseMatrixText, serializeMatrixToCsv, isEdgeListGrid } from '../src/csv.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
 import {
   createDocumentFromMatrixText,
@@ -25,6 +25,7 @@ import {
   deserializeDocument,
   computeVisibleMask,
   buildInspectorModel,
+  computeEdgeHistogram,
 } from '../src/document.js';
 import {
   suggestProjectFilename,
@@ -41,8 +42,9 @@ import {
 import { HistoryStack } from '../src/history.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
-import { buildSvgString } from '../src/exporter.js';
+import { buildSvgString, computeFigureFrame } from '../src/exporter.js';
 import { computeFitView } from '../src/renderer.js';
+import { classifyWheelEvent } from '../src/canvas-controller.js';
 import { sanitizeMatrixScoreInput } from '../src/inspector.js';
 import {
   STARTER_DATASET_CSV,
@@ -890,4 +892,167 @@ test('assembled single-file HTML contains valid inline JS with zero placeholders
   assert.ok(m, 'inline script block present');
   // Validate JS syntax cleanly using Function constructor
   assert.doesNotThrow(() => new Function(m[1]));
+});
+
+test('CSV parser auto-detects 2/3-column edge lists, detects >1 scales, normalizes cleanly, and trims summary rows', () => {
+  // 1. Valid 2x2 square matrix is NOT misclassified as an edge list
+  const sq2 = 'q,A,B\nA,1,0.7\nB,0.7,1\n';
+  const parsedSq2 = parseMatrixText(sq2);
+  assert.equal(parsedSq2.format, 'matrix');
+  assert.deepEqual(parsedSq2.labels, ['A', 'B']);
+
+  // 2. 3-column weighted edge list with header
+  const edge3 = 'Source,Target,Strength\nAlpha,Beta,0.8\nBeta,Gamma,0.4\nAlpha,Gamma,0.2\n';
+  const parsedEdge3 = parseMatrixText(edge3);
+  assert.equal(parsedEdge3.format, 'edge-list');
+  assert.deepEqual(parsedEdge3.labels, ['Alpha', 'Beta', 'Gamma']);
+  assert.equal(parsedEdge3.title, 'Strength');
+  const edgeDoc = createDocumentFromMatrixText(edge3, 'edges.csv');
+  assert.equal(getEdgeScore(edgeDoc, 0, 1), 0.8);
+  assert.equal(getEdgeScore(edgeDoc, 1, 2), 0.4);
+  assert.equal(getEdgeScore(edgeDoc, 0, 2), 0.2);
+
+  // 3. 2-column unweighted edge list (defaults score to 1)
+  const edge2 = 'Alpha,Beta\nBeta,Gamma\n';
+  const parsedEdge2 = parseMatrixText(edge2);
+  assert.equal(parsedEdge2.format, 'edge-list');
+  assert.equal(parsedEdge2.labels.length, 3);
+  assert.equal(parsedEdge2.rawMatrix[0 * 3 + 1], 1);
+  assert.equal(isEdgeListGrid([['A', 'B'], ['B', 'C']]), true);
+
+  // 4. Out-of-range Likert 0-5 matrix reports scale and normalizes proportionally when requested
+  const likert = 'Rating,A,B,C\nA,5,5,2.5\nB,5,5,0\nC,2.5,0,5\n';
+  const probe = parseMatrixText(likert);
+  assert.equal(probe.scale.maxRaw, 5);
+  assert.equal(probe.scale.outOfRangeCount, 4);
+  assert.equal(probe.scale.normalized, false);
+
+  const normDoc = createDocumentFromMatrixText(likert, 'likert.csv', 'average', { normalize: true });
+  assert.equal(normDoc.importMeta.scale.normalized, true);
+  assert.equal(getEdgeScore(normDoc, 0, 1), 1);
+  assert.equal(getEdgeScore(normDoc, 0, 2), 0.5);
+  assert.equal(getEdgeScore(normDoc, 1, 2), 0);
+
+  // 5. Trailing summary row ("Total") is trimmed instead of becoming a phantom node
+  const withTotal = 'q,A,B,C\nA,1,0.5,0.2\nB,0.5,1,0.8\nC,0.2,0.8,1\nTotal,1.7,2.3,2.0\n';
+  const trimmed = parseMatrixText(withTotal);
+  assert.equal(trimmed.labels.length, 3);
+  assert.equal(trimmed.trimmedRows, 1);
+});
+
+test('HistoryStack deduplicates identical snapshot objects and serializeDocument supports compact deterministic snapshots', () => {
+  const doc = createBlankDocument('h', ['A', 'B', 'C']);
+  const s1 = serializeDocument(doc, { pretty: false, includeTimestamp: false });
+  const s2 = serializeDocument(doc, { pretty: false, includeTimestamp: false });
+  assert.equal(s1, s2, 'deterministic compact JSON omits volatile savedAt timestamp');
+  assert.equal(s1.includes('savedAt'), false);
+
+  const h = new HistoryStack(10);
+  h.reset({ json: s1, settled: true });
+  assert.equal(h.push({ json: s2, settled: true }), false, 'identical JSON object snapshot is deduplicated');
+  assert.equal(h.entries.length, 1);
+});
+
+test('Simultaneous Float64Array Verlet stays finite & stable on a dense 190-node clique and all-zero graph', () => {
+  // Dense 190-node clique (all score = 1.0)
+  const n = 190;
+  const nodes = Array.from({ length: n }, (_, i) => ({ id: `n${i}`, label: `N${i}`, x: NaN, y: NaN, locked: false }));
+  const denseEdges = [];
+  const zeroEdges = [];
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = i + 1; j < n; j++) {
+      denseEdges.push({ i, j, score: 1.0 });
+      zeroEdges.push({ i, j, score: 0.0 });
+    }
+  }
+
+  const pDense = new VerletEngine();
+  pDense.load(nodes, denseEdges);
+  for (let s = 0; s < 320 && !pDense.isSleeping(); s++) pDense.step();
+  assert.equal(pDense.isSleeping(), true, 'dense 190-node clique settles to sleep cleanly');
+  for (let i = 0; i < n; i++) {
+    assert.ok(Number.isFinite(pDense.x[i]) && Number.isFinite(pDense.y[i]), 'all dense clique positions stay finite');
+    assert.ok(Math.abs(pDense.x[i]) < 5000 && Math.abs(pDense.y[i]) < 5000, 'dense clique stays bounded');
+  }
+
+  const pZero = new VerletEngine();
+  pZero.load(nodes, zeroEdges);
+  for (let s = 0; s < 320 && !pZero.isSleeping(); s++) pZero.step();
+  assert.equal(pZero.isSleeping(), true, 'disconnected all-zero graph settles to sleep cleanly');
+  for (let i = 0; i < n; i++) {
+    assert.ok(Number.isFinite(pZero.x[i]) && Number.isFinite(pZero.y[i]), 'all disconnected positions stay finite');
+  }
+});
+
+test('classifyWheelEvent distinguishes trackpad pinch, trackpad 2-finger pan, and mouse wheel zoom', () => {
+  // Mac trackpad pinch (ctrlKey = true) -> zoom
+  const pinch = classifyWheelEvent({ ctrlKey: true, deltaMode: 0, deltaX: 0, deltaY: -12 });
+  assert.equal(pinch.mode, 'zoom');
+  assert.ok(pinch.factor > 1);
+
+  // Mac trackpad 2-finger pan (smooth pixel deltaX/deltaY) -> pan
+  const pan = classifyWheelEvent({ ctrlKey: false, deltaMode: 0, deltaX: 8, deltaY: -14 });
+  assert.deepEqual(pan, { mode: 'pan', dx: -8, dy: 14 });
+
+  // Vertical trackpad scroll (small smooth pixel delta) -> pan
+  const vPan = classifyWheelEvent({ ctrlKey: false, deltaMode: 0, deltaX: 0, deltaY: 12, wheelDeltaY: -36 });
+  assert.deepEqual(vPan, { mode: 'pan', dx: -0, dy: -12 });
+
+  // Discrete mouse wheel (line mode or wheelDeltaY multiple of 120) -> zoom
+  const lineWheel = classifyWheelEvent({ ctrlKey: false, deltaMode: 1, deltaX: 0, deltaY: 3 });
+  assert.equal(lineWheel.mode, 'zoom');
+  assert.ok(lineWheel.factor < 1);
+
+  const notchedWheel = classifyWheelEvent({ ctrlKey: false, deltaMode: 0, deltaX: 0, deltaY: -100, wheelDeltaY: 120 });
+  assert.equal(notchedWheel.mode, 'zoom');
+  assert.ok(notchedWheel.factor > 1);
+});
+
+test('computeEdgeHistogram, figure-framed SVG, live scrubber fast-path, and SpotlightBell mute work cleanly', async () => {
+  // A-C (0.8), A-D (0.6), B-C (0.7), B-E (0.9)
+  const csv = [
+    'q,A,B,C,D,E',
+    'A,1,0,0.8,0.6,0',
+    'B,0,1,0.7,0,0.9',
+    'C,0.8,0.7,1,0,0',
+    'D,0.6,0,0,1,0',
+    'E,0,0.9,0,0,1',
+  ].join('\n');
+  const doc = createDocumentFromMatrixText(csv, 'bridges.csv');
+  doc.nodes[0].locked = true;
+  doc.nodes[1].locked = true;
+
+  const hist = computeEdgeHistogram(doc, 16);
+  assert.equal(hist.totalActive, 4);
+  assert.ok(hist.maxCount >= 1);
+
+  // Live scrubber fast-path emits 'scrubber' without marking dirty; release emits 'view'
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(doc, 'bridges.csv', { warmStart: true, isDirty: false });
+  const seen = [];
+  store.subscribe(ev => seen.push(ev.type));
+  store.setEdgeRange(0.2, 0.9, { live: true });
+  assert.deepEqual(seen, ['scrubber']);
+  assert.equal(store.dirty, false);
+  store.setEdgeRange(0.2, 0.9, { live: false, markDirty: true });
+  assert.ok(seen.includes('view'));
+  assert.equal(store.dirty, true);
+
+  // Figure-framed SVG ignores off-center viewport pan and includes label halo + zoom-scaled glow
+  doc.view.xpan = 9999;
+  const framed = computeFigureFrame(doc, physics, 800, 600);
+  assert.ok(Math.abs(framed.xpan) < 500, 'figure frame recenters ignoring stale viewport pan');
+  const svg = buildSvgString(doc, physics, 800, 600, null, { frameTight: true });
+  assert.ok(svg.includes('paint-order="stroke"'), 'SVG labels include crisp stroke halos');
+
+  // SpotlightBell mute toggle
+  const bell = new SpotlightBell();
+  assert.equal(bell.muted, false);
+  assert.equal(bell.toggleMuted(), true);
+  assert.equal(bell.setMuted(false), false);
+
+  // Encrypted / OLE2 Excel file produces clear user-facing error
+  const fakeEncrypted = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  await assert.rejects(() => parseXlsxWorkbook(fakeEncrypted), /Password-protected/i);
 });

@@ -29,6 +29,17 @@ export function importanceToBellFreq(importance, minMetric, maxMetric) {
 export class SpotlightBell {
   constructor() {
     this.ctx = null;
+    this.muted = false;
+  }
+
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+    return this.muted;
+  }
+
+  toggleMuted() {
+    this.muted = !this.muted;
+    return this.muted;
   }
 
   _ensureContext() {
@@ -58,7 +69,7 @@ export class SpotlightBell {
    * Play a very subtle, soft bell chime for the currently spotlighted node.
    */
   ring(node, doc) {
-    if (!node || !doc) return;
+    if (this.muted || !node || !doc) return;
     const ctx = this._ensureContext();
     if (!ctx) return;
     if (ctx.state === 'suspended') {

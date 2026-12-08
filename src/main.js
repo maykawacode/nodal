@@ -1,6 +1,7 @@
 // Thin composition root for Nodal.
 // Wires WorkspaceStore, VerletEngine, CanvasRenderer, CanvasController,
-// InspectorPanel, ChromeController, and sessionStorage reload recovery.
+// InspectorPanel, StudioDialogs, SessionController, ChromeController,
+// and sessionStorage reload recovery.
 
 import { APP_CONFIG } from './config.js';
 import { VerletEngine } from './physics.js';
@@ -11,6 +12,8 @@ import { CanvasRenderer } from './renderer.js';
 import { SpotlightBell } from './sound.js';
 import { CanvasController } from './canvas-controller.js';
 import { InspectorPanel } from './inspector.js';
+import { StudioDialogs } from './dialogs.js';
+import { SessionController } from './session.js';
 import { ChromeController } from './chrome.js';
 
 export function bootApp() {
@@ -21,6 +24,7 @@ export function bootApp() {
   const physics = new VerletEngine();
   const store = new WorkspaceStore(physics, { maxHistory: 40 });
   const spotlightBell = new SpotlightBell();
+  const dialogs = new StudioDialogs();
 
   let chrome = null;
 
@@ -45,7 +49,13 @@ export function bootApp() {
     onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
   });
 
-  chrome = new ChromeController(store, renderer, canvasCtrl, inspector);
+  const session = new SessionController(store, dialogs, {
+    fitForWarmStart: (d, p) => chrome ? chrome.fitForWarmStart(d, p) : null,
+    onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
+    onAfterNew: () => inspector.focusFirstItem(),
+  });
+
+  chrome = new ChromeController(store, renderer, canvasCtrl, inspector, dialogs, session, spotlightBell);
 
   // Debounced sessionStorage reload-recovery persistence
   let recoveryTimer = null;

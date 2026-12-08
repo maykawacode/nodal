@@ -369,6 +369,25 @@ body.twilight .dropdown-menu button:hover:not(:disabled) { background: #3D4557; 
   touch-action: none;
 }
 
+.scrubber-hist {
+  position: absolute;
+  inset: 2px 1px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.scrubber-hist-bar {
+  flex: 1;
+  background: rgba(86, 86, 85, 0.22);
+  border-radius: 1px 1px 0 0;
+  transition: height 0.16s ease;
+}
+body.twilight .scrubber-hist-bar {
+  background: rgba(232, 227, 216, 0.22);
+}
+
 .scrubber-rail {
   position: absolute;
   left: 0;
@@ -1556,17 +1575,17 @@ body.twilight .confirm-card .pill-btn:hover {
         </div>
         <div class="help-beat">
           <strong>4. Filter &amp; inspect</strong>
-          <span>Open the sidebar (<kbd>D</kbd>) to filter the map, click items to pin, and expand scores right alongside the list.</span>
+          <span>Open the sidebar (<kbd>D</kbd>) to filter the map, double-click items to pin, and expand scores right alongside the list.</span>
         </div>
       </div>
 
       <div class="help-section-title help-shortcuts-title">Shortcuts &amp; gestures</div>
       <div class="help-grid">
-        <div><kbd>Cmd+O</kbd> Open file</div>
-        <div><kbd>Cmd+S</kbd> Save</div>
-        <div><kbd>Cmd+⇧+S</kbd> Save As</div>
-        <div><kbd>Cmd+P</kbd> Print / PDF</div>
-        <div><kbd>Cmd+Z</kbd> Undo edit</div>
+        <div><kbd data-mod-key="O">Cmd+O</kbd> Open file</div>
+        <div><kbd data-mod-key="S">Cmd+S</kbd> Save</div>
+        <div><kbd data-mod-key="Shift+S">Cmd+⇧+S</kbd> Save As</div>
+        <div><kbd data-mod-key="P">Cmd+P</kbd> Print / PDF</div>
+        <div><kbd data-mod-key="Z">Cmd+Z</kbd> Undo edit</div>
         <div><kbd>T</kbd> Toggle table</div>
         <div><kbd>D</kbd> Toggle sidebar</div>
         <div><kbd>N</kbd> Toggle items</div>
@@ -1579,7 +1598,7 @@ body.twilight .confirm-card .pill-btn:hover {
         <div><kbd>B</kbd> Control bar</div>
         <div><kbd>=</kbd> Fit to window</div>
         <div><kbd>A</kbd> Spotlight tour</div>
-        <div><kbd>H</kbd> Toggle help</div>
+        <div><kbd>←→</kbd> Step spotlight</div>
         <div><kbd>Right</kbd>-Click Style item</div>
         <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
       </div>
@@ -1590,6 +1609,7 @@ body.twilight .confirm-card .pill-btn:hover {
   <footer id="bottom-bar" class="bottom-bar">
     <div class="pill-group">
       <button id="btn-fit" class="pill-btn" title="Fit displayed items comfortably in view (=)">Fit</button>
+      <button id="btn-mute" class="pill-btn hidden" title="Mute or unmute Spotlight bell">Bell: On</button>
     </div>
 
     <div class="toggle-group">
@@ -1603,6 +1623,7 @@ body.twilight .confirm-card .pill-btn:hover {
       <span class="scrubber-caption">Link strength</span>
       <span id="scrubber-low-val" class="scrubber-val low">0.00</span>
       <div id="scrubber-track" class="scrubber-track">
+        <div id="scrubber-hist" class="scrubber-hist" aria-hidden="true"></div>
         <div class="scrubber-rail"></div>
         <div class="scrubber-ticks">
           <span></span><span></span><span></span><span></span><span></span>
@@ -1669,6 +1690,7 @@ body.twilight .confirm-card .pill-btn:hover {
       <p id="confirm-message" class="confirm-message"></p>
       <div class="popover-footer confirm-footer">
         <button id="confirm-cancel" class="pill-btn" type="button">Cancel</button>
+        <button id="confirm-alt" class="pill-btn hidden" type="button">Discard</button>
         <button id="confirm-ok" class="primary-btn confirm-ok-btn" type="button">Start New</button>
       </div>
     </div>
@@ -1888,24 +1910,32 @@ const LIGHT_THEME_VISUALS = {
   neutralEdgeHex: '#A8A59E',
   neutralEdgeRgb: '168,165,158',
   neutralEdgeAlpha: 0.28,
+  hoverEdgeAlpha: 0.38,
   highlightEdgeAlpha: 0.68,
   nodeBaseAlpha: 0.72,
+  nodeHoverAlpha: 0.86,
   nodeActiveAlpha: 0.92,
-  haloInnerAlpha: 0.55,
-  focusRingStroke: 'rgba(41,39,38,0.6)',
+  defaultBorderStroke: 'rgba(255,255,255,0.92)',
+  selectedBorderStroke: 'rgba(20,20,20,0.92)',
+  selectedBorderHex: '#141414',
   labelFill: '#1E1D1B',
+  labelHaloStroke: 'rgba(255,255,255,0.88)',
 };
 
 const TWILIGHT_THEME_VISUALS = {
   neutralEdgeHex: '#96928A',
   neutralEdgeRgb: '150,146,138',
   neutralEdgeAlpha: 0.24,
+  hoverEdgeAlpha: 0.44,
   highlightEdgeAlpha: 0.78,
   nodeBaseAlpha: 0.78,
+  nodeHoverAlpha: 0.88,
   nodeActiveAlpha: 0.92,
-  haloInnerAlpha: 0.65,
-  focusRingStroke: 'rgba(255,255,255,0.75)',
+  defaultBorderStroke: 'rgba(255,255,255,0.92)',
+  selectedBorderStroke: 'rgba(242,239,232,0.95)',
+  selectedBorderHex: '#F2EFE8',
   labelFill: '#F2EFE8',
+  labelHaloStroke: 'rgba(24,28,39,0.84)',
 };
 
 function getThemeVisuals(isTwilight) {
@@ -2034,36 +2064,236 @@ function parseDelimited(rawText, delimiter = null) {
 }
 
 /**
- * Clamp a numeric cell score to [0, 1]; non-numeric or blank cells become 0.
+ * Parse a cell as a raw finite number (or null if blank/non-numeric).
  */
-function parseScore(cell) {
-  if (cell === undefined || cell === null || cell === '') return 0;
-  const v = Number(cell);
-  if (!Number.isFinite(v)) return 0;
-  return Math.max(0, Math.min(1, v));
+function parseRawNumber(cell) {
+  if (cell === undefined || cell === null) return null;
+  const s = String(cell).trim();
+  if (s === '') return null;
+  const v = Number(s);
+  return Number.isFinite(v) ? v : null;
+}
+
+/**
+ * Normalize or clamp a raw numeric score into [0, 1].
+ */
+function resolveCellScore(raw, scaleFactor = 1) {
+  if (raw === null || !Number.isFinite(raw)) return 0;
+  const scaled = scaleFactor > 1 ? raw / scaleFactor : raw;
+  return Math.max(0, Math.min(1, scaled));
+}
+
+const SUMMARY_ROW_LABEL_RE = /^(total|totals|sum|sums|average|avg|mean|median|count|notes?|source|summary)$/i;
+
+/**
+ * Detect whether a 2D grid represents a 2- or 3-column edge list
+ * (e.g., [Source, Target] or [Source, Target, Score]) rather than a square matrix.
+ */
+function isEdgeListGrid(rows) {
+  if (!Array.isArray(rows) || rows.length < 2) return false;
+
+  // Trim trailing empty cells per row to inspect actual column count
+  const widths = rows.map(r => {
+    let w = Array.isArray(r) ? r.length : 0;
+    while (w > 0 && String(r[w - 1] ?? '').trim() === '') w--;
+    return w;
+  });
+  const maxWidth = Math.max(...widths);
+  if (maxWidth < 2 || maxWidth > 3) return false;
+
+  // If 3 columns and >= 3 rows, make sure it isn't a valid 2x2 square matrix:
+  // a 2x2 square matrix has 3 rows where header[1..2] match row[1..2][0] and data cells are numeric.
+  if (maxWidth === 3 && rows.length === 3) {
+    const h1 = String(rows[0]?.[1] ?? '').trim().toLowerCase();
+    const h2 = String(rows[0]?.[2] ?? '').trim().toLowerCase();
+    const r1 = String(rows[1]?.[0] ?? '').trim().toLowerCase();
+    const r2 = String(rows[2]?.[0] ?? '').trim().toLowerCase();
+    const looksLike2x2Headers = Boolean(h1 && h2 && h1 === r1 && h2 === r2);
+    const hasNumericMatrixBody =
+      parseRawNumber(rows[1]?.[1]) !== null ||
+      parseRawNumber(rows[1]?.[2]) !== null ||
+      parseRawNumber(rows[2]?.[1]) !== null ||
+      parseRawNumber(rows[2]?.[2]) !== null;
+    if (looksLike2x2Headers && hasNumericMatrixBody) return false;
+  }
+
+  // Must have at least one valid pair row (non-empty col 0 and col 1, optional numeric col 2)
+  let validPairs = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const a = String(rows[i]?.[0] ?? '').trim();
+    const b = String(rows[i]?.[1] ?? '').trim();
+    if (!a || !b) continue;
+    if (maxWidth === 2) {
+      validPairs++;
+    } else {
+      const num = parseRawNumber(rows[i]?.[2]);
+      if (num !== null) validPairs++;
+    }
+  }
+  return validPairs >= 1;
+}
+
+/**
+ * Build a square relationship matrix from a 2- or 3-column edge list grid.
+ * Supports optional header row (e.g., Source, Target, Weight) and unweighted 2-col lists.
+ */
+function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
+  let startIdx = 0;
+  let title = '';
+  const first = rows[0] || [];
+  const firstHas3 = String(first[2] ?? '').trim() !== '';
+  const firstThirdNum = parseRawNumber(first[2]);
+  const firstPairHeaderLike =
+    /^(source|from|item\s*a|item\s*1|node\s*a|node\s*1|a)$/i.test(String(first[0] ?? '').trim()) &&
+    /^(target|to|item\s*b|item\s*2|node\s*b|node\s*2|b)$/i.test(String(first[1] ?? '').trim());
+
+  if ((firstHas3 && firstThirdNum === null) || firstPairHeaderLike) {
+    startIdx = 1;
+    title = String(first[2] ?? '').trim();
+  }
+
+  const labelToIdx = new Map();
+  const labels = [];
+  const ensureNode = rawLabel => {
+    const clean = String(rawLabel ?? '').trim();
+    if (!clean) return -1;
+    let idx = labelToIdx.get(clean);
+    if (idx === undefined) {
+      idx = labels.length;
+      labelToIdx.set(clean, idx);
+      labels.push(clean);
+    }
+    return idx;
+  };
+
+  const pairs = [];
+  let minRaw = Infinity;
+  let maxRaw = -Infinity;
+  let outOfRangeCount = 0;
+
+  for (let r = startIdx; r < rows.length; r++) {
+    const row = rows[r] || [];
+    const a = ensureNode(row[0]);
+    const b = ensureNode(row[1]);
+    if (a < 0 || b < 0 || a === b) continue;
+    const rawCell = row[2];
+    const hasWeight = rawCell !== undefined && String(rawCell).trim() !== '';
+    const rawNum = hasWeight ? parseRawNumber(rawCell) : 1;
+    if (rawNum === null) continue;
+
+    if (rawNum < minRaw) minRaw = rawNum;
+    if (rawNum > maxRaw) maxRaw = rawNum;
+    if (rawNum > 1 || rawNum < 0) outOfRangeCount++;
+    pairs.push({ a, b, raw: rawNum });
+  }
+
+  const n = labels.length;
+  if (n < 2) {
+    throw new Error('Edge list needs at least 2 distinct items.');
+  }
+
+  const shouldNormalize = Boolean(normalize && maxRaw > 1);
+  const scaleFactor = shouldNormalize ? maxRaw : 1;
+  const rawMatrix = new Float64Array(n * n);
+  const directedSeen = new Uint8Array(n * n);
+
+  for (const p of pairs) {
+    const score = resolveCellScore(p.raw, scaleFactor);
+    rawMatrix[p.a * n + p.b] = score;
+    directedSeen[p.a * n + p.b] = 1;
+  }
+
+  // Mirror undirected entries where only one direction (a -> b) was provided
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const hasAB = directedSeen[i * n + j];
+      const hasBA = directedSeen[j * n + i];
+      if (hasAB && !hasBA) rawMatrix[j * n + i] = rawMatrix[i * n + j];
+      else if (!hasAB && hasBA) rawMatrix[i * n + j] = rawMatrix[j * n + i];
+    }
+  }
+
+  let maxAsymmetry = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const diff = Math.abs(rawMatrix[i * n + j] - rawMatrix[j * n + i]);
+      if (diff > maxAsymmetry) maxAsymmetry = diff;
+    }
+  }
+
+  return {
+    title,
+    labels,
+    rawMatrix,
+    isAsymmetric: maxAsymmetry > 1e-4,
+    maxAsymmetry,
+    format: 'edge-list',
+    trimmedRows: 0,
+    scale: {
+      minRaw: Number.isFinite(minRaw) ? minRaw : 0,
+      maxRaw: Number.isFinite(maxRaw) ? maxRaw : 1,
+      outOfRangeCount,
+      normalized: shouldNormalize,
+    },
+  };
 }
 
 /**
  * Build a square relationship matrix from a pre-parsed 2D array of cell strings
  * (shared by CSV/TSV text parsing, clipboard paste, and Excel .xlsx import so
- * label fallback, diagonal cleanup, score clamping, and asymmetry detection live in one place).
+ * label fallback, diagonal cleanup, scale detection, edge-list support, and
+ * asymmetry detection live in one place).
  *
- * Expected shape:
+ * Expected matrix shape:
  *   Row 0: [prompt/title, Label 1, Label 2, ..., Label N]
  *   Row i: [Label i, score(i,1), score(i,2), ..., score(i,N)]
  *
+ * Also automatically detects 2- or 3-column edge lists:
+ *   [Item A, Item B] or [Item A, Item B, Score]
+ *
  * Returns:
- *   { title, labels, rawMatrix, isAsymmetric, maxAsymmetry }
+ *   { title, labels, rawMatrix, isAsymmetric, maxAsymmetry, format, trimmedRows, scale }
  */
-function buildMatrixFromGrid(rows) {
-  if (!Array.isArray(rows) || rows.length < 3) {
+function buildMatrixFromGrid(rows, { normalize = false } = {}) {
+  if (!Array.isArray(rows) || rows.length < 2) {
+    throw new Error('Table needs a header row and at least 2 element rows (or an edge list).');
+  }
+
+  if (isEdgeListGrid(rows)) {
+    return buildMatrixFromEdgeList(rows, { normalize });
+  }
+
+  if (rows.length < 3) {
     throw new Error('Matrix needs a header row and at least 2 element rows.');
   }
 
   const header = rows[0] || [];
   const title = String(header[0] ?? '').trim();
-  const dataRows = rows.slice(1);
+
+  // Count non-empty header columns to detect trailing summary/note rows safely
+  let headerColCount = 0;
+  for (let c = 1; c < header.length; c++) {
+    if (String(header[c] ?? '').trim().length > 0) headerColCount = c;
+  }
+
+  let dataRows = rows.slice(1);
+  let trimmedRows = 0;
+  while (headerColCount >= 2 && dataRows.length > headerColCount) {
+    const tail = dataRows[dataRows.length - 1] || [];
+    const tailLabel = String(tail[0] ?? '').trim();
+    const hasNumeric = tail.slice(1, headerColCount + 1).some(cell => parseRawNumber(cell) !== null);
+    if (SUMMARY_ROW_LABEL_RE.test(tailLabel) || !hasNumeric) {
+      dataRows.pop();
+      trimmedRows++;
+    } else {
+      break;
+    }
+  }
+
   const n = dataRows.length;
+  if (n < 2) {
+    throw new Error('Matrix needs a header row and at least 2 element rows.');
+  }
 
   // Prefer column-0 row labels; fall back to header labels if a row label is blank.
   const labels = new Array(n);
@@ -2073,12 +2303,31 @@ function buildMatrixFromGrid(rows) {
     labels[i] = rowLabel || colLabel || `Item ${i + 1}`;
   }
 
+  // First pass: inspect raw off-diagonal numeric range before clamping/normalizing
+  let minRaw = Infinity;
+  let maxRaw = -Infinity;
+  let outOfRangeCount = 0;
+  for (let i = 0; i < n; i++) {
+    const r = dataRows[i] || [];
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const v = parseRawNumber(r[j + 1]);
+      if (v === null) continue;
+      if (v < minRaw) minRaw = v;
+      if (v > maxRaw) maxRaw = v;
+      if (v > 1 || v < 0) outOfRangeCount++;
+    }
+  }
+
+  const shouldNormalize = Boolean(normalize && maxRaw > 1);
+  const scaleFactor = shouldNormalize ? maxRaw : 1;
+
   // Read full n x n numeric matrix (ignoring self-diagonal)
   const rawMatrix = new Float64Array(n * n);
   for (let i = 0; i < n; i++) {
     const r = dataRows[i] || [];
     for (let j = 0; j < n; j++) {
-      rawMatrix[i * n + j] = i === j ? 0 : parseScore(r[j + 1]);
+      rawMatrix[i * n + j] = i === j ? 0 : resolveCellScore(parseRawNumber(r[j + 1]), scaleFactor);
     }
   }
 
@@ -2097,14 +2346,22 @@ function buildMatrixFromGrid(rows) {
     rawMatrix,
     isAsymmetric: maxAsymmetry > 1e-4,
     maxAsymmetry,
+    format: 'matrix',
+    trimmedRows,
+    scale: {
+      minRaw: Number.isFinite(minRaw) ? minRaw : 0,
+      maxRaw: Number.isFinite(maxRaw) ? maxRaw : 1,
+      outOfRangeCount,
+      normalized: shouldNormalize,
+    },
   };
 }
 
 /**
- * Parse a square relationship matrix from CSV/TSV text.
+ * Parse a square relationship matrix (or edge list) from CSV/TSV text.
  */
-function parseMatrixText(rawText) {
-  return buildMatrixFromGrid(parseDelimited(rawText));
+function parseMatrixText(rawText, options = {}) {
+  return buildMatrixFromGrid(parseDelimited(rawText), options);
 }
 
 /**
@@ -2248,6 +2505,12 @@ async function zipInflateRaw(bytes) {
  */
 async function readZipEntries(arrayBuffer) {
   const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0
+  ) {
+    throw new Error('Password-protected or legacy binary Excel files cannot be opened directly — remove encryption or export as CSV.');
+  }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
   // Locate End of Central Directory (signature 0x06054b50) scanning backwards
@@ -2265,6 +2528,9 @@ async function readZipEntries(arrayBuffer) {
 
   const entryCount = view.getUint16(eocdPos + 10, true);
   const cdOffset = view.getUint32(eocdPos + 16, true);
+  if (entryCount === 0xffff || cdOffset === 0xffffffff) {
+    throw new Error('ZIP64-encoded .xlsx archives are not supported — re-save as standard .xlsx or .csv.');
+  }
   const files = new Map();
 
   let ptr = cdOffset;
@@ -2279,7 +2545,8 @@ async function readZipEntries(arrayBuffer) {
     const commentLen = view.getUint16(ptr + 32, true);
     const localOffset = view.getUint32(ptr + 42, true);
 
-    const name = XLSX_DECODER.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    const rawName = XLSX_DECODER.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    const name = rawName.replace(/\\/g, '/').replace(/^\/+/, '');
     ptr += 46 + nameLen + extraLen + commentLen;
 
     if (name.endsWith('/')) continue;
@@ -2289,15 +2556,21 @@ async function readZipEntries(arrayBuffer) {
     const localNameLen = view.getUint16(localOffset + 26, true);
     const localExtraLen = view.getUint16(localOffset + 28, true);
     const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    if (dataStart + compSize > bytes.length) {
+      throw new Error(`Truncated ZIP entry data for ${name}.`);
+    }
     const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
 
+    let decoded;
     if (method === 0) {
-      files.set(name, rawSlice);
+      decoded = rawSlice;
     } else if (method === 8) {
-      files.set(name, await zipInflateRaw(rawSlice));
+      decoded = await zipInflateRaw(rawSlice);
     } else {
       throw new Error(`Unsupported ZIP compression method (${method}) in .xlsx file.`);
     }
+    files.set(name, decoded);
+    files.set(name.toLowerCase(), decoded);
   }
 
   return files;
@@ -2430,10 +2703,12 @@ function parseXmlAttributes(attrText) {
 }
 
 function extractTextRuns(xmlFragment) {
+  // Strip CJK phonetic runs (<rPh>...</rPh>) so pronunciation hints never leak into cell labels
+  const cleaned = String(xmlFragment || '').replace(/<(?:[A-Za-z0-9_]+:)?rPh\b[\s\S]*?<\/(?:[A-Za-z0-9_]+:)?rPh>/g, '');
   let out = '';
   const re = /<(?:[A-Za-z0-9_]+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?t>/g;
   let m;
-  while ((m = re.exec(xmlFragment)) !== null) {
+  while ((m = re.exec(cleaned)) !== null) {
     out += unescapeOoxml(m[1]);
   }
   return out;
@@ -2461,11 +2736,12 @@ function colIndexToLetters(colIndex) {
   return out;
 }
 
-function normalizeZipTargetPath(target) {
+function normalizeZipTargetPath(target, baseDir = 'xl') {
   const clean = String(target || '').replace(/\\/g, '/');
   if (clean.startsWith('/')) return clean.slice(1);
-  if (clean.startsWith('xl/')) return clean;
-  const parts = ('xl/' + clean).split('/');
+  if (baseDir && clean.startsWith(`${baseDir}/`)) return clean;
+  const prefix = baseDir ? `${baseDir}/` : '';
+  const parts = (prefix + clean).split('/');
   const resolved = [];
   for (const part of parts) {
     if (!part || part === '.') continue;
@@ -2565,15 +2841,44 @@ function parseWorksheetXml(xml, sharedStrings) {
  * Parse an .xlsx ArrayBuffer/Uint8Array into ordered worksheets:
  *   { sheets: [{ name: string, rows: string[][] }] }
  */
+function getZipEntry(files, pathStr) {
+  const clean = String(pathStr || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  return files.get(clean) || files.get(clean.toLowerCase()) || null;
+}
+
+function resolveWorkbookPaths(files) {
+  let wbPath = 'xl/workbook.xml';
+  const rootRels = getZipEntry(files, '_rels/.rels');
+  if (rootRels) {
+    const rootXml = XLSX_DECODER.decode(rootRels);
+    const relRe = /<Relationship\b([^>]*?)\/?>/g;
+    let rm;
+    while ((rm = relRe.exec(rootXml)) !== null) {
+      const attrs = parseXmlAttributes(rm[1]);
+      if (attrs.Target && /\/officeDocument$/i.test(attrs.Type || '')) {
+        wbPath = String(attrs.Target).replace(/\\/g, '/').replace(/^\/+/, '');
+        break;
+      }
+    }
+  }
+  const slashIdx = wbPath.lastIndexOf('/');
+  const wbDir = slashIdx >= 0 ? wbPath.slice(0, slashIdx) : '';
+  const wbFile = slashIdx >= 0 ? wbPath.slice(slashIdx + 1) : wbPath;
+  const relsPath = wbDir ? `${wbDir}/_rels/${wbFile}.rels` : `_rels/${wbFile}.rels`;
+  const ssPath = wbDir ? `${wbDir}/sharedStrings.xml` : 'sharedStrings.xml';
+  return { wbPath, relsPath, ssPath, wbDir };
+}
+
 async function parseXlsxWorkbook(arrayBuffer) {
   const files = await readZipEntries(arrayBuffer);
-  const wbBytes = files.get('xl/workbook.xml');
+  const { wbPath, relsPath, ssPath, wbDir } = resolveWorkbookPaths(files);
+  const wbBytes = getZipEntry(files, wbPath) || getZipEntry(files, 'xl/workbook.xml');
   if (!wbBytes) {
     throw new Error('Missing xl/workbook.xml inside .xlsx archive.');
   }
 
   const wbXml = XLSX_DECODER.decode(wbBytes);
-  const relsBytes = files.get('xl/_rels/workbook.xml.rels');
+  const relsBytes = getZipEntry(files, relsPath) || getZipEntry(files, 'xl/_rels/workbook.xml.rels');
   const relsXml = relsBytes ? XLSX_DECODER.decode(relsBytes) : '';
 
   const relMap = new Map();
@@ -2582,11 +2887,11 @@ async function parseXlsxWorkbook(arrayBuffer) {
   while ((rm = relRe.exec(relsXml)) !== null) {
     const attrs = parseXmlAttributes(rm[1]);
     if (attrs.Id && attrs.Target) {
-      relMap.set(attrs.Id, normalizeZipTargetPath(attrs.Target));
+      relMap.set(attrs.Id, normalizeZipTargetPath(attrs.Target, wbDir));
     }
   }
 
-  const ssBytes = files.get('xl/sharedStrings.xml');
+  const ssBytes = getZipEntry(files, ssPath) || getZipEntry(files, 'xl/sharedStrings.xml');
   const sharedStrings = ssBytes ? parseSharedStringsXml(XLSX_DECODER.decode(ssBytes)) : [];
 
   const sheets = [];
@@ -2596,7 +2901,7 @@ async function parseXlsxWorkbook(arrayBuffer) {
     const attrs = parseXmlAttributes(sm[1]);
     const rId = attrs['r:id'] || attrs.id;
     const target = relMap.get(rId);
-    const sheetBytes = target ? files.get(target) : null;
+    const sheetBytes = target ? getZipEntry(files, target) : null;
     if (!sheetBytes) continue;
     const rows = parseWorksheetXml(XLSX_DECODER.decode(sheetBytes), sharedStrings);
     sheets.push({
@@ -2984,6 +3289,11 @@ function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode) {
     symmetryMode,
     isAsymmetric: parsed.isAsymmetric,
     rawMatrix: Array.from(parsed.rawMatrix),
+    importMeta: {
+      format: parsed.format || 'matrix',
+      trimmedRows: parsed.trimmedRows || 0,
+      scale: parsed.scale || { minRaw: 0, maxRaw: 1, outOfRangeCount: 0, normalized: false },
+    },
     nodes,
     edges,
     view: defaultViewState(),
@@ -2993,17 +3303,27 @@ function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode) {
 }
 
 /**
- * Build a fresh document from CSV / TSV text.
+ * Build a fresh document from CSV / TSV text (square matrix or 2/3-column edge list).
  */
-function createDocumentFromMatrixText(rawText, sourceFileName = 'Imported.csv', symmetryMode = 'average') {
-  return createDocumentFromParsedMatrix(parseMatrixText(rawText), sourceFileName, symmetryMode);
+function createDocumentFromMatrixText(
+  rawText,
+  sourceFileName = 'Imported.csv',
+  symmetryMode = 'average',
+  parseOptions = {}
+) {
+  return createDocumentFromParsedMatrix(parseMatrixText(rawText, parseOptions), sourceFileName, symmetryMode);
 }
 
 /**
  * Build a fresh document from a pre-parsed 2D cell grid (e.g., Excel .xlsx worksheet).
  */
-function createDocumentFromMatrixGrid(rows, sourceFileName = 'Imported.xlsx', symmetryMode = 'average') {
-  return createDocumentFromParsedMatrix(buildMatrixFromGrid(rows), sourceFileName, symmetryMode);
+function createDocumentFromMatrixGrid(
+  rows,
+  sourceFileName = 'Imported.xlsx',
+  symmetryMode = 'average',
+  parseOptions = {}
+) {
+  return createDocumentFromParsedMatrix(buildMatrixFromGrid(rows, parseOptions), sourceFileName, symmetryMode);
 }
 
 /**
@@ -3017,13 +3337,14 @@ function applySymmetryMode(doc, symmetryMode) {
 }
 
 /**
- * Serialize a document into canonical human-readable JSON for local file persistence.
+ * Serialize a document into canonical JSON.
+ * Pass { pretty: false, includeTimestamp: false } for deterministic, compact undo history entries.
  */
-function serializeDocument(doc) {
+function serializeDocument(doc, { pretty = true, includeTimestamp = true } = {}) {
   const payload = {
     schemaVersion: APP_CONFIG.schemaVersion,
     app: APP_CONFIG.name,
-    savedAt: new Date().toISOString(),
+    ...(includeTimestamp ? { savedAt: new Date().toISOString() } : {}),
     title: doc.title || '',
     sourceFileName: doc.sourceFileName || '',
     symmetryMode: doc.symmetryMode || 'average',
@@ -3040,7 +3361,7 @@ function serializeDocument(doc) {
       .map(e => [e.i, e.j, Number(e.score.toFixed(6))]),
     view: { ...defaultViewState(), ...doc.view },
   };
-  return JSON.stringify(payload, null, 2);
+  return pretty ? JSON.stringify(payload, null, 2) : JSON.stringify(payload);
 }
 
 /**
@@ -3197,6 +3518,28 @@ function buildInspectorModel(doc, rawQuery = '') {
     overScoreCap,
     canShowScores: !overScoreCap,
   };
+}
+
+/**
+ * Compute normalized edge-score distribution histogram (bins in [0, 1]) for the scrubber track.
+ * Returns { counts: Uint32Array, maxCount: number, totalActive: number }.
+ */
+function computeEdgeHistogram(doc, bins = 16, visibleMask = null) {
+  const counts = new Uint32Array(bins);
+  if (!doc) return { counts, maxCount: 0, totalActive: 0 };
+  const edges = doc.activeEdges || doc.edges;
+  let maxCount = 0;
+  let totalActive = 0;
+  for (let k = 0; k < edges.length; k++) {
+    const e = edges[k];
+    if (e.score <= 0) continue;
+    if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+    const b = Math.min(bins - 1, Math.max(0, Math.floor(e.score * bins)));
+    counts[b]++;
+    totalActive++;
+    if (counts[b] > maxCount) maxCount = counts[b];
+  }
+  return { counts, maxCount, totalActive };
 }
 
 /**
@@ -3420,8 +3763,12 @@ function setNodeColor(doc, index, color) {
 
 // === physics.js ===
 // Zero-dependency all-pairs Verlet spring solver matching Toxiclibs VerletPhysics2D.
-// Uses flat Float32Arrays for high-speed 60fps simulation up to 200+ nodes.
+// Uses flat Float64Arrays with simultaneous force accumulation to eliminate row-order
+// bias and rotational limit-cycle drift while staying fast (<1ms/step on 190+ nodes).
 
+
+const MAX_SPRING_DISP_PER_TICK = 40;
+const MAX_SPRING_DISP_SQ = MAX_SPRING_DISP_PER_TICK * MAX_SPRING_DISP_PER_TICK;
 
 class VerletEngine {
   constructor(options = {}) {
@@ -3438,18 +3785,20 @@ class VerletEngine {
     this.n = 0;
     this.alpha = 0;
     this.maxLen = this.baseMaxLen;
-    this.x = new Float32Array(0);
-    this.y = new Float32Array(0);
-    this.px = new Float32Array(0);
-    this.py = new Float32Array(0);
+    this.x = new Float64Array(0);
+    this.y = new Float64Array(0);
+    this.px = new Float64Array(0);
+    this.py = new Float64Array(0);
+    this.dxAcc = new Float64Array(0);
+    this.dyAcc = new Float64Array(0);
     this.locked = new Uint8Array(0);
 
     // Flat spring arrays for cache-friendly O(E) relaxation
     this.springCount = 0;
     this.sA = new Int32Array(0);
     this.sB = new Int32Array(0);
-    this.sLen = new Float32Array(0);
-    this.sStr = new Float32Array(0);
+    this.sLen = new Float64Array(0);
+    this.sStr = new Float64Array(0);
   }
 
   scoreToLength(score) {
@@ -3466,10 +3815,12 @@ class VerletEngine {
     this.n = n;
     this.maxLen = Math.max(this.baseMaxLen, this.lenPerNode * n);
 
-    this.x = new Float32Array(n);
-    this.y = new Float32Array(n);
-    this.px = new Float32Array(n);
-    this.py = new Float32Array(n);
+    this.x = new Float64Array(n);
+    this.y = new Float64Array(n);
+    this.px = new Float64Array(n);
+    this.py = new Float64Array(n);
+    this.dxAcc = new Float64Array(n);
+    this.dyAcc = new Float64Array(n);
     this.locked = new Uint8Array(n);
 
     const spread = Math.max(40, Math.sqrt(n) * 26);
@@ -3496,8 +3847,8 @@ class VerletEngine {
     this.springCount = count;
     this.sA = new Int32Array(count);
     this.sB = new Int32Array(count);
-    this.sLen = new Float32Array(count);
-    this.sStr = new Float32Array(count);
+    this.sLen = new Float64Array(count);
+    this.sStr = new Float64Array(count);
 
     for (let k = 0; k < count; k++) {
       const e = edges[k];
@@ -3663,12 +4014,21 @@ class VerletEngine {
       y[i] += vy;
     }
 
-    // 2. All-pairs VerletSpring2D relaxation scaled by alpha cooling
+    // 2. Simultaneous all-pairs VerletSpring2D relaxation scaled by alpha cooling.
+    // Accumulating into scratch buffers eliminates row-order bias & rotational drift.
     const count = this.springCount;
     const sA = this.sA;
     const sB = this.sB;
     const sLen = this.sLen;
     const sStr = this.sStr;
+    const dxAcc = this.dxAcc;
+    const dyAcc = this.dyAcc;
+    dxAcc.fill(0);
+    dyAcc.fill(0);
+
+    // Guard simultaneous Jacobi stability on dense large graphs (N > 100)
+    const stabilityScale = n > 100 ? Math.min(1, 1.5 / (n * this.activeStiffness)) : 1;
+    const alphaScaled = alpha * stabilityScale;
     const EPS = 1e-6;
 
     for (let k = 0; k < count; k++) {
@@ -3680,25 +4040,35 @@ class VerletEngine {
 
       const dx = x[b] - x[a];
       const dy = y[b] - y[a];
-      const dist = Math.hypot(dx, dy) + EPS;
+      const dist = Math.sqrt(dx * dx + dy * dy) + EPS;
       const invSum = (lockA ? 0 : 1) + (lockB ? 0 : 1);
-      const normDist = ((dist - sLen[k]) / (dist * invSum)) * sStr[k] * alpha;
+      const normDist = ((dist - sLen[k]) / (dist * invSum)) * sStr[k] * alphaScaled;
       const ox = dx * normDist;
       const oy = dy * normDist;
 
       if (!lockA) {
-        x[a] += ox;
-        y[a] += oy;
+        dxAcc[a] += ox;
+        dyAcc[a] += oy;
       }
       if (!lockB) {
-        x[b] -= ox;
-        y[b] -= oy;
+        dxAcc[b] -= ox;
+        dyAcc[b] -= oy;
       }
     }
 
     let energy = 0;
     for (let i = 0; i < n; i++) {
       if (!locked[i]) {
+        let ax = dxAcc[i];
+        let ay = dyAcc[i];
+        const magSq = ax * ax + ay * ay;
+        if (magSq > MAX_SPRING_DISP_SQ) {
+          const s = MAX_SPRING_DISP_PER_TICK / Math.sqrt(magSq);
+          ax *= s;
+          ay *= s;
+        }
+        x[i] += ax;
+        y[i] += ay;
         energy += Math.abs(x[i] - px[i]) + Math.abs(y[i] - py[i]);
       }
     }
@@ -3892,12 +4262,22 @@ class HistoryStack {
   }
 
   /**
-   * Push a new snapshot. If coalesceKey matches the previous push within coalesceMs,
-   * replaces the top entry instead of creating a noisy keystroke-by-keystroke history.
+   * Push a new snapshot. Deduplicates identical consecutive snapshots (both primitive
+   * strings and { json, ... } snapshot objects), and coalesces rapid edits sharing a key.
    */
   push(snapshot, { coalesceKey = null, coalesceMs = 700, now = Date.now() } = {}) {
     if (!snapshot) return false;
-    if (this.cursor >= 0 && this.entries[this.cursor] === snapshot) return false;
+    const prev = this.cursor >= 0 ? this.entries[this.cursor] : null;
+    if (prev === snapshot) return false;
+    if (
+      prev &&
+      typeof prev === 'object' &&
+      typeof snapshot === 'object' &&
+      typeof prev.json === 'string' &&
+      prev.json === snapshot.json
+    ) {
+      return false;
+    }
 
     const atTip = this.cursor === this.entries.length - 1;
     if (
@@ -4035,7 +4415,7 @@ class WorkspaceStore {
     if (!this.doc) return;
     this.physics.syncToNodes(this.doc.nodes);
     const entry = {
-      json: serializeDocument(this.doc),
+      json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
       settled: this.physics.isSleeping(),
     };
     this.history.push(entry, { coalesceKey });
@@ -4062,7 +4442,7 @@ class WorkspaceStore {
     if (cur && atTip && !cur.settled) {
       this.physics.syncToNodes(this.doc.nodes);
       this.history.updateCurrent({
-        json: serializeDocument(this.doc),
+        json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
         settled: true,
       });
     }
@@ -4140,7 +4520,7 @@ class WorkspaceStore {
     this._recomputeDerived({ pruneRuntime: false });
     this.physics.syncToNodes(this.doc.nodes);
     this.history.reset({
-      json: serializeDocument(this.doc),
+      json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
       settled: this.physics.isSleeping(),
     });
     this._emit('load');
@@ -4386,10 +4766,17 @@ class WorkspaceStore {
     this._emit('view', patch);
   }
 
-  setEdgeRange(edgeLower, edgeUpper, { markDirty = false } = {}) {
+  setEdgeRange(edgeLower, edgeUpper, { markDirty = false, live = false } = {}) {
     if (!this.doc) return;
-    this.doc.view.edgeLower = edgeLower;
-    this.doc.view.edgeUpper = edgeUpper;
+    const lo = Number.isFinite(edgeLower) ? Math.max(0, Math.min(1, edgeLower)) : 0;
+    const hi = Number.isFinite(edgeUpper) ? Math.max(lo, Math.min(1, edgeUpper)) : 1;
+    this.doc.view.edgeLower = lo;
+    this.doc.view.edgeUpper = hi;
+    if (live) {
+      // Fast-path during active scrubber drag: skip full inspector model rebuild & DOM chrome churn
+      this._emit('scrubber', { edgeLower: lo, edgeUpper: hi });
+      return;
+    }
     this._recomputeDerived({ pruneRuntime: false });
     if (markDirty) this._markDirty();
     this._emit('view', { edgeLower: this.doc.view.edgeLower, edgeUpper: this.doc.view.edgeUpper });
@@ -4826,183 +5213,6 @@ function clearRecoverySnapshot() {
   }
 }
 
-// === exporter.js ===
-// Pure-JS 1:1 vector SVG exporter, PNG capture, CSV export, and blank template export.
-// Shares visual encoding with CanvasRenderer via visuals.js so exports match the screen.
-
-
-
-
-
-
-function xmlEscape(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function stripExportStem(baseName) {
-  const stem = displayFileStem(baseName);
-  return stem === 'Untitled' && !baseName ? 'network' : stem;
-}
-
-/**
- * Generate a standalone vector SVG matching the current canvas state and viewport.
- */
-function buildSvgString(doc, physics, width, height, visibleMask = null) {
-  const view = doc.view;
-  const theme = getThemeVisuals(view.twilight);
-
-  const cx = width * 0.5 + view.xpan;
-  const cy = height * 0.5 + view.ypan;
-  const z = view.zoom;
-
-  const lines = [];
-  lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
-  lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
-  lines.push(`  <defs>`);
-  if (view.twilight) {
-    lines.push(`    <linearGradient id="twilight-bg" x1="0" y1="0" x2="0" y2="1">`);
-    for (const [stop, color] of PALETTE.twilightStops) {
-      lines.push(`      <stop offset="${Math.round(stop * 100)}%" stop-color="${color}"/>`);
-    }
-    lines.push(`    </linearGradient>`);
-  }
-  lines.push(`    <filter id="node-glow" x="-60%" y="-60%" width="220%" height="220%">`);
-  lines.push(`      <feGaussianBlur stdDeviation="8" result="blur"/>`);
-  lines.push(`      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>`);
-  lines.push(`    </filter>`);
-  lines.push(`  </defs>`);
-  lines.push(`  <rect width="100%" height="100%" fill="${view.twilight ? 'url(#twilight-bg)' : PALETTE.lightBg}"/>`);
-  lines.push(`  <g transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${z.toFixed(4)})">`);
-
-  // Two-pass edges matching CanvasRenderer z-order: neutral background first, highlighted on top
-  const { edgeLower, edgeUpper, showEdges } = view;
-  const edges = doc.activeEdges || doc.edges;
-  const hiEdges = [];
-
-  for (let k = 0; k < edges.length; k++) {
-    const e = edges[k];
-    if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
-    if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
-    const na = doc.nodes[e.i];
-    const nb = doc.nodes[e.j];
-    if (na.locked || nb.locked) {
-      hiEdges.push(e);
-    } else if (showEdges) {
-      const w = scoreToEdgeWeight(e.score);
-      lines.push(
-        `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
-        `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
-        `stroke="${theme.neutralEdgeHex}" stroke-opacity="${theme.neutralEdgeAlpha}" ` +
-        `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
-      );
-    }
-  }
-
-  for (let k = 0; k < hiEdges.length; k++) {
-    const e = hiEdges[k];
-    const na = doc.nodes[e.i];
-    const nb = doc.nodes[e.j];
-    let stroke;
-    if (na.locked && nb.locked) {
-      stroke = lerpHex(getNodeHex(na, view), getNodeHex(nb, view), 0.5);
-    } else {
-      stroke = getNodeHex(na.locked ? na : nb, view);
-    }
-    const w = scoreToEdgeWeight(e.score);
-    lines.push(
-      `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
-      `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
-      `stroke="${stroke}" stroke-opacity="${theme.highlightEdgeAlpha}" ` +
-      `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
-    );
-  }
-
-  // Nodes
-  if (view.showNodes) {
-    const strokeCol = '#FFFFFF';
-    const strokeW = 0.9 / Math.max(z, 0.35);
-    for (const idx of doc.drawOrder) {
-      if (visibleMask && !visibleMask[idx]) continue;
-      const node = doc.nodes[idx];
-      const r = getNodeDiameter(node, view) * 0.5;
-      const fill = getNodeHex(node, view);
-      const fillOp = node.locked ? theme.nodeActiveAlpha : theme.nodeBaseAlpha;
-      const filterAttr = node.locked ? ' filter="url(#node-glow)"' : '';
-      lines.push(
-        `    <circle cx="${physics.x[idx].toFixed(2)}" cy="${physics.y[idx].toFixed(2)}" r="${r.toFixed(2)}" ` +
-        `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-width="${strokeW.toFixed(2)}"${filterAttr}/>`
-      );
-    }
-  }
-
-  // Labels (zoom-compensated)
-  if (view.showLabels) {
-    const fontSize = (11.5 / Math.max(z, 0.25)).toFixed(2);
-    for (const idx of doc.drawOrder) {
-      if (visibleMask && !visibleMask[idx]) continue;
-      const node = doc.nodes[idx];
-      lines.push(
-        `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
-        `font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" ` +
-        `font-size="${fontSize}" fill="${theme.labelFill}">${xmlEscape(node.label)}</text>`
-      );
-    }
-  }
-
-  lines.push(`  </g>`);
-  lines.push(`</svg>`);
-  return lines.join('\n');
-}
-
-function exportSvg(doc, physics, width, height, baseName, visibleMask = null) {
-  const svg = buildSvgString(doc, physics, width, height, visibleMask);
-  downloadBlob(`${stripExportStem(baseName)}.svg`, svg, 'image/svg+xml;charset=utf-8');
-}
-
-function exportPng(canvas, baseName, isTwilight = false) {
-  const out = document.createElement('canvas');
-  out.width = canvas.width;
-  out.height = canvas.height;
-  const ctx = out.getContext('2d');
-  if (isTwilight) {
-    const grad = ctx.createLinearGradient(0, 0, 0, out.height);
-    for (const [stop, color] of PALETTE.twilightStops) {
-      grad.addColorStop(stop, color);
-    }
-    ctx.fillStyle = grad;
-  } else {
-    ctx.fillStyle = PALETTE.lightBg;
-  }
-  ctx.fillRect(0, 0, out.width, out.height);
-  ctx.drawImage(canvas, 0, 0);
-  out.toBlob(blob => {
-    if (blob) downloadBlob(`${stripExportStem(baseName)}.png`, blob, 'image/png');
-  }, 'image/png');
-}
-
-function exportCsv(doc, baseName) {
-  const labels = doc.nodes.map(n => n.label);
-  const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
-  downloadBlob(`${stripExportStem(baseName)}.csv`, csv, 'text/csv;charset=utf-8');
-}
-
-async function exportXlsx(doc, baseName) {
-  const bytes = await buildXlsxWorkbookBytes(doc);
-  downloadBlob(
-    `${stripExportStem(baseName)}.xlsx`,
-    bytes,
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  );
-}
-
-function exportBlankTemplateCsv() {
-  downloadBlob('nodal-template.csv', BLANK_TEMPLATE_CSV, 'text/csv;charset=utf-8');
-}
-
 // === renderer.js ===
 // HiDPI HTML5 2D Canvas renderer for Nodal.
 // Renders compact activeEdges with bucketed neutral-edge batching, cached RGB colors,
@@ -5149,6 +5359,9 @@ class CanvasRenderer {
     // Reusable per-frame scratch buffers (zero GC allocations during draw)
     this._neutralBuckets = Array.from({ length: EDGE_WIDTH_BUCKETS }, () => []);
     this._hiEdges = [];
+    this._hoverEdges = [];
+    this._focusKeep = new Uint8Array(0);
+    this._placedLabels = [];
   }
 
   resize() {
@@ -5228,37 +5441,103 @@ class CanvasRenderer {
     );
   }
 
-  draw(doc, physics, runtime) {
-    const ctx = this.ctx;
-    const { width, height, dpr } = this;
-    const view = doc.view;
+  draw(
+    doc,
+    physics,
+    runtime,
+    {
+      isInteracting = false,
+      hoverNodeIdx = null,
+      hoverMix = 1,
+      focusDimMix = null,
+      targetCtx = null,
+      targetView = null,
+      targetWidth = null,
+      targetHeight = null,
+      targetDpr = null,
+    } = {}
+  ) {
+    const ctx = targetCtx || this.ctx;
+    const width = targetWidth ?? this.width;
+    const height = targetHeight ?? this.height;
+    const dpr = targetDpr ?? this.dpr;
+    const view = targetView || doc.view;
     const theme = getThemeVisuals(view.twilight);
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Clear to transparent so body's GPU-composited Light/Twilight background shows through
-    ctx.clearRect(0, 0, width, height);
+    if (!targetCtx) {
+      ctx.clearRect(0, 0, width, height);
+    }
 
     ctx.translate(width * 0.5 + view.xpan, height * 0.5 + view.ypan);
     ctx.scale(view.zoom, view.zoom);
 
     const { edgeLower, edgeUpper, showEdges } = view;
+    const n = doc.nodes.length;
     const draggingIdx = runtime.draggingIndex ?? -1;
-    const hoveredIdx = runtime.hoveredIndex ?? -1;
+    const rawHoveredIdx = runtime.hoveredIndex ?? -1;
     const animateIdx = runtime.animateIndex ?? -1;
     const editorFocusIdx = runtime.editorFocusIndex ?? -1;
     const editorPairIdx = runtime.editorPairIndex ?? -1;
     const visibleMask = runtime.visibleMask || null;
 
+    const effHoverIdx = hoverNodeIdx !== null ? hoverNodeIdx : rawHoveredIdx;
+    const effHoverMix = effHoverIdx >= 0 && effHoverIdx < n && animateIdx === -1
+      ? Math.max(0, Math.min(1, hoverMix))
+      : 0;
+
     const hasPairFocus = editorFocusIdx >= 0 && editorPairIdx >= 0 && editorFocusIdx !== editorPairIdx;
     const isSingleEditorFocus = editorFocusIdx >= 0 && !hasPairFocus;
 
-    const isNodeLinksHighlighted = idx =>
+    // Committed focus (pinned items OR active mousedown/drag) dims unrelated nodes by ~30%
+    // while leaving neutral gray links untouched and sparing all pinned/held items & their neighbors.
+    let hasCommittedFocus = draggingIdx >= 0 && draggingIdx < n;
+    if (!hasCommittedFocus) {
+      for (let i = 0; i < n; i++) {
+        if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) {
+          hasCommittedFocus = true;
+          break;
+        }
+      }
+    }
+    const effDimMix = focusDimMix !== null
+      ? Math.max(0, Math.min(1, focusDimMix))
+      : (hasCommittedFocus ? 1 : 0);
+
+    // Build O(pinned_degree + drag_degree) keep mask for nodes that stay at 100% clarity
+    if (effDimMix > 0.005) {
+      if (this._focusKeep.length < n) this._focusKeep = new Uint8Array(n);
+      this._focusKeep.fill(0, 0, n);
+      const markNeighborhood = idx => {
+        if (idx < 0 || idx >= n) return;
+        this._focusKeep[idx] = 1;
+        const links = doc.nodes[idx].links || [];
+        for (let i = 0; i < links.length; i++) {
+          const l = links[i];
+          if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
+            this._focusKeep[l.target] = 1;
+          }
+        }
+      };
+      for (let i = 0; i < n; i++) {
+        if (doc.nodes[i].locked) markNeighborhood(i);
+      }
+      if (draggingIdx >= 0 && draggingIdx < n) markNeighborhood(draggingIdx);
+      if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
+      if (editorFocusIdx >= 0 && editorFocusIdx < n) this._focusKeep[editorFocusIdx] = 1;
+      if (editorPairIdx >= 0 && editorPairIdx < n) this._focusKeep[editorPairIdx] = 1;
+      if (animateIdx >= 0 && animateIdx < n) markNeighborhood(animateIdx);
+    }
+
+    // Committed full-strength link highlights (pinned, mousedown/drag, Spotlight)
+    // Drawer label hover uses the same soft eased hover-tint pass as canvas mouseover.
+    const isCommittedLinks = idx =>
       doc.nodes[idx].locked ||
       idx === draggingIdx ||
-      idx === animateIdx ||
-      (isSingleEditorFocus && idx === editorFocusIdx);
+      idx === animateIdx;
 
     const isPairEdge = (a, b) =>
       hasPairFocus && (
@@ -5266,36 +5545,51 @@ class CanvasRenderer {
         (a === editorPairIdx && b === editorFocusIdx)
       );
 
-    const isNodeActive = idx =>
-      isNodeLinksHighlighted(idx) ||
-      (hasPairFocus && (idx === editorFocusIdx || idx === editorPairIdx));
+    // 2x black border selection ring: pinned, mousedown/drag, Spotlight, or drawer/table selection
+    // (intentionally NOT drawn on passive canvas mouseover)
+    const hasSelectedBorder = idx =>
+      doc.nodes[idx].locked ||
+      idx === draggingIdx ||
+      idx === animateIdx ||
+      idx === editorFocusIdx ||
+      idx === editorPairIdx;
+
+    const nodeDimScale = idx =>
+      effDimMix > 0.005 && !this._focusKeep[idx] ? 1 - 0.30 * effDimMix : 1;
 
     // 1. Classify visible active edges in a single O(E_active) pass
     const edges = doc.activeEdges || doc.edges;
     const buckets = this._neutralBuckets;
     const hiEdges = this._hiEdges;
+    const hoverEdges = this._hoverEdges;
     for (let b = 0; b < EDGE_WIDTH_BUCKETS; b++) buckets[b].length = 0;
     hiEdges.length = 0;
+    hoverEdges.length = 0;
 
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
       if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
       if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
 
-      const hiA = isNodeLinksHighlighted(e.i);
-      const hiB = isNodeLinksHighlighted(e.j);
+      const hiA = isCommittedLinks(e.i);
+      const hiB = isCommittedLinks(e.j);
       const pairHit = isPairEdge(e.i, e.j);
       if (hiA || hiB || pairHit) {
         hiEdges.push(e);
-      } else if (showEdges) {
-        const bIdx = Math.min(EDGE_WIDTH_BUCKETS - 1, (e.score * EDGE_WIDTH_BUCKETS) | 0);
-        buckets[bIdx].push(e);
+      } else {
+        if (showEdges) {
+          const bIdx = Math.min(EDGE_WIDTH_BUCKETS - 1, (e.score * EDGE_WIDTH_BUCKETS) | 0);
+          buckets[bIdx].push(e);
+        }
+        if (effHoverMix > 0.005 && (e.i === effHoverIdx || e.j === effHoverIdx)) {
+          hoverEdges.push(e);
+        }
       }
     }
 
     ctx.lineCap = 'round';
 
-    // 1a. Draw neutral background edges batched by width bucket (<=16 stroke calls total)
+    // 1a. Draw neutral gray background edges at steady opacity (never dimmed)
     if (showEdges) {
       ctx.strokeStyle = `rgba(${theme.neutralEdgeRgb},${theme.neutralEdgeAlpha})`;
       for (let b = 0; b < EDGE_WIDTH_BUCKETS; b++) {
@@ -5312,11 +5606,26 @@ class CanvasRenderer {
       }
     }
 
-    // 1b. Draw highlighted edges on top (drawn even when showEdges === false)
+    // 1b. Draw soft-tinted hover preview links smoothly eased by hoverMix
+    if (hoverEdges.length > 0 && effHoverMix > 0.005) {
+      const hc = getNodeRgb(doc.nodes[effHoverIdx], view);
+      const hoverAlpha = theme.hoverEdgeAlpha * effHoverMix;
+      ctx.strokeStyle = `rgba(${hc.r},${hc.g},${hc.b},${hoverAlpha.toFixed(3)})`;
+      for (let m = 0; m < hoverEdges.length; m++) {
+        const e = hoverEdges[m];
+        ctx.lineWidth = scoreToEdgeWeight(e.score);
+        ctx.beginPath();
+        ctx.moveTo(physics.x[e.i], physics.y[e.i]);
+        ctx.lineTo(physics.x[e.j], physics.y[e.j]);
+        ctx.stroke();
+      }
+    }
+
+    // 1c. Draw committed highlighted edges on top (drawn even when showEdges === false)
     for (let m = 0; m < hiEdges.length; m++) {
       const e = hiEdges[m];
-      const hiA = isNodeLinksHighlighted(e.i);
-      const hiB = isNodeLinksHighlighted(e.j);
+      const hiA = isCommittedLinks(e.i);
+      const hiB = isCommittedLinks(e.j);
       const pairHit = isPairEdge(e.i, e.j);
 
       let rgbStr;
@@ -5337,73 +5646,366 @@ class CanvasRenderer {
       ctx.stroke();
     }
 
-    // 2. Draw Nodes
+    // 2. Draw Nodes (clean circles: default 1x white border; selected/pinned/drawer 2x black border; no radial glow)
+    let visibleCount = 0;
     if (view.showNodes) {
       const zoomClamped35 = Math.max(view.zoom, 0.35);
-      const zoomClamped40 = Math.max(view.zoom, 0.4);
       const borderWidth = 0.9 / zoomClamped35;
-      const focusLineWidth = 2.5 / zoomClamped35;
-      const focusPad = 4 / zoomClamped40;
-      const haloPad = 22 / zoomClamped40;
+      const selectedBorderWidth = borderWidth * 2;
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
         if (visibleMask && !visibleMask[idx]) continue;
+        visibleCount++;
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
         const radius = getNodeDiameter(node, view) * 0.5;
-        const active = isNodeActive(idx);
+        const selected = hasSelectedBorder(idx);
+        const isHovered = idx === rawHoveredIdx;
+        const dim = nodeDimScale(idx);
         const rgb = getNodeRgb(node, view);
 
-        if (active) {
-          const haloOuter = radius + haloPad;
-          const grad = ctx.createRadialGradient(nx, ny, radius * 0.65, nx, ny, haloOuter);
-          grad.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${theme.haloInnerAlpha})`);
-          grad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(nx, ny, haloOuter, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        const baseAlpha = selected
+          ? theme.nodeActiveAlpha
+          : (isHovered ? theme.nodeHoverAlpha : theme.nodeBaseAlpha);
+        const fillAlpha = baseAlpha * dim;
 
-        if (idx === hoveredIdx || idx === editorFocusIdx || idx === editorPairIdx) {
-          ctx.strokeStyle = theme.focusRingStroke;
-          ctx.lineWidth = focusLineWidth;
-          ctx.beginPath();
-          ctx.arc(nx, ny, radius + focusPad, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-
-        const fillAlpha = active ? theme.nodeActiveAlpha : theme.nodeBaseAlpha;
-        ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha})`;
+        ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(nx, ny, radius, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-        ctx.lineWidth = borderWidth;
+        if (selected) {
+          ctx.strokeStyle = theme.selectedBorderStroke;
+          ctx.lineWidth = selectedBorderWidth;
+        } else {
+          ctx.strokeStyle = dim < 0.99 ? `rgba(255,255,255,${(0.92 * dim).toFixed(3)})` : theme.defaultBorderStroke;
+          ctx.lineWidth = borderWidth;
+        }
         ctx.stroke();
+      }
+    } else {
+      for (let k = 0; k < doc.drawOrder.length; k++) {
+        if (!visibleMask || visibleMask[doc.drawOrder[k]]) visibleCount++;
       }
     }
 
-    // 3. Draw Labels on top (zoom-compensated so text stays crisp at all zoom levels)
+    // 3. Draw Labels on top (zoom-compensated, crisp background halo, conservative high-N de-collision)
     if (view.showLabels) {
-      const fontSize = 11.5 / Math.max(view.zoom, 0.25);
+      const zClamped = Math.max(view.zoom, 0.25);
+      const fontSize = 11.5 / zClamped;
       ctx.font = `400 ${fontSize.toFixed(2)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillStyle = theme.labelFill;
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
 
-      for (let k = 0; k < doc.drawOrder.length; k++) {
-        const idx = doc.drawOrder[k];
-        if (visibleMask && !visibleMask[idx]) continue;
-        ctx.fillText(doc.nodes[idx].label, physics.x[idx], physics.y[idx]);
+      // Skip expensive strokeText halos during active pan/zoom on large graphs (>80 nodes) for 60-120fps fluidity
+      const drawHalo = !(isInteracting && visibleCount > 80);
+      const haloWidth = 2.8 / zClamped;
+      const useDecollision = visibleCount > 40;
+      const placed = this._placedLabels;
+      placed.length = 0;
+
+      const drawOneLabel = (idx, priority) => {
+        const node = doc.nodes[idx];
+        const nx = physics.x[idx];
+        const ny = physics.y[idx];
+        const dim = nodeDimScale(idx);
+
+        if (useDecollision && !priority) {
+          const sx = nx * view.zoom + width * 0.5 + view.xpan;
+          const sy = ny * view.zoom + height * 0.5 + view.ypan;
+          const estW = Math.max(24, node.label.length * 6.4);
+          const halfH = 6.5;
+          const x0 = sx - 2;
+          const x1 = sx + estW + 4;
+          const y0 = sy - halfH;
+          const y1 = sy + halfH;
+          for (let p = 0; p < placed.length; p++) {
+            const box = placed[p];
+            if (x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1]) {
+              return;
+            }
+          }
+          placed.push([x0, y0, x1, y1]);
+        } else if (useDecollision && priority) {
+          const sx = nx * view.zoom + width * 0.5 + view.xpan;
+          const sy = ny * view.zoom + height * 0.5 + view.ypan;
+          const estW = Math.max(24, node.label.length * 6.4);
+          placed.push([sx - 2, sy - 6.5, sx + estW + 4, sy + 6.5]);
+        }
+
+        if (dim < 0.99) ctx.globalAlpha = dim;
+        if (drawHalo) {
+          ctx.strokeStyle = theme.labelHaloStroke;
+          ctx.lineWidth = haloWidth;
+          ctx.strokeText(node.label, nx, ny);
+        }
+        ctx.fillStyle = theme.labelFill;
+        ctx.fillText(node.label, nx, ny);
+        if (dim < 0.99) ctx.globalAlpha = 1;
+      };
+
+      // Priority pass: pinned, dragged, hovered, drawer-focused, and connected focus neighbors render first
+      if (useDecollision) {
+        for (let k = 0; k < doc.drawOrder.length; k++) {
+          const idx = doc.drawOrder[k];
+          if (visibleMask && !visibleMask[idx]) continue;
+          const priority = hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
+          if (priority) drawOneLabel(idx, true);
+        }
+        for (let k = 0; k < doc.drawOrder.length; k++) {
+          const idx = doc.drawOrder[k];
+          if (visibleMask && !visibleMask[idx]) continue;
+          const priority = hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
+          if (!priority) drawOneLabel(idx, false);
+        }
+      } else {
+        for (let k = 0; k < doc.drawOrder.length; k++) {
+          const idx = doc.drawOrder[k];
+          if (visibleMask && !visibleMask[idx]) continue;
+          drawOneLabel(idx, true);
+        }
       }
     }
 
     ctx.restore();
   }
+}
+
+// === exporter.js ===
+// Pure-JS 1:1 vector SVG exporter, PNG capture, CSV export, and blank template export.
+// Shares visual encoding with CanvasRenderer via visuals.js so exports match the screen.
+
+
+
+
+
+
+
+function xmlEscape(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function stripExportStem(baseName) {
+  const stem = displayFileStem(baseName);
+  return stem === 'Untitled' && !baseName ? 'network' : stem;
+}
+
+/**
+ * Compute a clean figure-centered camera { zoom, xpan, ypan } ignoring open sidebars/toolbars
+ * so exported SVGs and PNGs never inherit UI chrome gutters.
+ */
+function computeFigureFrame(doc, physics, width, height, visibleMask = null, measureLabel = null) {
+  const fitted = computeFitView(
+    doc,
+    physics,
+    { width, height, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    {
+      visibleMask,
+      fillRatio: 0.92,
+      minMarginPx: 28,
+      measureLabel,
+    }
+  );
+  if (!fitted) return { ...doc.view };
+  return { ...doc.view, zoom: fitted.zoom, xpan: fitted.xpan, ypan: fitted.ypan };
+}
+
+/**
+ * Generate a standalone vector SVG matching the current canvas state.
+ * Pass { frameTight: true } to center the visible graph cleanly without sidebar gutters.
+ */
+function buildSvgString(doc, physics, width, height, visibleMask = null, { frameTight = false } = {}) {
+  const view = frameTight
+    ? computeFigureFrame(doc, physics, width, height, visibleMask)
+    : doc.view;
+  const theme = getThemeVisuals(view.twilight);
+
+  const cx = width * 0.5 + view.xpan;
+  const cy = height * 0.5 + view.ypan;
+  const z = view.zoom;
+
+  const lines = [];
+  lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
+  lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
+  if (view.twilight) {
+    lines.push(`  <defs>`);
+    lines.push(`    <linearGradient id="twilight-bg" x1="0" y1="0" x2="0" y2="1">`);
+    for (const [stop, color] of PALETTE.twilightStops) {
+      lines.push(`      <stop offset="${Math.round(stop * 100)}%" stop-color="${color}"/>`);
+    }
+    lines.push(`    </linearGradient>`);
+    lines.push(`  </defs>`);
+  }
+  lines.push(`  <rect width="100%" height="100%" fill="${view.twilight ? 'url(#twilight-bg)' : PALETTE.lightBg}"/>`);
+  lines.push(`  <g transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${z.toFixed(4)})">`);
+
+  // Two-pass edges matching CanvasRenderer z-order: neutral background first, highlighted on top
+  const { edgeLower, edgeUpper, showEdges } = view;
+  const edges = doc.activeEdges || doc.edges;
+  const hiEdges = [];
+
+  for (let k = 0; k < edges.length; k++) {
+    const e = edges[k];
+    if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+    if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+    const na = doc.nodes[e.i];
+    const nb = doc.nodes[e.j];
+    if (na.locked || nb.locked) {
+      hiEdges.push(e);
+    } else if (showEdges) {
+      const w = scoreToEdgeWeight(e.score);
+      lines.push(
+        `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
+        `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
+        `stroke="${theme.neutralEdgeHex}" stroke-opacity="${theme.neutralEdgeAlpha}" ` +
+        `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
+      );
+    }
+  }
+
+  for (let k = 0; k < hiEdges.length; k++) {
+    const e = hiEdges[k];
+    const na = doc.nodes[e.i];
+    const nb = doc.nodes[e.j];
+    let stroke;
+    if (na.locked && nb.locked) {
+      stroke = lerpHex(getNodeHex(na, view), getNodeHex(nb, view), 0.5);
+    } else {
+      stroke = getNodeHex(na.locked ? na : nb, view);
+    }
+    const w = scoreToEdgeWeight(e.score);
+    lines.push(
+      `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
+      `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
+      `stroke="${stroke}" stroke-opacity="${theme.highlightEdgeAlpha}" ` +
+      `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
+    );
+  }
+
+  // Nodes (matches Canvas2D: 2x selected border on pinned items, ~30% calm dim on unrelated nodes when pinned, no radial glow)
+  const hasPinned = doc.nodes.some((nd, idx) => nd.locked && (!visibleMask || visibleMask[idx]));
+  const focusKeep = new Uint8Array(doc.nodes.length);
+  if (hasPinned) {
+    for (let i = 0; i < doc.nodes.length; i++) {
+      if (!doc.nodes[i].locked) continue;
+      focusKeep[i] = 1;
+      for (const l of doc.nodes[i].links || []) {
+        if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
+          focusKeep[l.target] = 1;
+        }
+      }
+    }
+  }
+
+  if (view.showNodes) {
+    const baseStrokeW = 0.9 / Math.max(z, 0.35);
+    const selStrokeW = baseStrokeW * 2;
+    for (const idx of doc.drawOrder) {
+      if (visibleMask && !visibleMask[idx]) continue;
+      const node = doc.nodes[idx];
+      const r = getNodeDiameter(node, view) * 0.5;
+      const fill = getNodeHex(node, view);
+      const dim = hasPinned && !focusKeep[idx] ? 0.7 : 1;
+      const fillOp = ((node.locked ? theme.nodeActiveAlpha : theme.nodeBaseAlpha) * dim).toFixed(3);
+      const strokeCol = node.locked ? theme.selectedBorderHex : '#FFFFFF';
+      const strokeW = node.locked ? selStrokeW : baseStrokeW;
+      lines.push(
+        `    <circle cx="${physics.x[idx].toFixed(2)}" cy="${physics.y[idx].toFixed(2)}" r="${r.toFixed(2)}" ` +
+        `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-width="${strokeW.toFixed(2)}"/>`
+      );
+    }
+  }
+
+  // Labels (zoom-compensated with background-matched halo matching CanvasRenderer)
+  if (view.showLabels) {
+    const zClamped = Math.max(z, 0.25);
+    const fontSize = (11.5 / zClamped).toFixed(2);
+    const haloW = (2.8 / zClamped).toFixed(2);
+    for (const idx of doc.drawOrder) {
+      if (visibleMask && !visibleMask[idx]) continue;
+      const node = doc.nodes[idx];
+      const opAttr = hasPinned && !focusKeep[idx] ? ' opacity="0.7"' : '';
+      lines.push(
+        `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
+        `font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" ` +
+        `font-size="${fontSize}" fill="${theme.labelFill}" stroke="${theme.labelHaloStroke}" ` +
+        `stroke-width="${haloW}" stroke-linejoin="round" paint-order="stroke"${opAttr}>${xmlEscape(node.label)}</text>`
+      );
+    }
+  }
+
+  lines.push(`  </g>`);
+  lines.push(`</svg>`);
+  return lines.join('\n');
+}
+
+function exportSvg(doc, physics, width, height, baseName, visibleMask = null, options = {}) {
+  const svg = buildSvgString(doc, physics, width, height, visibleMask, options);
+  downloadBlob(`${stripExportStem(baseName)}.svg`, svg, 'image/svg+xml;charset=utf-8');
+}
+
+function exportPng(canvas, baseName, isTwilight = false, { doc = null, physics = null, renderer = null, visibleMask = null } = {}) {
+  const out = document.createElement('canvas');
+  const dpr = renderer ? renderer.dpr : Math.min(window.devicePixelRatio || 1, 2.5);
+  const cssW = renderer ? renderer.width : Math.max(1, Math.round(canvas.width / dpr));
+  const cssH = renderer ? renderer.height : Math.max(1, Math.round(canvas.height / dpr));
+  out.width = Math.max(1, Math.floor(cssW * dpr));
+  out.height = Math.max(1, Math.floor(cssH * dpr));
+
+  const ctx = out.getContext('2d');
+  if (isTwilight) {
+    const grad = ctx.createLinearGradient(0, 0, 0, out.height);
+    for (const [stop, color] of PALETTE.twilightStops) {
+      grad.addColorStop(stop, color);
+    }
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = PALETTE.lightBg;
+  }
+  ctx.fillRect(0, 0, out.width, out.height);
+
+  if (doc && physics && renderer) {
+    const framedView = computeFigureFrame(doc, physics, cssW, cssH, visibleMask, text => renderer.measureLabelWidth(text));
+    renderer.draw(
+      doc,
+      physics,
+      { draggingIndex: -1, hoveredIndex: -1, animateIndex: -1, editorFocusIndex: -1, editorPairIndex: -1, visibleMask },
+      { isInteracting: false, targetCtx: ctx, targetView: framedView, targetWidth: cssW, targetHeight: cssH, targetDpr: dpr }
+    );
+  } else {
+    ctx.drawImage(canvas, 0, 0);
+  }
+
+  out.toBlob(blob => {
+    if (blob) downloadBlob(`${stripExportStem(baseName)}.png`, blob, 'image/png');
+  }, 'image/png');
+}
+
+function exportCsv(doc, baseName) {
+  const labels = doc.nodes.map(n => n.label);
+  const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
+  downloadBlob(`${stripExportStem(baseName)}.csv`, csv, 'text/csv;charset=utf-8');
+}
+
+async function exportXlsx(doc, baseName) {
+  const bytes = await buildXlsxWorkbookBytes(doc);
+  downloadBlob(
+    `${stripExportStem(baseName)}.xlsx`,
+    bytes,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
+}
+
+function exportBlankTemplateCsv() {
+  downloadBlob('nodal-template.csv', BLANK_TEMPLATE_CSV, 'text/csv;charset=utf-8');
 }
 
 // === sound.js ===
@@ -5438,6 +6040,17 @@ function importanceToBellFreq(importance, minMetric, maxMetric) {
 class SpotlightBell {
   constructor() {
     this.ctx = null;
+    this.muted = false;
+  }
+
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+    return this.muted;
+  }
+
+  toggleMuted() {
+    this.muted = !this.muted;
+    return this.muted;
   }
 
   _ensureContext() {
@@ -5467,7 +6080,7 @@ class SpotlightBell {
    * Play a very subtle, soft bell chime for the currently spotlighted node.
    */
   ring(node, doc) {
-    if (!node || !doc) return;
+    if (this.muted || !node || !doc) return;
     const ctx = this._ensureContext();
     if (!ctx) return;
     if (ctx.state === 'suspended') {
@@ -5532,12 +6145,18 @@ class SpotlightBell {
 // - Runs requestAnimationFrame ONLY while physics is awake, Spotlight is running,
 //   a camera transition is active, or a render was requested (0% idle CPU/GPU).
 // - Uses a 60Hz fixed-timestep accumulator so 120Hz/144Hz monitors match 60Hz feel.
-// - Handles pointercancel, lostpointercapture, and window blur so gestures never stick.
+// - Classifies Mac trackpad 2-finger pan vs. pinch-to-zoom vs. discrete mouse wheel,
+//   guards all pointer gestures by pointerId, and supports 2-finger touch pinch-zoom.
 
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
 const SPOTLIGHT_STEP_MS = 230;
+const SPOTLIGHT_MANUAL_PAUSE_MS = 2600;
 const FIT_TWEEN_MS = 180;
+const HOVER_INTENT_MS = 45;
+const HOVER_FADE_IN_MS = 130;
+const HOVER_FADE_OUT_MS = 160;
+const FOCUS_DIM_EASE_MS = 150;
 
 function prefersReducedMotion() {
   return (
@@ -5545,6 +6164,41 @@ function prefersReducedMotion() {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
+}
+
+/**
+ * Pure wheel-event classifier (zero DOM, unit-testable) matching Figma/Maps ergonomics:
+ * - Pinch gesture (ctrlKey) -> smooth cursor-centered zoom
+ * - Discrete mouse wheel (line/page deltaMode, or vertical wheel ticks) -> zoom
+ * - Mac/laptop trackpad 2-finger scroll -> smooth 2D canvas pan
+ */
+function classifyWheelEvent(e) {
+  const deltaMode = e.deltaMode || 0;
+  const lineScale = deltaMode === 1 ? 16 : deltaMode === 2 ? 400 : 1;
+  const dx = (Number(e.deltaX) || 0) * lineScale;
+  const dy = (Number(e.deltaY) || 0) * lineScale;
+
+  if (e.ctrlKey) {
+    // Trackpad pinch-to-zoom (or Ctrl+Wheel) sends smaller continuous deltas
+    const clamped = Math.max(-60, Math.min(60, dy));
+    return { mode: 'zoom', factor: Math.exp(-clamped * 0.01) };
+  }
+
+  if (deltaMode !== 0) {
+    return { mode: 'zoom', factor: Math.exp(-dy * 0.0018) };
+  }
+
+  const hasHoriz = Math.abs(dx) > 0;
+  const absY = Math.abs(dy);
+  const wheelDeltaY = typeof e.wheelDeltaY === 'number' ? e.wheelDeltaY : null;
+  const discreteWheelDelta = wheelDeltaY !== null && wheelDeltaY !== 0 && wheelDeltaY % 120 === 0;
+  const discretePixelTick = absY >= 50 && (absY % 40 === 0 || absY % 50 === 0 || absY % 100 === 0);
+
+  if (!hasHoriz && (discreteWheelDelta || discretePixelTick)) {
+    return { mode: 'zoom', factor: Math.exp(-dy * 0.0018) };
+  }
+
+  return { mode: 'pan', dx: -dx, dy: -dy };
 }
 
 class CanvasController {
@@ -5559,18 +6213,34 @@ class CanvasController {
     this.onWhisper = onWhisper || (() => {});
 
     this.shakeDetector = new ShakeDetector();
-    this._gesture = null; // null | { mode: 'pan', ... } | { mode: 'drag', ... }
+    this._gesture = null; // null | { mode: 'pan'|'drag'|'pinch', ... }
+    this._activePointers = new Map(); // pointerId -> { x, y }
     this._spaceDown = false;
     this._rafId = null;
     this._lastFrameMs = null;
     this._physAccumMs = 0;
     this._animateLastMs = 0;
+    this._spotlightPausedUntilMs = 0;
     this._camTween = null;
+
+    // Smooth visual easing state (hover soft-link fade + committed ~30% node focus dim)
+    this._hoverIntentTimer = null;
+    this._hoverTargetIdx = -1;
+    this._hoverVisualIdx = -1;
+    this._hoverMix = 0;
+    this._focusDimMix = 0;
 
     this._unsubscribe = this.store.subscribe(ev => {
       if (ev.type === 'load' || ev.type === 'structure') {
         this._camTween = null;
+        this._clearHoverIntent();
+        this._hoverTargetIdx = -1;
+        this._hoverVisualIdx = -1;
+        this._hoverMix = 0;
+        this._focusDimMix = 0;
         this._cancelGesture();
+      } else if (ev.type === 'runtime' && ('editorFocusIndex' in (ev.detail || {}) || 'editorPairIndex' in (ev.detail || {}))) {
+        this._syncHoverSource();
       }
       this.requestRender();
     });
@@ -5603,10 +6273,6 @@ class CanvasController {
     this._camTween = null;
   }
 
-  /**
-   * Fit displayed items inside unobstructed viewport insets.
-   * Uses a short ease-out tween unless reduced motion is preferred or animate=false.
-   */
   fitToWindow({ animate = true } = {}) {
     const doc = this.store.doc;
     if (!doc) return;
@@ -5647,7 +6313,9 @@ class CanvasController {
     if (!doc) return;
     const next = !this.store.runtime.animating;
     const nextIdx = next ? this.store.nextVisibleIndex(0) : -1;
-    this._animateLastMs = performance.now();
+    const now = performance.now();
+    this._animateLastMs = now;
+    this._spotlightPausedUntilMs = 0;
     this.store.setRuntime({ animating: next, animateIndex: nextIdx });
     if (next && nextIdx >= 0) {
       this.spotlightBell.unlock();
@@ -5656,7 +6324,88 @@ class CanvasController {
     this.requestRender();
   }
 
+  /**
+   * Manually step Spotlight forward (+1) or backward (-1) during live presentations.
+   */
+  stepSpotlight(dir = 1) {
+    const doc = this.store.doc;
+    if (!doc || !this.store.runtime.animating || doc.nodes.length === 0) return;
+    const n = doc.nodes.length;
+    const cur = this.store.runtime.animateIndex;
+    const mask = this.store.runtime.visibleMask;
+    let nextIdx = -1;
+    for (let step = 1; step <= n; step++) {
+      const candidate = ((cur + dir * step) % n + n) % n;
+      if (!mask || mask[candidate]) {
+        nextIdx = candidate;
+        break;
+      }
+    }
+    if (nextIdx >= 0) {
+      const now = performance.now();
+      this._animateLastMs = now;
+      this._spotlightPausedUntilMs = now + SPOTLIGHT_MANUAL_PAUSE_MS;
+      this.store.setRuntime({ animateIndex: nextIdx });
+      this.spotlightBell.unlock();
+      this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+      this.requestRender();
+    }
+  }
+
+  _clearHoverIntent() {
+    if (this._hoverIntentTimer !== null) {
+      clearTimeout(this._hoverIntentTimer);
+      this._hoverIntentTimer = null;
+    }
+  }
+
+  _getDesiredHoverSource() {
+    const rt = this.store.runtime;
+    if (rt.hoveredIndex >= 0) return rt.hoveredIndex;
+    if (rt.editorFocusIndex >= 0 && rt.editorPairIndex < 0) return rt.editorFocusIndex;
+    return -1;
+  }
+
+  _syncHoverSource() {
+    const hit = this._getDesiredHoverSource();
+    this._clearHoverIntent();
+
+    if (hit === -1) {
+      this._hoverTargetIdx = -1;
+      this.requestRender();
+      return;
+    }
+
+    // Brief hover-intent grace prevents flashing links when sweeping rapidly across nodes or drawer rows
+    if (prefersReducedMotion()) {
+      this._hoverTargetIdx = hit;
+      this._hoverVisualIdx = hit;
+      this._hoverMix = 1;
+      this.requestRender();
+      return;
+    }
+
+    this._hoverIntentTimer = setTimeout(() => {
+      this._hoverIntentTimer = null;
+      if (this._getDesiredHoverSource() === hit) {
+        if (this._hoverVisualIdx !== hit) {
+          this._hoverVisualIdx = hit;
+          this._hoverMix = 0;
+        }
+        this._hoverTargetIdx = hit;
+        this.requestRender();
+      }
+    }, HOVER_INTENT_MS);
+  }
+
+  _setRawHovered(hit) {
+    if (hit === this.store.runtime.hoveredIndex) return;
+    this.store.setRuntime({ hoveredIndex: hit });
+    this._syncHoverSource();
+  }
+
   _cancelGesture() {
+    this._activePointers.clear();
     if (!this._gesture) return;
     const g = this._gesture;
     this._gesture = null;
@@ -5683,6 +6432,34 @@ class CanvasController {
     this.canvas.setPointerCapture?.(e.pointerId);
   }
 
+  _startPinch() {
+    const doc = this.store.doc;
+    if (!doc || this._activePointers.size < 2) return;
+    if (this._gesture?.mode === 'drag') {
+      this.store.endNodeDrag(this._gesture.index, {
+        moved: this._gesture.moved,
+        shiftKey: false,
+        wasLocked: this._gesture.wasLocked,
+      });
+    }
+    this._camTween = null;
+    const pts = Array.from(this._activePointers.values());
+    const p0 = pts[0];
+    const p1 = pts[1];
+    const midX = (p0.x + p1.x) * 0.5;
+    const midY = (p0.y + p1.y) * 0.5;
+    const midCanvas = this.renderer.clientToCanvas(midX, midY);
+    this._gesture = {
+      mode: 'pinch',
+      startDist: Math.max(10, Math.hypot(p1.x - p0.x, p1.y - p0.y)),
+      startMidX: midCanvas.x,
+      startMidY: midCanvas.y,
+      startWorld: this.renderer.screenToWorld(midCanvas.x, midCanvas.y, doc.view),
+      startZoom: doc.view.zoom,
+    };
+    this.canvas.classList.remove('cursor-grabbing');
+  }
+
   _bindEvents() {
     const canvas = this.canvas;
 
@@ -5693,7 +6470,16 @@ class CanvasController {
         document.activeElement.blur?.();
       }
       this.onDismissPopups();
-      if (e.button === 2) return; // handled by contextmenu
+      if (e.button === 2) return;
+
+      this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Two active touch pointers switch seamlessly into pinch-zoom + pan
+      if (this._activePointers.size === 2) {
+        this._startPinch();
+        return;
+      }
+      if (this._activePointers.size > 2) return;
 
       const { x: sx, y: sy } = this.renderer.clientToCanvas(e.clientX, e.clientY);
 
@@ -5725,9 +6511,27 @@ class CanvasController {
     canvas.addEventListener('pointermove', e => {
       const doc = this.store.doc;
       if (!doc) return;
+
+      if (this._activePointers.has(e.pointerId)) {
+        this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (this._gesture?.mode === 'pinch' && this._activePointers.size >= 2) {
+        const g = this._gesture;
+        const pts = Array.from(this._activePointers.values());
+        const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const mid = this.renderer.clientToCanvas((pts[0].x + pts[1].x) * 0.5, (pts[0].y + pts[1].y) * 0.5);
+        const nextZoom = Math.max(0.12, Math.min(6.0, g.startZoom * (dist / g.startDist)));
+        const xpan = mid.x - this.renderer.width * 0.5 - g.startWorld.x * nextZoom;
+        const ypan = mid.y - this.renderer.height * 0.5 - g.startWorld.y * nextZoom;
+        this.store.setCamera({ zoom: nextZoom, xpan, ypan });
+        return;
+      }
+
       const { x: sx, y: sy } = this.renderer.clientToCanvas(e.clientX, e.clientY);
 
       if (this._gesture?.mode === 'pan') {
+        if (e.pointerId !== this._gesture.pointerId) return;
         const g = this._gesture;
         this.store.setCamera({
           xpan: g.originX + (e.clientX - g.startX),
@@ -5744,6 +6548,7 @@ class CanvasController {
       }
 
       if (this._gesture?.mode === 'drag') {
+        if (e.pointerId !== this._gesture.pointerId) return;
         const g = this._gesture;
         if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 3) {
           g.moved = true;
@@ -5756,21 +6561,27 @@ class CanvasController {
       }
 
       const hit = this.renderer.hitTest(sx, sy, doc, this.store.physics, this.store.runtime.visibleMask);
-      if (hit !== this.store.runtime.hoveredIndex) {
-        this.store.setRuntime({ hoveredIndex: hit });
-      }
+      this._setRawHovered(hit);
       canvas.classList.toggle('cursor-pointer', hit !== -1 && !this._spaceDown);
       canvas.classList.toggle('cursor-grab', this._spaceDown);
     });
 
     canvas.addEventListener('pointerleave', () => {
-      if (this.store.runtime.hoveredIndex !== -1) {
-        this.store.setRuntime({ hoveredIndex: -1 });
-      }
+      this._setRawHovered(-1);
     });
 
     canvas.addEventListener('pointerup', e => {
+      this._activePointers.delete(e.pointerId);
       if (!this.store.doc || !this._gesture) return;
+
+      if (this._gesture.mode === 'pinch') {
+        if (this._activePointers.size < 2) {
+          this._gesture = null;
+        }
+        return;
+      }
+
+      if (e.pointerId !== this._gesture.pointerId) return;
       const g = this._gesture;
       this._gesture = null;
       canvas.classList.remove('cursor-grabbing');
@@ -5783,7 +6594,10 @@ class CanvasController {
       }
     });
 
-    canvas.addEventListener('pointercancel', () => this._cancelGesture());
+    canvas.addEventListener('pointercancel', e => {
+      this._activePointers.delete(e.pointerId);
+      this._cancelGesture();
+    });
     canvas.addEventListener('lostpointercapture', () => this._cancelGesture());
 
     canvas.addEventListener('dblclick', e => {
@@ -5808,11 +6622,20 @@ class CanvasController {
     });
 
     canvas.addEventListener('wheel', e => {
-      if (!this.store.doc) return;
+      const doc = this.store.doc;
+      if (!doc) return;
       e.preventDefault();
-      const { x: sx, y: sy } = this.renderer.clientToCanvas(e.clientX, e.clientY);
-      const factor = Math.exp(-e.deltaY * 0.0018);
-      this.zoomAroundPoint(factor, sx, sy);
+      const action = classifyWheelEvent(e);
+      if (action.mode === 'zoom') {
+        const { x: sx, y: sy } = this.renderer.clientToCanvas(e.clientX, e.clientY);
+        this.zoomAroundPoint(action.factor, sx, sy);
+      } else {
+        this._camTween = null;
+        this.store.setCamera({
+          xpan: doc.view.xpan + action.dx,
+          ypan: doc.view.ypan + action.dy,
+        });
+      }
     }, { passive: false });
 
     window.addEventListener('resize', () => this.resize());
@@ -5872,26 +6695,79 @@ class CanvasController {
       }
     }
 
-    // 3. Spotlight tour stepping (wall-clock 230ms cadence)
-    if (this.store.runtime.animating && doc.nodes.length > 0) {
+    // 3. Spotlight tour stepping (wall-clock 230ms cadence, paused briefly after manual ←/→ step)
+    if (this.store.runtime.animating && doc.nodes.length > 0 && tNow >= this._spotlightPausedUntilMs) {
       if (tNow - this._animateLastMs >= SPOTLIGHT_STEP_MS) {
         this._animateLastMs = tNow;
         const nextIdx = this.store.nextVisibleIndex((this.store.runtime.animateIndex + 1) % doc.nodes.length);
-        this.store.runtime.animateIndex = nextIdx;
-        if (nextIdx >= 0) {
-          this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+        if (nextIdx !== this.store.runtime.animateIndex) {
+          this.store.setRuntime({ animateIndex: nextIdx });
+          if (nextIdx >= 0) {
+            this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+          }
         }
       }
     }
 
-    // 4. Render frame
-    this.renderer.draw(doc, physics, this.store.runtime);
+    // 4. Smooth visual easing for soft hover link tint and ~30% node focus dim (pin / mousedown)
+    const reducedMotion = prefersReducedMotion();
+    const hoverTarget =
+      this._hoverTargetIdx >= 0 &&
+      this._hoverTargetIdx < doc.nodes.length &&
+      this.store.runtime.draggingIndex === -1 &&
+      this.store.runtime.animateIndex === -1
+        ? 1
+        : 0;
 
-    // 5. Keep scheduling only while active work remains (0% idle CPU/GPU)
+    if (reducedMotion) {
+      this._hoverMix = hoverTarget;
+    } else if (this._hoverMix < hoverTarget) {
+      this._hoverMix = Math.min(hoverTarget, this._hoverMix + dt / HOVER_FADE_IN_MS);
+    } else if (this._hoverMix > hoverTarget) {
+      this._hoverMix = Math.max(hoverTarget, this._hoverMix - dt / HOVER_FADE_OUT_MS);
+    }
+    if (this._hoverMix <= 0.001 && hoverTarget === 0) {
+      this._hoverMix = 0;
+      this._hoverVisualIdx = -1;
+    }
+
+    const mask = this.store.runtime.visibleMask;
+    let hasCommittedFocus = this.store.runtime.draggingIndex >= 0;
+    if (!hasCommittedFocus) {
+      for (let i = 0; i < doc.nodes.length; i++) {
+        if (doc.nodes[i].locked && (!mask || mask[i])) {
+          hasCommittedFocus = true;
+          break;
+        }
+      }
+    }
+    const dimTarget = hasCommittedFocus ? 1 : 0;
+    if (reducedMotion) {
+      this._focusDimMix = dimTarget;
+    } else if (this._focusDimMix < dimTarget) {
+      this._focusDimMix = Math.min(dimTarget, this._focusDimMix + dt / FOCUS_DIM_EASE_MS);
+    } else if (this._focusDimMix > dimTarget) {
+      this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
+    }
+
+    // 5. Render frame (flag active interaction so high-N label halos skip during pan/zoom)
+    const isInteracting = this._gesture !== null || this._camTween !== null;
+    this.renderer.draw(doc, physics, this.store.runtime, {
+      isInteracting,
+      hoverNodeIdx: this._hoverVisualIdx,
+      hoverMix: this._hoverMix,
+      focusDimMix: this._focusDimMix,
+    });
+
+    // 6. Keep scheduling only while active work or fade transition remains (0% idle CPU/GPU)
+    const visualAnimating =
+      Math.abs(this._hoverMix - hoverTarget) > 0.002 ||
+      Math.abs(this._focusDimMix - dimTarget) > 0.002;
     const keepAnimating =
       !physics.isSleeping() ||
       this.store.runtime.animating ||
-      this._camTween !== null;
+      this._camTween !== null ||
+      visualAnimating;
 
     if (keepAnimating) {
       this.requestRender();
@@ -6010,8 +6886,6 @@ class InspectorPanel {
     this._scoresBtnEl = null;
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
-    this._pinClickTimer = null;
-    this._pendingPinNodeId = null;
     this._patchRafId = null;
 
     this.els = {
@@ -6026,11 +6900,10 @@ class InspectorPanel {
 
   _onStoreEvent(ev) {
     const { type, detail } = ev;
-    if (type === 'camera' || type === 'runtime' || type === 'status') return;
+    if (type === 'camera' || type === 'runtime' || type === 'status' || type === 'scrubber') return;
 
     if (type === 'load') {
       this.els.search.value = this.store.query;
-      this._cancelPendingPin();
       this.render({ forceRebuild: true });
       return;
     }
@@ -6038,7 +6911,6 @@ class InspectorPanel {
     if (type === 'ui') {
       this._syncLayoutClasses();
       if (!this.store.ui.sidebarOpen) {
-        this._cancelPendingPin();
         this.onClearWhisper('score-cap');
         return;
       }
@@ -6115,23 +6987,6 @@ class InspectorPanel {
     }
   }
 
-  _cancelPendingPin() {
-    if (this._pinClickTimer !== null) {
-      clearTimeout(this._pinClickTimer);
-      this._pinClickTimer = null;
-      this._pendingPinNodeId = null;
-    }
-  }
-
-  _commitPendingPin(nodeId) {
-    const doc = this.store.doc;
-    if (!doc || !nodeId) return;
-    const idx = doc.nodes.findIndex(n => n.id === nodeId);
-    if (idx !== -1) {
-      this.store.setItemPinned(idx);
-    }
-  }
-
   _schedulePatch() {
     if (this._patchRafId !== null) return;
     this._patchRafId = requestAnimationFrame(() => {
@@ -6183,7 +7038,6 @@ class InspectorPanel {
         ev.stopPropagation();
         const idx = Number(delBtn.dataset.delRow);
         if (!Number.isInteger(idx) || doc.nodes.length <= 2) return;
-        this._cancelPendingPin();
         try {
           this.store.removeItem(idx);
         } catch (err) {
@@ -6196,32 +7050,14 @@ class InspectorPanel {
         return;
       }
 
-      const rowTh = ev.target.closest('th[data-row]');
-      if (!rowTh) return;
-      const idx = Number(rowTh.dataset.row);
-      if (!Number.isInteger(idx) || idx < 0 || idx >= doc.nodes.length || idx === this._editingLabelIdx) return;
-
-      const nodeId = doc.nodes[idx].id;
-      const onLabel = Boolean(ev.target.closest('.sidebar-label'));
-      if (onLabel) {
-        // If clicking a different row while a previous label click is pending, flush the previous one
-        if (this._pinClickTimer !== null && this._pendingPinNodeId && this._pendingPinNodeId !== nodeId) {
-          const prevId = this._pendingPinNodeId;
-          this._cancelPendingPin();
-          this._commitPendingPin(prevId);
-        } else {
-          this._cancelPendingPin();
+      // Match map behavior: Shift+Click pins/unpins; double-click pins/unpins
+      if (ev.shiftKey) {
+        const rowTh = ev.target.closest('th[data-row]');
+        if (!rowTh) return;
+        const idx = Number(rowTh.dataset.row);
+        if (Number.isInteger(idx) && idx >= 0 && idx < doc.nodes.length && idx !== this._editingLabelIdx) {
+          this.store.setItemPinned(idx);
         }
-        this._pendingPinNodeId = nodeId;
-        this._pinClickTimer = setTimeout(() => {
-          const targetId = this._pendingPinNodeId;
-          this._pinClickTimer = null;
-          this._pendingPinNodeId = null;
-          this._commitPendingPin(targetId);
-        }, 165);
-      } else {
-        this._cancelPendingPin();
-        this.store.setItemPinned(idx);
       }
     });
 
@@ -6229,10 +7065,9 @@ class InspectorPanel {
       const rowTh = ev.target.closest('th[data-row]');
       if (!rowTh) return;
       if (ev.target.closest('.sidebar-del-btn, .sidebar-rename-input')) return;
-      this._cancelPendingPin();
       const idx = Number(rowTh.dataset.row);
-      if (Number.isInteger(idx)) {
-        this._startInlineRename(idx);
+      if (Number.isInteger(idx) && idx !== this._editingLabelIdx) {
+        this.store.setItemPinned(idx);
       }
     });
 
@@ -6241,7 +7076,6 @@ class InspectorPanel {
       if (!rowTh) return;
       ev.preventDefault();
       ev.stopPropagation();
-      this._cancelPendingPin();
       const idx = Number(rowTh.dataset.row);
       if (Number.isInteger(idx)) {
         this.onEditItem(idx, ev.clientX, ev.clientY);
@@ -6539,12 +7373,12 @@ class InspectorPanel {
       const node = doc.nodes[i];
       if (!node) continue;
       const isPinned = model.pinnedSet.has(i);
-      const isRelated = model.relatedSet.has(i);
+      const isRelated = !isPinned && model.relatedSet.has(i);
 
       ref.tr.classList.toggle('is-pinned', isPinned);
-      ref.tr.classList.toggle('is-related', !isPinned && isRelated);
+      ref.tr.classList.toggle('is-related', isRelated);
       ref.dot.style.background = getNodeHex(node, doc.view);
-      ref.th.title = `${node.label} — click to ${isPinned ? 'unpin' : 'pin'} · double-click to rename · right-click to style`;
+      ref.th.title = `${node.label} — double-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
       if (this._editingLabelIdx !== i) {
         ref.labelEl.textContent = node.label;
       }
@@ -6595,8 +7429,8 @@ class InspectorPanel {
     const n = doc.nodes.length;
     const isTwilight = Boolean(doc.view.twilight);
     const { edgeLower, edgeUpper } = doc.view;
-    const canDelete = showScores && n > 2;
-    const canAdd = showScores && n < APP_CONFIG.maxInlineEditorItems && !model.query;
+    const canDelete = n > 2 && (showScores || n <= APP_CONFIG.maxInlineEditorItems);
+    const canAdd = n < APP_CONFIG.maxInlineEditorItems && !model.query;
 
     const table = document.createElement('table');
     table.className = 'sidebar-table' + (showScores ? ' with-scores' : '');
@@ -6672,7 +7506,7 @@ class InspectorPanel {
       for (const i of model.rows) {
         const node = doc.nodes[i];
         const isPinned = model.pinnedSet.has(i);
-        const isRelated = model.relatedSet.has(i);
+        const isRelated = !isPinned && model.relatedSet.has(i);
 
         const tr = document.createElement('tr');
         tr.className = 'sidebar-row';
@@ -6682,7 +7516,7 @@ class InspectorPanel {
         const rowTh = document.createElement('th');
         rowTh.className = 'sidebar-row-hdr';
         rowTh.dataset.row = String(i);
-        rowTh.title = `${node.label} — click to ${isPinned ? 'unpin' : 'pin'} · double-click to rename · right-click to style`;
+        rowTh.title = `${node.label} — double-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
 
         const inner = document.createElement('div');
         inner.className = 'sidebar-row-inner';
@@ -6705,6 +7539,7 @@ class InspectorPanel {
           delBtn.dataset.delRow = String(i);
           delBtn.textContent = '×';
           delBtn.title = `Remove "${node.label}"`;
+          delBtn.setAttribute('aria-label', `Remove ${node.label}`);
           inner.appendChild(delBtn);
         }
 
@@ -6830,39 +7665,10 @@ class InspectorPanel {
   }
 }
 
-// === chrome.js ===
-// Top/bottom chrome, File & Export menus, Save / Save As / Rename flows (Chora pattern),
-// Excel sheet picker, dual-handle Link Strength scrubber, inline node popover,
-// confirm dialog, whisper line, drag-and-drop/paste, and keyboard shortcuts.
+// === dialogs.js ===
+// Focus-managed studio modal dialogs for Nodal (Confirm / 3-way choice,
+// Save As / Rename input, and multi-sheet Excel worksheet picker).
 
-
-
-
-
-
-function isEditableElement(el) {
-  if (!el) return false;
-  if (el.isContentEditable) return true;
-  const tag = el.tagName;
-  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  if (tag === 'INPUT') {
-    const type = (el.type || 'text').toLowerCase();
-    return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color'].includes(type);
-  }
-  return false;
-}
-
-function isInteractiveControl(el) {
-  if (!el || el === document.body) return false;
-  const tag = el.tagName;
-  if (tag === 'BUTTON' || tag === 'A' || tag === 'SELECT' || tag === 'INPUT') return true;
-  const role = el.getAttribute?.('role');
-  return role === 'button' || role === 'slider' || role === 'checkbox';
-}
-
-function isApplePlatform() {
-  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || '');
-}
 
 const NAME_DIALOG_COPY = {
   'first-save': {
@@ -6887,26 +7693,710 @@ const NAME_DIALOG_COPY = {
   },
 };
 
+class StudioDialogs {
+  constructor() {
+    this._confirmResolver = null;
+    this._confirmPrevFocus = null;
+    this._nameResolver = null;
+    this._namePrevFocus = null;
+    this._sheetResolver = null;
+    this._sheetPrevFocus = null;
+
+    this.els = {
+      confirmOverlay: document.getElementById('confirm-overlay'),
+      confirmTitle: document.getElementById('confirm-title'),
+      confirmMessage: document.getElementById('confirm-message'),
+      confirmCancel: document.getElementById('confirm-cancel'),
+      confirmAlt: document.getElementById('confirm-alt'),
+      confirmOk: document.getElementById('confirm-ok'),
+      nameOverlay: document.getElementById('name-overlay'),
+      nameTitle: document.getElementById('name-title'),
+      nameMessage: document.getElementById('name-message'),
+      nameInput: document.getElementById('name-input'),
+      nameExt: document.getElementById('name-ext'),
+      nameCancel: document.getElementById('name-cancel'),
+      nameOk: document.getElementById('name-ok'),
+      sheetOverlay: document.getElementById('sheet-overlay'),
+      sheetTitle: document.getElementById('sheet-title'),
+      sheetMessage: document.getElementById('sheet-message'),
+      sheetList: document.getElementById('sheet-list'),
+      sheetCancel: document.getElementById('sheet-cancel'),
+    };
+
+    this.els.nameExt.textContent = APP_CONFIG.fileExtension;
+    this._bindConfirm();
+    this._bindName();
+    this._bindSheet();
+  }
+
+  hasOpenModal() {
+    const e = this.els;
+    return (
+      !e.confirmOverlay.classList.contains('hidden') ||
+      !e.nameOverlay.classList.contains('hidden') ||
+      !e.sheetOverlay.classList.contains('hidden')
+    );
+  }
+
+  handleEscape() {
+    const e = this.els;
+    if (!e.sheetOverlay.classList.contains('hidden')) {
+      this._resolveSheet(-1);
+      return true;
+    }
+    if (!e.nameOverlay.classList.contains('hidden')) {
+      this._resolveName(null);
+      return true;
+    }
+    if (!e.confirmOverlay.classList.contains('hidden')) {
+      this._resolveConfirm('cancel');
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Open a 2-button or 3-button studio dialog.
+   * Resolves to 'ok', 'alt', or 'cancel'.
+   */
+  openConfirm({ title, message, okLabel = 'Continue', altLabel = null, cancelLabel = 'Cancel' }) {
+    this._resolveConfirm('cancel');
+    const e = this.els;
+    this._confirmPrevFocus = document.activeElement;
+    e.confirmTitle.textContent = title;
+    e.confirmMessage.textContent = message;
+    e.confirmCancel.textContent = cancelLabel;
+    e.confirmOk.textContent = okLabel;
+    if (altLabel) {
+      e.confirmAlt.textContent = altLabel;
+      e.confirmAlt.classList.remove('hidden');
+    } else {
+      e.confirmAlt.classList.add('hidden');
+    }
+    e.confirmOverlay.classList.remove('hidden');
+    e.confirmOk.focus();
+
+    return new Promise(resolve => {
+      this._confirmResolver = resolve;
+    });
+  }
+
+  _resolveConfirm(choice) {
+    const resolver = this._confirmResolver;
+    this._confirmResolver = null;
+    this.els.confirmOverlay.classList.add('hidden');
+    if (resolver) {
+      if (this._confirmPrevFocus && typeof this._confirmPrevFocus.focus === 'function') {
+        this._confirmPrevFocus.focus();
+      }
+      this._confirmPrevFocus = null;
+      resolver(choice);
+    }
+  }
+
+  _bindConfirm() {
+    const e = this.els;
+    e.confirmCancel.addEventListener('click', () => this._resolveConfirm('cancel'));
+    e.confirmAlt.addEventListener('click', () => this._resolveConfirm('alt'));
+    e.confirmOk.addEventListener('click', () => this._resolveConfirm('ok'));
+    e.confirmOverlay.addEventListener('click', ev => {
+      if (ev.target === e.confirmOverlay) this._resolveConfirm('cancel');
+    });
+    e.confirmOverlay.addEventListener('keydown', ev => {
+      if (ev.key === 'Tab') {
+        const order = [e.confirmCancel, e.confirmAlt, e.confirmOk].filter(
+          el => !el.classList.contains('hidden') && !el.disabled
+        );
+        const idx = order.indexOf(document.activeElement);
+        ev.preventDefault();
+        const next = order[(idx + (ev.shiftKey ? -1 : 1) + order.length) % order.length];
+        next?.focus();
+      }
+    });
+  }
+
+  /**
+   * Open the filename prompt dialog (Save As, First Save, or Rename).
+   * Resolves to a sanitized filename with .nodal extension, or null if cancelled.
+   */
+  openName({ purpose, initialValue = '' }) {
+    this._resolveName(null);
+    const copy = NAME_DIALOG_COPY[purpose] || NAME_DIALOG_COPY['save-as'];
+    const e = this.els;
+    this._namePrevFocus = document.activeElement;
+    e.nameTitle.textContent = copy.title;
+    e.nameMessage.textContent = copy.message;
+    e.nameOk.textContent = copy.okLabel;
+    e.nameInput.value = initialValue;
+    this._syncNameValid();
+    e.nameOverlay.classList.remove('hidden');
+    e.nameInput.focus();
+    e.nameInput.select();
+
+    return new Promise(resolve => {
+      this._nameResolver = resolve;
+    });
+  }
+
+  _syncNameValid() {
+    this.els.nameOk.disabled = sanitizeProjectFilename(this.els.nameInput.value) === null;
+  }
+
+  _resolveName(value) {
+    const resolver = this._nameResolver;
+    this._nameResolver = null;
+    this.els.nameOverlay.classList.add('hidden');
+    if (resolver) {
+      if (this._namePrevFocus && typeof this._namePrevFocus.focus === 'function') {
+        this._namePrevFocus.focus();
+      }
+      this._namePrevFocus = null;
+      resolver(value);
+    }
+  }
+
+  _bindName() {
+    const e = this.els;
+    const confirm = () => {
+      const clean = sanitizeProjectFilename(e.nameInput.value);
+      if (!clean) return;
+      this._resolveName(clean);
+    };
+
+    e.nameInput.addEventListener('input', () => this._syncNameValid());
+    e.nameInput.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        confirm();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this._resolveName(null);
+      }
+    });
+    e.nameCancel.addEventListener('click', () => this._resolveName(null));
+    e.nameOk.addEventListener('click', confirm);
+    e.nameOverlay.addEventListener('click', ev => {
+      if (ev.target === e.nameOverlay) this._resolveName(null);
+    });
+    e.nameOverlay.addEventListener('keydown', ev => {
+      if (ev.key === 'Tab') {
+        const order = [e.nameInput, e.nameCancel, e.nameOk].filter(el => !el.disabled);
+        const idx = order.indexOf(document.activeElement);
+        ev.preventDefault();
+        const next = order[(idx + (ev.shiftKey ? -1 : 1) + order.length) % order.length];
+        next?.focus();
+      }
+    });
+  }
+
+  /**
+   * Open the multi-sheet Excel worksheet picker dialog.
+   * Resolves to chosen sheet index, or -1 if cancelled.
+   */
+  openSheetPicker(fileName, sheets) {
+    this._resolveSheet(-1);
+    const e = this.els;
+    this._sheetPrevFocus = document.activeElement;
+    e.sheetTitle.textContent = 'Choose a worksheet';
+    e.sheetMessage.textContent = `"${fileName}" contains ${sheets.length} sheets. Pick the relationship matrix sheet to open:`;
+    e.sheetList.textContent = '';
+
+    sheets.forEach((sheet, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sheet-choice-btn';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = sheet.name;
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'sheet-choice-meta';
+      metaSpan.textContent = `${sheet.rows.length} rows`;
+      btn.appendChild(nameSpan);
+      btn.appendChild(metaSpan);
+      btn.addEventListener('click', () => this._resolveSheet(idx));
+      e.sheetList.appendChild(btn);
+    });
+
+    e.sheetOverlay.classList.remove('hidden');
+    e.sheetList.firstChild?.focus?.();
+
+    return new Promise(resolve => {
+      this._sheetResolver = resolve;
+    });
+  }
+
+  _resolveSheet(index) {
+    const resolver = this._sheetResolver;
+    this._sheetResolver = null;
+    this.els.sheetOverlay.classList.add('hidden');
+    if (resolver) {
+      if (this._sheetPrevFocus && typeof this._sheetPrevFocus.focus === 'function') {
+        this._sheetPrevFocus.focus();
+      }
+      this._sheetPrevFocus = null;
+      resolver(index);
+    }
+  }
+
+  _bindSheet() {
+    const e = this.els;
+    e.sheetCancel.addEventListener('click', () => this._resolveSheet(-1));
+    e.sheetOverlay.addEventListener('click', ev => {
+      if (ev.target === e.sheetOverlay) this._resolveSheet(-1);
+    });
+  }
+}
+
+// === session.js ===
+// File, import, save, rename, paste, and unsaved-changes session orchestration for Nodal.
+// Separates async I/O & data-trust guardrails (scale normalization, edge-list import,
+// universal unsaved-changes prompts) from UI chrome widgets.
+
+
+
+
+
+function formatRawNumber(v) {
+  if (!Number.isFinite(v)) return '0';
+  return Number(v.toFixed(3)).toString();
+}
+
+class SessionController {
+  constructor(store, dialogs, { fitForWarmStart, onWhisper, onAfterNew } = {}) {
+    this.store = store;
+    this.dialogs = dialogs;
+    this.fitForWarmStart = fitForWarmStart || (() => null);
+    this.onWhisper = onWhisper || (() => {});
+    this.onAfterNew = onAfterNew || (() => {});
+    this._saveInFlight = null;
+  }
+
+  /**
+   * Guard destructive document replacement when unsaved changes exist.
+   * Offers Save / Discard / Cancel so researchers never lose work accidentally.
+   */
+  async confirmUnsavedChanges(nextActionDesc = 'open another file') {
+    if (!this.store.doc || !this.store.dirty) return true;
+    const stem = displayFileStem(this.store.fileName);
+    const choice = await this.dialogs.openConfirm({
+      title: 'Unsaved changes',
+      message: `"${stem}" has unsaved changes. Save before you ${nextActionDesc}?`,
+      okLabel: 'Save',
+      altLabel: 'Discard',
+      cancelLabel: 'Cancel',
+    });
+    if (choice === 'cancel') return false;
+    if (choice === 'ok') {
+      return await this.handleSave({ forceSaveAs: false });
+    }
+    return true;
+  }
+
+  /**
+   * Inspect a 2D table grid for scores outside [0, 1] (e.g. 1–5 Likert or 0–100%).
+   * Never silently clamps >1 values without telling the researcher first.
+   * Returns { cancelled, normalize } or throws on invalid table shape.
+   */
+  async _resolveScaleForGrid(grid, sourceName) {
+    const probe = buildMatrixFromGrid(grid, { normalize: false });
+    if (probe.scale.maxRaw > 1 && probe.scale.outOfRangeCount > 0) {
+      const minStr = formatRawNumber(probe.scale.minRaw);
+      const maxStr = formatRawNumber(probe.scale.maxRaw);
+      const choice = await this.dialogs.openConfirm({
+        title: 'Scores outside 0–1 detected',
+        message: `"${sourceName}" contains scores from ${minStr} to ${maxStr}. Normalize proportionally into 0–1 (divide by ${maxStr})?`,
+        okLabel: `Normalize (÷ ${maxStr})`,
+        altLabel: 'Clamp >1 to 1',
+        cancelLabel: 'Cancel',
+      });
+      if (choice === 'cancel') return { cancelled: true, normalize: false };
+      return { cancelled: false, normalize: choice === 'ok' };
+    }
+    return { cancelled: false, normalize: false };
+  }
+
+  _buildImportSummary(prefix, doc, extraLabel = '') {
+    const parts = [`${doc.nodes.length} items`];
+    const meta = doc.importMeta;
+    if (meta?.format === 'edge-list') parts.push('from edge list');
+    if (meta?.scale?.normalized) parts.push(`normalized ÷${formatRawNumber(meta.scale.maxRaw)}`);
+    if (meta?.trimmedRows > 0) parts.push(`skipped ${meta.trimmedRows} summary row${meta.trimmedRows === 1 ? '' : 's'}`);
+    if (doc.isAsymmetric) parts.push('paired scores averaged');
+    const head = extraLabel ? `${extraLabel}: ` : '';
+    return `${prefix} (${head}${parts.join(', ')})`;
+  }
+
+  async importFilePayload(payload, { skipDirtyCheck = false } = {}) {
+    if (!payload) return false;
+    if (payload.kind === 'xls') {
+      this.onWhisper(
+        'Legacy .xls files are not supported directly — re-save as .xlsx or .csv in Excel.',
+        { isError: true }
+      );
+      return false;
+    }
+
+    if (!skipDirtyCheck) {
+      const ok = await this.confirmUnsavedChanges(`open "${payload.name}"`);
+      if (!ok) return false;
+    }
+
+    try {
+      if (payload.kind === 'project') {
+        const loaded = deserializeDocument(payload.text, payload.name);
+        this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
+        this.onWhisper(`Opened ${payload.name}`);
+        return true;
+      }
+
+      if (payload.kind === 'xlsx') {
+        const workbook = await parseXlsxWorkbook(payload.buffer);
+        const sel = selectMatrixSheet(workbook.sheets);
+        let sheetIdx = sel.autoIndex;
+        if (sel.needsPicker) {
+          sheetIdx = await this.dialogs.openSheetPicker(payload.name, workbook.sheets);
+          if (sheetIdx < 0) return false;
+        }
+        const sheet = workbook.sheets[sheetIdx];
+        const scaleChoice = await this._resolveScaleForGrid(sheet.rows, payload.name);
+        if (scaleChoice.cancelled) return false;
+
+        clearActiveHandle();
+        const loaded = createDocumentFromMatrixGrid(sheet.rows, payload.name, 'average', {
+          normalize: scaleChoice.normalize,
+        });
+        this.store.loadDocument(loaded, payload.name, {
+          warmStart: true,
+          isDirty: true,
+          fitFn: (d, p) => this.fitForWarmStart(d, p),
+        });
+        this.onWhisper(this._buildImportSummary(`Opened ${payload.name}`, loaded, sheet.name));
+        return true;
+      }
+
+      // CSV / TSV text matrix or edge list
+      const grid = parseDelimited(payload.text);
+      const scaleChoice = await this._resolveScaleForGrid(grid, payload.name);
+      if (scaleChoice.cancelled) return false;
+
+      clearActiveHandle();
+      const loaded = createDocumentFromMatrixGrid(grid, payload.name, 'average', {
+        normalize: scaleChoice.normalize,
+      });
+      this.store.loadDocument(loaded, payload.name, {
+        warmStart: true,
+        isDirty: true,
+        fitFn: (d, p) => this.fitForWarmStart(d, p),
+      });
+      this.onWhisper(this._buildImportSummary(`Opened ${payload.name}`, loaded));
+      return true;
+    } catch (err) {
+      this.onWhisper(`Could not open ${payload.name}: ${err.message}`, { isError: true });
+      return false;
+    }
+  }
+
+  async handleOpenFile() {
+    const ok = await this.confirmUnsavedChanges('open another file');
+    if (!ok) return;
+    let picked;
+    try {
+      picked = await openLocalFile();
+    } catch (err) {
+      this.onWhisper(`Could not open file: ${err.message}`, { isError: true });
+      return;
+    }
+    await this.importFilePayload(picked, { skipDirtyCheck: true });
+  }
+
+  async handleDroppedFile(file) {
+    if (!file) return;
+    try {
+      const kind = classifyLocalFileKind(file.name);
+      if (kind === 'xlsx') {
+        await this.importFilePayload({ name: file.name, kind, buffer: await file.arrayBuffer() });
+      } else if (kind === 'xls') {
+        await this.importFilePayload({ name: file.name, kind });
+      } else {
+        await this.importFilePayload({ name: file.name, kind, text: await file.text() });
+      }
+    } catch (err) {
+      this.onWhisper(`Import failed: ${err.message}`, { isError: true });
+    }
+  }
+
+  async handlePastedText(text) {
+    if (!text || text.trim().length < 5) return;
+    let grid;
+    try {
+      grid = parseDelimited(text);
+      // Verify text actually parses as a matrix or edge list before prompting
+      buildMatrixFromGrid(grid, { normalize: false });
+    } catch {
+      // Ignore non-table clipboard text silently
+      return;
+    }
+
+    const ok = await this.confirmUnsavedChanges('paste from clipboard');
+    if (!ok) return;
+
+    try {
+      const scaleChoice = await this._resolveScaleForGrid(grid, 'Pasted Table');
+      if (scaleChoice.cancelled) return;
+      clearActiveHandle();
+      const pasted = createDocumentFromMatrixGrid(grid, 'Pasted Matrix.csv', 'average', {
+        normalize: scaleChoice.normalize,
+      });
+      this.store.loadDocument(pasted, 'Pasted Matrix.csv', {
+        warmStart: true,
+        isDirty: true,
+        fitFn: (d, p) => this.fitForWarmStart(d, p),
+      });
+      this.onWhisper(this._buildImportSummary('Pasted from clipboard', pasted));
+    } catch (err) {
+      this.onWhisper(`Could not paste table: ${err.message}`, { isError: true });
+    }
+  }
+
+  /**
+   * Serialized Save / Save As handler (in-flight lock + version guard).
+   */
+  async handleSave({ forceSaveAs = false } = {}) {
+    if (!this.store.doc) return false;
+    if (this._saveInFlight) return this._saveInFlight;
+
+    const op = this._runSave(forceSaveAs);
+    this._saveInFlight = op;
+    try {
+      return await op;
+    } finally {
+      if (this._saveInFlight === op) this._saveInFlight = null;
+    }
+  }
+
+  async _runSave(forceSaveAs) {
+    const startingGen = this.store.docGeneration;
+
+    if (supportsInPlaceSaving) {
+      try {
+        const res = await saveProjectInPlace(
+          chosenFileName => {
+            if (this.store.docGeneration !== startingGen) return null;
+            return this.store.captureSaveSnapshot(chosenFileName);
+          },
+          this.store.fileName,
+          { forceSaveAs }
+        );
+        if (res.mode !== 'saved' || !res.payload) return false;
+
+        const commit = this.store.markSaved(res.fileName, {
+          expectedGeneration: res.payload.generation,
+          expectedVersion: res.payload.editVersion,
+        });
+        if (!commit.applied) {
+          this.onWhisper('Document changed before save completed — please save again.', { isError: true });
+          return false;
+        }
+        if (commit.stillDirty) {
+          this.onWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
+          return true;
+        }
+        this.onWhisper(`Saved ${res.fileName}`);
+        return true;
+      } catch (err) {
+        this.onWhisper(`Could not save file: ${err.message}`, { isError: true });
+        return false;
+      }
+    }
+
+    let targetName;
+    if (forceSaveAs) {
+      const initialStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
+      targetName = await this.dialogs.openName({ purpose: 'save-as', initialValue: initialStem });
+      if (!targetName || this.store.docGeneration !== startingGen) return false;
+    } else if (isUntitledFileName(this.store.fileName)) {
+      targetName = await this.dialogs.openName({ purpose: 'first-save', initialValue: '' });
+      if (!targetName || this.store.docGeneration !== startingGen) return false;
+    } else {
+      targetName = suggestProjectFilename(this.store.fileName);
+    }
+
+    const snap = this.store.captureSaveSnapshot(targetName);
+    if (!snap) return false;
+    downloadProjectFile(snap.json, targetName);
+    this.store.markSaved(targetName, {
+      expectedGeneration: snap.generation,
+      expectedVersion: snap.editVersion,
+    });
+    this.onWhisper(`Download started — ${targetName}`);
+    return true;
+  }
+
+  handleDownloadCopy() {
+    if (!this.store.doc) return;
+    const name = suggestProjectFilename(this.store.fileName);
+    downloadProjectFile(this.store.serializeCurrent(), name);
+    this.onWhisper(`Download started — ${name}`);
+  }
+
+  /**
+   * Apply a filename change.
+   * When fromGesture === false (e.g. inline top-bar blur), never invoke showSaveFilePicker()
+   * because Chromium rejects file pickers outside a transient user activation gesture.
+   */
+  async applyRename(nextFileName, { fromGesture = true } = {}) {
+    if (!this.store.doc || !nextFileName) return;
+    const currentCanonical = suggestProjectFilename(this.store.fileName);
+    if (nextFileName === currentCanonical && !isUntitledFileName(this.store.fileName)) return;
+
+    if (supportsInPlaceSaving && fromGesture) {
+      suggestSaveName(nextFileName);
+      await this.handleSave({ forceSaveAs: true });
+      return;
+    }
+
+    if (supportsInPlaceSaving) {
+      // Detach previous file handle so next Cmd+S writes under the newly typed name
+      clearActiveHandle();
+      suggestSaveName(nextFileName);
+      this.store.retargetFileName(nextFileName);
+      this.onWhisper(`Renamed to ${nextFileName} — press Save to write to disk`);
+    } else {
+      this.store.retargetFileName(nextFileName);
+      this.onWhisper(`File name set to ${nextFileName}`);
+    }
+  }
+
+  async handleRenameCommand() {
+    if (!this.store.doc) return;
+    const currentStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
+    const chosen = await this.dialogs.openName({
+      purpose: supportsInPlaceSaving ? 'rename-in-place' : 'rename-download',
+      initialValue: currentStem,
+    });
+    if (chosen) {
+      await this.applyRename(chosen, { fromGesture: true });
+    }
+  }
+
+  async handleLoadStarter() {
+    const ok = await this.confirmUnsavedChanges('load the starter example');
+    if (!ok) return;
+    clearActiveHandle();
+    const starterDoc = createDocumentFromMatrixGrid(
+      parseDelimited(STARTER_DATASET_CSV),
+      STARTER_DATASET_NAME,
+      'average'
+    );
+    this.store.loadDocument(starterDoc, STARTER_DATASET_NAME, {
+      warmStart: true,
+      isDirty: false,
+      fitFn: (d, p) => this.fitForWarmStart(d, p),
+    });
+    this.onWhisper('Loaded Kitchen Staples (30 items) — click Table to edit scores');
+  }
+
+  async handleLoadSample() {
+    const ok = await this.confirmUnsavedChanges('load the Shop example');
+    if (!ok) return;
+    clearActiveHandle();
+    const sampleDoc = createDocumentFromMatrixGrid(
+      parseDelimited(SAMPLE_DATASET_CSV),
+      SAMPLE_DATASET_NAME,
+      'average'
+    );
+    this.store.loadDocument(sampleDoc, SAMPLE_DATASET_NAME, {
+      warmStart: true,
+      isDirty: false,
+      fitFn: (d, p) => this.fitForWarmStart(d, p),
+    });
+    this.onWhisper(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
+  }
+
+  startNewNetwork() {
+    clearActiveHandle();
+    const blank = createBlankDocument('');
+    this.store.loadDocument(blank, 'Untitled', {
+      warmStart: true,
+      isDirty: false,
+      fitFn: (d, p) => this.fitForWarmStart(d, p),
+    });
+    this.store.setUI({ sidebarOpen: true, scoresOpen: true });
+    this.onAfterNew();
+    this.onWhisper('Started blank table — type item names and scores (0 to 1)');
+  }
+
+  async requestNewNetwork() {
+    const ok = await this.confirmUnsavedChanges('start a new network');
+    if (!ok) return;
+    this.startNewNetwork();
+  }
+}
+
+// === chrome.js ===
+// Top/bottom chrome, File & Export menus, dual-handle Link Strength scrubber with
+// live score histogram, inline node popover, whisper line, drag-and-drop/paste,
+// and keyboard shortcuts. Modal dialogs and async file/import orchestration live
+// in dialogs.js and session.js.
+
+
+
+
+const SCRUBBER_HIST_BINS = 16;
+
+function isEditableElement(el) {
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag === 'INPUT') {
+    const type = (el.type || 'text').toLowerCase();
+    return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color'].includes(type);
+  }
+  return false;
+}
+
+function isInteractiveControl(el) {
+  if (!el || el === document.body) return false;
+  const tag = el.tagName;
+  if (tag === 'BUTTON' || tag === 'A' || tag === 'SELECT' || tag === 'INPUT') return true;
+  const role = el.getAttribute?.('role');
+  return role === 'button' || role === 'slider' || role === 'checkbox';
+}
+
+function isApplePlatform() {
+  if (typeof navigator === 'undefined') return false;
+  const plat = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '';
+  return /Mac|iPhone|iPad|iOS/i.test(plat);
+}
+
+function dataTransferHasFiles(dt) {
+  if (!dt) return false;
+  const types = dt.types;
+  if (!types) return false;
+  if (typeof types.includes === 'function') return types.includes('Files');
+  return Array.from(types).includes('Files');
+}
+
 class ChromeController {
-  constructor(store, renderer, canvasCtrl, inspector) {
+  constructor(store, renderer, canvasCtrl, inspector, dialogs, session, spotlightBell) {
     this.store = store;
     this.renderer = renderer;
     this.canvasCtrl = canvasCtrl;
     this.inspector = inspector;
+    this.dialogs = dialogs;
+    this.session = session;
+    this.spotlightBell = spotlightBell;
 
     this._whisperTimer = null;
     this._whisperKey = null;
-    this._saveInFlight = null;
     this._editingTopName = false;
-    this._pendingConfirmAction = null;
-    this._confirmPrevFocus = null;
-    this._nameDialogResolver = null;
-    this._namePrevFocus = null;
-    this._sheetDialogResolver = null;
-    this._sheetPrevFocus = null;
     this._popoverPrevFocus = null;
+    this._popoverOriginalLabel = '';
+    this._popoverCommitted = false;
     this._scrub = null;
     this._dragDepth = 0;
+    this._histBars = [];
 
     this.els = {
       topBar: document.querySelector('.top-bar'),
@@ -6947,10 +8437,12 @@ class ChromeController {
       scrubberLowVal: document.getElementById('scrubber-low-val'),
       scrubberHighVal: document.getElementById('scrubber-high-val'),
       scrubberTrack: document.getElementById('scrubber-track'),
+      scrubberHist: document.getElementById('scrubber-hist'),
       scrubberBand: document.getElementById('scrubber-band'),
       scrubberLowHandle: document.getElementById('scrubber-low-handle'),
       scrubberHighHandle: document.getElementById('scrubber-high-handle'),
       btnFit: document.getElementById('btn-fit'),
+      btnMute: document.getElementById('btn-mute'),
       whisperLine: document.getElementById('whisper-line'),
       whisperText: document.getElementById('whisper-text'),
       whisperDismiss: document.getElementById('whisper-dismiss'),
@@ -6966,39 +8458,19 @@ class ChromeController {
       popoverSwatches: document.getElementById('popover-swatches'),
       popoverLock: document.getElementById('popover-lock'),
       popoverClose: document.getElementById('popover-close'),
-      confirmOverlay: document.getElementById('confirm-overlay'),
-      confirmTitle: document.getElementById('confirm-title'),
-      confirmMessage: document.getElementById('confirm-message'),
-      confirmCancel: document.getElementById('confirm-cancel'),
-      confirmOk: document.getElementById('confirm-ok'),
-      nameOverlay: document.getElementById('name-overlay'),
-      nameTitle: document.getElementById('name-title'),
-      nameMessage: document.getElementById('name-message'),
-      nameInput: document.getElementById('name-input'),
-      nameExt: document.getElementById('name-ext'),
-      nameCancel: document.getElementById('name-cancel'),
-      nameOk: document.getElementById('name-ok'),
-      sheetOverlay: document.getElementById('sheet-overlay'),
-      sheetTitle: document.getElementById('sheet-title'),
-      sheetMessage: document.getElementById('sheet-message'),
-      sheetList: document.getElementById('sheet-list'),
-      sheetCancel: document.getElementById('sheet-cancel'),
       dropOverlay: document.getElementById('drop-overlay'),
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
-    this.els.nameExt.textContent = APP_CONFIG.fileExtension;
     this.els.popoverName.maxLength = 64;
     this._syncPlatformLabels();
-
+    this._initScrubberHistogram();
     this._initPopoverSwatches();
+
     this._bindToolbar();
     this._bindInlineTopRename();
     this._bindScrubber();
     this._bindPopover();
-    this._bindConfirmDialog();
-    this._bindNameDialog();
-    this._bindSheetDialog();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
 
@@ -7008,17 +8480,53 @@ class ChromeController {
 
   _syncPlatformLabels() {
     const e = this.els;
-    const mod = isApplePlatform() ? '⌘' : 'Ctrl+';
-    const shift = isApplePlatform() ? '⇧' : 'Shift+';
+    const apple = isApplePlatform();
+    const mod = apple ? '⌘' : 'Ctrl+';
+    const shift = apple ? '⇧' : 'Shift+';
+    const kbdMod = apple ? 'Cmd+' : 'Ctrl+';
+    const kbdShift = apple ? '⇧+' : 'Shift+';
+
     e.fileSaveLabel.textContent = supportsInPlaceSaving ? 'Save' : 'Save (Download)';
     e.btnSave.title = supportsInPlaceSaving
       ? `Save file in place (${mod}S)`
       : `Download saved copy (${mod}S)`;
 
-    const hints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
-    for (const el of hints) {
+    const menuHints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
+    for (const el of menuHints) {
       const key = el.dataset.key;
       el.textContent = key === 'Shift+S' ? `${mod}${shift}S` : `${mod}${key}`;
+    }
+
+    const helpHints = e.helpOverlay.querySelectorAll?.('kbd[data-mod-key]') || [];
+    for (const el of helpHints) {
+      const key = el.dataset.modKey;
+      el.textContent = key === 'Shift+S' ? `${kbdMod}${kbdShift}S` : `${kbdMod}${key}`;
+    }
+  }
+
+  _initScrubberHistogram() {
+    const host = this.els.scrubberHist;
+    if (!host) return;
+    host.textContent = '';
+    this._histBars = [];
+    for (let i = 0; i < SCRUBBER_HIST_BINS; i++) {
+      const bar = document.createElement('span');
+      bar.className = 'scrubber-hist-bar';
+      bar.style.height = '0%';
+      host.appendChild(bar);
+      this._histBars.push(bar);
+    }
+  }
+
+  _syncScrubberHistogram() {
+    const doc = this.store.doc;
+    if (!doc || this._histBars.length === 0) return;
+    const { counts, maxCount } = computeEdgeHistogram(doc, SCRUBBER_HIST_BINS, this.store.runtime.visibleMask);
+    for (let i = 0; i < this._histBars.length; i++) {
+      const pct = maxCount > 0 && counts[i] > 0
+        ? Math.max(12, Math.round((counts[i] / maxCount) * 100))
+        : 0;
+      this._histBars[i].style.height = `${pct}%`;
     }
   }
 
@@ -7039,7 +8547,7 @@ class ChromeController {
     return { top, right: 0, bottom, left };
   }
 
-  _fitForWarmStart(doc, physics) {
+  fitForWarmStart(doc, physics) {
     return this.renderer.computeFitView(doc, physics, {
       insets: this.getViewportInsets(),
       visibleMask: null,
@@ -7050,10 +8558,17 @@ class ChromeController {
     const { type } = ev;
     if (type === 'camera') return;
 
+    if (type === 'scrubber') {
+      // Fast-path during live scrubber drag: update only scrubber readout & handles
+      this._syncScrubberUI();
+      return;
+    }
+
     if (type === 'runtime') {
       this._updateTopInfoText();
+      this._syncSpotlightControls();
       if (this.store.runtime.popoverNodeIndex === -1 && !this.els.nodePopover.classList.contains('hidden')) {
-        this.closePopover();
+        this.closePopover({ commit: false });
       }
       return;
     }
@@ -7067,14 +8582,17 @@ class ChromeController {
       this.els.welcomeOverlay.classList.add('hidden');
       this.hideWhisper();
       this._setDocumentActionsEnabled(true);
-      this.closePopover();
+      this.closePopover({ commit: false });
     }
 
     if (type === 'structure' && this.store.runtime.popoverNodeIndex === -1) {
-      this.closePopover();
+      this.closePopover({ commit: false });
     }
 
     this._syncDocChrome();
+    if (type === 'load' || type === 'structure' || type === 'scores' || type === 'filter') {
+      this._syncScrubberHistogram();
+    }
     this._syncPopoverState();
   }
 
@@ -7102,6 +8620,32 @@ class ChromeController {
     e.btnHelp.classList.toggle('active', helpOpen);
   }
 
+  _syncSpotlightControls() {
+    const active = Boolean(this.store.runtime.animating);
+    const btn = this.els.btnMute;
+    if (!btn) return;
+    btn.classList.toggle('hidden', !active);
+    if (active) {
+      const muted = Boolean(this.spotlightBell?.muted);
+      btn.textContent = muted ? 'Bell: Off' : 'Bell: On';
+      btn.classList.toggle('active', !muted);
+    }
+  }
+
+  _formatTopLinksHint(doc, nodeIdx) {
+    const node = doc.nodes[nodeIdx];
+    const { edgeLower, edgeUpper } = doc.view;
+    const mask = this.store.runtime.visibleMask;
+    const top = [];
+    for (const link of node.links) {
+      if (link.score <= 0 || link.score < edgeLower || link.score > edgeUpper) continue;
+      if (mask && !mask[link.target]) continue;
+      top.push(`${doc.nodes[link.target].label} ${link.score.toFixed(2)}`);
+      if (top.length >= 3) break;
+    }
+    return top.length > 0 ? `  ·  strongest: ${top.join(', ')}` : '';
+  }
+
   _updateTopInfoText() {
     const doc = this.store.doc;
     const e = this.els;
@@ -7119,11 +8663,23 @@ class ChromeController {
     if (!this._editingTopName && hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
       const node = doc.nodes[hoverIdx];
       const links = node.degree || 0;
+      const topPart = this._formatTopLinksHint(doc, hoverIdx);
       const pinVerb = node.locked ? 'unpin' : 'pin';
       e.infoFilename.classList.add('hidden');
       e.infoText.textContent =
-        `${node.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  Double-click to ${pinVerb}  ·  Right-click to style`;
+        `${node.label}  —  ${links} ${links === 1 ? 'link' : 'links'}${topPart}  ·  Dbl-click to ${pinVerb}`;
       return;
+    }
+
+    if (!this._editingTopName && this.store.runtime.animating && this.store.runtime.animateIndex >= 0) {
+      const aNode = doc.nodes[this.store.runtime.animateIndex];
+      if (aNode) {
+        const links = aNode.degree || 0;
+        e.infoFilename.classList.add('hidden');
+        e.infoText.textContent =
+          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  ←/→ step  ·  A stop`;
+        return;
+      }
     }
 
     if (!this._editingTopName) {
@@ -7142,6 +8698,7 @@ class ChromeController {
 
     e.dirtyDot.classList.toggle('hidden', !this.store.dirty);
     this._updateTopInfoText();
+    this._syncSpotlightControls();
 
     const canSwitchSym = Boolean(doc.isAsymmetric && doc.rawMatrix);
     e.symmetrySelect.classList.toggle('hidden', !canSwitchSym);
@@ -7217,174 +8774,11 @@ class ChromeController {
   }
 
   dismissPopups() {
-    this.closePopover();
+    this.closePopover({ commit: true });
     this._closeMenus();
   }
 
-  // --- Confirm Dialog (focus-managed) ---
-  openConfirmDialog({ title, message, okLabel = 'Continue', onConfirm }) {
-    this._confirmPrevFocus = document.activeElement;
-    this.els.confirmTitle.textContent = title;
-    this.els.confirmMessage.textContent = message;
-    this.els.confirmOk.textContent = okLabel;
-    this._pendingConfirmAction = onConfirm;
-    this.els.confirmOverlay.classList.remove('hidden');
-    this.els.confirmOk.focus();
-  }
-
-  closeConfirmDialog() {
-    this._pendingConfirmAction = null;
-    this.els.confirmOverlay.classList.add('hidden');
-    if (this._confirmPrevFocus && typeof this._confirmPrevFocus.focus === 'function') {
-      this._confirmPrevFocus.focus();
-    }
-    this._confirmPrevFocus = null;
-  }
-
-  _bindConfirmDialog() {
-    const e = this.els;
-    e.confirmCancel.addEventListener('click', () => this.closeConfirmDialog());
-    e.confirmOverlay.addEventListener('click', ev => {
-      if (ev.target === e.confirmOverlay) this.closeConfirmDialog();
-    });
-    e.confirmOk.addEventListener('click', () => {
-      const action = this._pendingConfirmAction;
-      this.closeConfirmDialog();
-      action?.();
-    });
-    e.confirmOverlay.addEventListener('keydown', ev => {
-      if (ev.key === 'Tab') {
-        ev.preventDefault();
-        if (document.activeElement === e.confirmOk) e.confirmCancel.focus();
-        else e.confirmOk.focus();
-      }
-    });
-  }
-
-  // --- Name / Save As Modal (used for Rename, fallback Save As, and first-save of Untitled) ---
-  openNameDialog({ purpose, initialValue = '' }) {
-    this._resolveNameDialog(null);
-    const copy = NAME_DIALOG_COPY[purpose] || NAME_DIALOG_COPY['save-as'];
-    this._namePrevFocus = document.activeElement;
-    this.els.nameTitle.textContent = copy.title;
-    this.els.nameMessage.textContent = copy.message;
-    this.els.nameOk.textContent = copy.okLabel;
-    this.els.nameInput.value = initialValue;
-    this._syncNameDialogValid();
-    this.els.nameOverlay.classList.remove('hidden');
-    this.els.nameInput.focus();
-    this.els.nameInput.select();
-
-    return new Promise(resolve => {
-      this._nameDialogResolver = resolve;
-    });
-  }
-
-  _syncNameDialogValid() {
-    this.els.nameOk.disabled = sanitizeProjectFilename(this.els.nameInput.value) === null;
-  }
-
-  _resolveNameDialog(value) {
-    const resolver = this._nameDialogResolver;
-    this._nameDialogResolver = null;
-    this.els.nameOverlay.classList.add('hidden');
-    if (resolver) {
-      if (this._namePrevFocus && typeof this._namePrevFocus.focus === 'function') {
-        this._namePrevFocus.focus();
-      }
-      this._namePrevFocus = null;
-      resolver(value);
-    }
-  }
-
-  _bindNameDialog() {
-    const e = this.els;
-    const confirm = () => {
-      const clean = sanitizeProjectFilename(e.nameInput.value);
-      if (!clean) return;
-      this._resolveNameDialog(clean);
-    };
-
-    e.nameInput.addEventListener('input', () => this._syncNameDialogValid());
-    e.nameInput.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        confirm();
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this._resolveNameDialog(null);
-      }
-    });
-    e.nameCancel.addEventListener('click', () => this._resolveNameDialog(null));
-    e.nameOk.addEventListener('click', confirm);
-    e.nameOverlay.addEventListener('click', ev => {
-      if (ev.target === e.nameOverlay) this._resolveNameDialog(null);
-    });
-    e.nameOverlay.addEventListener('keydown', ev => {
-      if (ev.key === 'Tab') {
-        const order = [e.nameInput, e.nameCancel, e.nameOk].filter(el => !el.disabled);
-        const idx = order.indexOf(document.activeElement);
-        ev.preventDefault();
-        const next = order[(idx + (ev.shiftKey ? -1 : 1) + order.length) % order.length];
-        next?.focus();
-      }
-    });
-  }
-
-  // --- Multi-Sheet Excel Picker Dialog ---
-  openSheetPickerDialog(fileName, sheets) {
-    this._resolveSheetDialog(-1);
-    this._sheetPrevFocus = document.activeElement;
-    this.els.sheetTitle.textContent = 'Choose a worksheet';
-    this.els.sheetMessage.textContent = `"${fileName}" contains ${sheets.length} sheets. Pick the relationship matrix sheet to open:`;
-    this.els.sheetList.textContent = '';
-
-    sheets.forEach((sheet, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sheet-choice-btn';
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = sheet.name;
-      const metaSpan = document.createElement('span');
-      metaSpan.className = 'sheet-choice-meta';
-      metaSpan.textContent = `${sheet.rows.length} rows`;
-      btn.appendChild(nameSpan);
-      btn.appendChild(metaSpan);
-      btn.addEventListener('click', () => this._resolveSheetDialog(idx));
-      this.els.sheetList.appendChild(btn);
-    });
-
-    this.els.sheetOverlay.classList.remove('hidden');
-    this.els.sheetList.firstChild?.focus?.();
-
-    return new Promise(resolve => {
-      this._sheetDialogResolver = resolve;
-    });
-  }
-
-  _resolveSheetDialog(index) {
-    const resolver = this._sheetDialogResolver;
-    this._sheetDialogResolver = null;
-    this.els.sheetOverlay.classList.add('hidden');
-    if (resolver) {
-      if (this._sheetPrevFocus && typeof this._sheetPrevFocus.focus === 'function') {
-        this._sheetPrevFocus.focus();
-      }
-      this._sheetPrevFocus = null;
-      resolver(index);
-    }
-  }
-
-  _bindSheetDialog() {
-    const e = this.els;
-    e.sheetCancel.addEventListener('click', () => this._resolveSheetDialog(-1));
-    e.sheetOverlay.addEventListener('click', ev => {
-      if (ev.target === e.sheetOverlay) this._resolveSheetDialog(-1);
-    });
-  }
-
-  // --- Inline Top-Bar Filename Rename (double-click, matching Chora TitleBanner) ---
+  // --- Inline Top-Bar Filename Rename ---
   _bindInlineTopRename() {
     this.els.infoFilename.addEventListener('dblclick', () => {
       if (!this.store.doc || this._editingTopName) return;
@@ -7409,7 +8803,7 @@ class ChromeController {
     inp.select();
 
     let done = false;
-    const finish = commit => {
+    const finish = (commit, fromGesture) => {
       if (done) return;
       done = true;
       this._editingTopName = false;
@@ -7418,7 +8812,7 @@ class ChromeController {
       this._updateTopInfoText();
       if (commit) {
         const clean = sanitizeProjectFilename(typed);
-        if (clean) this._applyRename(clean);
+        if (clean) this.session.applyRename(clean, { fromGesture });
       }
     };
 
@@ -7426,45 +8820,18 @@ class ChromeController {
       if (ev.key === 'Enter') {
         ev.preventDefault();
         ev.stopPropagation();
-        finish(true);
+        finish(true, true);
       } else if (ev.key === 'Escape') {
         ev.preventDefault();
         ev.stopPropagation();
-        finish(false);
+        finish(false, false);
       }
     });
-    inp.addEventListener('blur', () => finish(true));
+    // Blur is not a valid transient user activation for showSaveFilePicker in Chromium
+    inp.addEventListener('blur', () => finish(true, false));
   }
 
-  async _applyRename(nextFileName) {
-    if (!this.store.doc || !nextFileName) return;
-    const currentCanonical = suggestProjectFilename(this.store.fileName);
-    if (nextFileName === currentCanonical && !isUntitledFileName(this.store.fileName)) return;
-
-    if (supportsInPlaceSaving) {
-      // A web page cannot rename an existing file on disk in place, so Chora's pattern
-      // hands the chosen name to the native OS Save As picker once.
-      suggestSaveName(nextFileName);
-      await this.handleSave({ forceSaveAs: true });
-    } else {
-      this.store.retargetFileName(nextFileName);
-      this.showWhisper(`File name set to ${nextFileName}`);
-    }
-  }
-
-  async handleRenameCommand() {
-    if (!this.store.doc) return;
-    const currentStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
-    const chosen = await this.openNameDialog({
-      purpose: supportsInPlaceSaving ? 'rename-in-place' : 'rename-download',
-      initialValue: currentStem,
-    });
-    if (chosen) {
-      await this._applyRename(chosen);
-    }
-  }
-
-  // --- Inline Node Popover (built once, updated in place) ---
+  // --- Inline Node Popover (matches sidebar rename: live preview + clean Escape revert) ---
   _initPopoverSwatches() {
     const container = this.els.popoverSwatches;
     container.textContent = '';
@@ -7503,12 +8870,31 @@ class ChromeController {
     }
   }
 
+  _commitOrRevertPopoverName(commit) {
+    const idx = this.store.runtime.popoverNodeIndex;
+    const doc = this.store.doc;
+    if (!doc || idx < 0 || idx >= doc.nodes.length || this._popoverCommitted) return;
+    this._popoverCommitted = true;
+    const candidate = this.els.popoverName.value.trim().slice(0, 64);
+    if (commit && candidate && candidate !== this._popoverOriginalLabel) {
+      // Restore original momentarily? No: renameItem(commit: true) records current label cleanly
+      this.store.renameItem(idx, candidate, { commit: true });
+    } else if (!commit && this._popoverOriginalLabel) {
+      this.store.renameItem(idx, this._popoverOriginalLabel, { commit: false });
+    }
+  }
+
   openPopover(idx, sx, sy) {
     const doc = this.store.doc;
     if (!doc || idx < 0 || idx >= doc.nodes.length) return;
+    if (this.store.runtime.popoverNodeIndex !== -1 && this.store.runtime.popoverNodeIndex !== idx) {
+      this._commitOrRevertPopoverName(true);
+    }
     if (this.store.runtime.popoverNodeIndex === -1) {
       this._popoverPrevFocus = document.activeElement;
     }
+    this._popoverOriginalLabel = doc.nodes[idx].label;
+    this._popoverCommitted = false;
     this.store.setRuntime({ popoverNodeIndex: idx });
     this._syncPopoverState();
 
@@ -7524,8 +8910,11 @@ class ChromeController {
     this.els.popoverName.select();
   }
 
-  closePopover() {
+  closePopover({ commit = true } = {}) {
     const wasOpen = !this.els.nodePopover.classList.contains('hidden');
+    if (wasOpen && this.store.runtime.popoverNodeIndex !== -1) {
+      this._commitOrRevertPopoverName(commit);
+    }
     if (this.store.runtime.popoverNodeIndex !== -1) {
       this.store.setRuntime({ popoverNodeIndex: -1 });
     }
@@ -7551,14 +8940,20 @@ class ChromeController {
       if (idx < 0) return;
       const val = e.popoverName.value.trim();
       if (val) {
-        this.store.renameItem(idx, val, { commit: true, coalesceKey: `popname:${idx}` });
+        this._popoverCommitted = false;
+        this.store.renameItem(idx, val, { commit: false });
       }
     });
 
     e.popoverName.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter' || ev.key === 'Escape') {
+      if (ev.key === 'Enter') {
         ev.preventDefault();
-        this.closePopover();
+        ev.stopPropagation();
+        this.closePopover({ commit: true });
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.closePopover({ commit: false });
       }
     });
 
@@ -7569,10 +8964,10 @@ class ChromeController {
       this._syncPopoverState();
     });
 
-    e.popoverClose.addEventListener('click', () => this.closePopover());
+    e.popoverClose.addEventListener('click', () => this.closePopover({ commit: true }));
   }
 
-  // --- Dual-Handle Link Strength Scrubber (pointer + keyboard accessible) ---
+  // --- Dual-Handle Link Strength Scrubber (fast-path live drag + keyboard accessible) ---
   _bindScrubber() {
     const e = this.els;
     const track = e.scrubberTrack;
@@ -7587,11 +8982,11 @@ class ChromeController {
       this._scrub = null;
       e.scrubberLowHandle.classList.remove('dragging');
       e.scrubberHighHandle.classList.remove('dragging');
-      if (commitDirty && this.store.doc) {
+      if (this.store.doc) {
         this.store.setEdgeRange(
           this.store.doc.view.edgeLower,
           this.store.doc.view.edgeUpper,
-          { markDirty: true }
+          { markDirty: commitDirty, live: false }
         );
       }
     };
@@ -7599,7 +8994,7 @@ class ChromeController {
     e.scrubberLowHandle.addEventListener('pointerdown', ev => {
       if (!this.store.doc) return;
       ev.stopPropagation();
-      this._scrub = { mode: 'low' };
+      this._scrub = { mode: 'low', pointerId: ev.pointerId };
       e.scrubberLowHandle.classList.add('dragging');
       track.setPointerCapture?.(ev.pointerId);
     });
@@ -7607,7 +9002,7 @@ class ChromeController {
     e.scrubberHighHandle.addEventListener('pointerdown', ev => {
       if (!this.store.doc) return;
       ev.stopPropagation();
-      this._scrub = { mode: 'high' };
+      this._scrub = { mode: 'high', pointerId: ev.pointerId };
       e.scrubberHighHandle.classList.add('dragging');
       track.setPointerCapture?.(ev.pointerId);
     });
@@ -7618,6 +9013,7 @@ class ChromeController {
       ev.stopPropagation();
       this._scrub = {
         mode: 'band',
+        pointerId: ev.pointerId,
         startVal: clientXToUnit(ev.clientX),
         startLo: doc.view.edgeLower,
         startHi: doc.view.edgeUpper,
@@ -7632,32 +9028,34 @@ class ChromeController {
       const dLo = Math.abs(u - doc.view.edgeLower);
       const dHi = Math.abs(u - doc.view.edgeUpper);
       const mode = dLo <= dHi ? 'low' : 'high';
-      this._scrub = { mode };
+      this._scrub = { mode, pointerId: ev.pointerId };
       if (mode === 'low') {
-        this.store.setEdgeRange(Math.min(u, doc.view.edgeUpper - 0.02), doc.view.edgeUpper);
+        this.store.setEdgeRange(Math.min(u, doc.view.edgeUpper - 0.02), doc.view.edgeUpper, { live: true });
       } else {
-        this.store.setEdgeRange(doc.view.edgeLower, Math.max(u, doc.view.edgeLower + 0.02));
+        this.store.setEdgeRange(doc.view.edgeLower, Math.max(u, doc.view.edgeLower + 0.02), { live: true });
       }
       track.setPointerCapture?.(ev.pointerId);
     });
 
     track.addEventListener('pointermove', ev => {
       const doc = this.store.doc;
-      if (!doc || !this._scrub) return;
+      if (!doc || !this._scrub || ev.pointerId !== this._scrub.pointerId) return;
       const u = clientXToUnit(ev.clientX);
       if (this._scrub.mode === 'low') {
-        this.store.setEdgeRange(Math.max(0, Math.min(u, doc.view.edgeUpper - 0.02)), doc.view.edgeUpper);
+        this.store.setEdgeRange(Math.max(0, Math.min(u, doc.view.edgeUpper - 0.02)), doc.view.edgeUpper, { live: true });
       } else if (this._scrub.mode === 'high') {
-        this.store.setEdgeRange(doc.view.edgeLower, Math.min(1, Math.max(u, doc.view.edgeLower + 0.02)));
+        this.store.setEdgeRange(doc.view.edgeLower, Math.min(1, Math.max(u, doc.view.edgeLower + 0.02)), { live: true });
       } else if (this._scrub.mode === 'band') {
         const span = this._scrub.startHi - this._scrub.startLo;
         const delta = u - this._scrub.startVal;
         const nextLo = Math.max(0, Math.min(1 - span, this._scrub.startLo + delta));
-        this.store.setEdgeRange(nextLo, nextLo + span);
+        this.store.setEdgeRange(nextLo, nextLo + span, { live: true });
       }
     });
 
-    track.addEventListener('pointerup', () => endScrub(true));
+    track.addEventListener('pointerup', ev => {
+      if (this._scrub && ev.pointerId === this._scrub.pointerId) endScrub(true);
+    });
     track.addEventListener('pointercancel', () => endScrub(false));
     track.addEventListener('lostpointercapture', () => endScrub(false));
 
@@ -7691,214 +9089,6 @@ class ChromeController {
     bindHandleKeys(e.scrubberHighHandle, 'high');
   }
 
-  // --- Unified Import Pipeline (Open, Welcome Open, Drag-and-Drop) ---
-  async _importFilePayload(payload) {
-    if (!payload) return;
-    if (payload.kind === 'xls') {
-      this.showWhisper(
-        'Legacy .xls files are not supported directly — re-save as .xlsx or .csv in Excel.',
-        { isError: true }
-      );
-      return;
-    }
-
-    try {
-      if (payload.kind === 'project') {
-        const loaded = deserializeDocument(payload.text, payload.name);
-        this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
-        this.showWhisper(`Opened ${payload.name}`);
-        return;
-      }
-
-      if (payload.kind === 'xlsx') {
-        clearActiveHandle();
-        const workbook = await parseXlsxWorkbook(payload.buffer);
-        const sel = selectMatrixSheet(workbook.sheets);
-        let sheetIdx = sel.autoIndex;
-        if (sel.needsPicker) {
-          sheetIdx = await this.openSheetPickerDialog(payload.name, workbook.sheets);
-          if (sheetIdx < 0) return;
-        }
-        const sheet = workbook.sheets[sheetIdx];
-        const loaded = createDocumentFromMatrixGrid(sheet.rows, payload.name, 'average');
-        this.store.loadDocument(loaded, payload.name, {
-          warmStart: true,
-          isDirty: true,
-          fitFn: (d, p) => this._fitForWarmStart(d, p),
-        });
-        this.showWhisper(
-          loaded.isAsymmetric
-            ? `Opened ${payload.name} (${sheet.name}: ${loaded.nodes.length} items, paired scores averaged)`
-            : `Opened ${payload.name} (${sheet.name}: ${loaded.nodes.length} items)`
-        );
-        return;
-      }
-
-      // CSV / TSV text matrix
-      clearActiveHandle();
-      const loaded = createDocumentFromMatrixText(payload.text, payload.name, 'average');
-      this.store.loadDocument(loaded, payload.name, {
-        warmStart: true,
-        isDirty: true,
-        fitFn: (d, p) => this._fitForWarmStart(d, p),
-      });
-      this.showWhisper(
-        loaded.isAsymmetric
-          ? `Opened ${payload.name} (${loaded.nodes.length} items, paired scores averaged)`
-          : `Opened ${payload.name} (${loaded.nodes.length} items)`
-      );
-    } catch (err) {
-      this.showWhisper(`Could not open ${payload.name}: ${err.message}`, { isError: true });
-    }
-  }
-
-  async handleOpenFile() {
-    let picked;
-    try {
-      picked = await openLocalFile();
-    } catch (err) {
-      this.showWhisper(`Could not open file: ${err.message}`, { isError: true });
-      return;
-    }
-    await this._importFilePayload(picked);
-  }
-
-  /**
-   * Serialized Save / Save As handler (matches Chora's in-flight lock + version guard).
-   * - Save preserves active filename (overwrites active handle in place, or downloads under current name).
-   * - Save As prompts for a new name (and folder via OS picker when available) and updates the active file.
-   */
-  async handleSave({ forceSaveAs = false } = {}) {
-    if (!this.store.doc) return false;
-    if (this._saveInFlight) return this._saveInFlight;
-
-    const op = this._runSave(forceSaveAs);
-    this._saveInFlight = op;
-    try {
-      return await op;
-    } finally {
-      if (this._saveInFlight === op) this._saveInFlight = null;
-    }
-  }
-
-  async _runSave(forceSaveAs) {
-    const startingGen = this.store.docGeneration;
-
-    if (supportsInPlaceSaving) {
-      try {
-        const res = await saveProjectInPlace(
-          chosenFileName => {
-            if (this.store.docGeneration !== startingGen) return null;
-            return this.store.captureSaveSnapshot(chosenFileName);
-          },
-          this.store.fileName,
-          { forceSaveAs }
-        );
-        if (res.mode !== 'saved' || !res.payload) return false;
-
-        const commit = this.store.markSaved(res.fileName, {
-          expectedGeneration: res.payload.generation,
-          expectedVersion: res.payload.editVersion,
-        });
-        if (!commit.applied) {
-          this.showWhisper('Document changed before save completed — please save again.', { isError: true });
-          return false;
-        }
-        if (commit.stillDirty) {
-          this.showWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
-          return true;
-        }
-        this.showWhisper(`Saved ${res.fileName}`);
-        return true;
-      } catch (err) {
-        this.showWhisper(`Could not save file: ${err.message}`, { isError: true });
-        return false;
-      }
-    }
-
-    // Download mode (file://, Safari, Firefox):
-    // - Save As always asks for a new name and updates the active loaded file.
-    // - First Save of an Untitled network asks for a name; subsequent Saves keep the name.
-    // - Clears unsaved badge on Save (Chora owner decision), with honest "Download started" copy.
-    let targetName;
-    if (forceSaveAs) {
-      const initialStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
-      targetName = await this.openNameDialog({ purpose: 'save-as', initialValue: initialStem });
-      if (!targetName || this.store.docGeneration !== startingGen) return false;
-    } else if (isUntitledFileName(this.store.fileName)) {
-      targetName = await this.openNameDialog({ purpose: 'first-save', initialValue: '' });
-      if (!targetName || this.store.docGeneration !== startingGen) return false;
-    } else {
-      targetName = suggestProjectFilename(this.store.fileName);
-    }
-
-    const snap = this.store.captureSaveSnapshot(targetName);
-    if (!snap) return false;
-    downloadProjectFile(snap.json, targetName);
-    this.store.markSaved(targetName, {
-      expectedGeneration: snap.generation,
-      expectedVersion: snap.editVersion,
-    });
-    this.showWhisper(`Download started — ${targetName}`);
-    return true;
-  }
-
-  handleDownloadCopy() {
-    if (!this.store.doc) return;
-    // Download a Copy never changes active handle, active filename, or unsaved state
-    const name = suggestProjectFilename(this.store.fileName);
-    downloadProjectFile(this.store.serializeCurrent(), name);
-    this.showWhisper(`Download started — ${name}`);
-  }
-
-  handleLoadStarter() {
-    clearActiveHandle();
-    const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
-    this.store.loadDocument(starterDoc, STARTER_DATASET_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this._fitForWarmStart(d, p),
-    });
-    this.showWhisper('Loaded Kitchen Staples (30 items) — click Table to edit scores');
-  }
-
-  handleLoadSample() {
-    clearActiveHandle();
-    const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
-    this.store.loadDocument(sampleDoc, SAMPLE_DATASET_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this._fitForWarmStart(d, p),
-    });
-    this.showWhisper(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
-  }
-
-  startNewNetwork() {
-    clearActiveHandle();
-    const blank = createBlankDocument('');
-    this.store.loadDocument(blank, 'Untitled', {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this._fitForWarmStart(d, p),
-    });
-    this.store.setUI({ sidebarOpen: true, scoresOpen: true });
-    this.inspector.focusFirstItem();
-    this.showWhisper('Started blank table — type item names and scores (0 to 1)');
-  }
-
-  requestNewNetwork() {
-    if (this.store.doc && this.store.dirty) {
-      this.openConfirmDialog({
-        title: 'Start a new network?',
-        message: `Unsaved changes to "${displayFileStem(this.store.fileName)}" will be replaced with a blank editable network.`,
-        okLabel: 'Start New',
-        onConfirm: () => this.startNewNetwork(),
-      });
-    } else {
-      this.startNewNetwork();
-    }
-  }
-
   toggleScores() {
     if (!this.store.ui.sidebarOpen) {
       this.store.setUI({ sidebarOpen: true, scoresOpen: true });
@@ -7910,30 +9100,27 @@ class ChromeController {
   _bindToolbar() {
     const e = this.els;
 
-    // File dropdown menu
     e.btnFile.addEventListener('click', ev => {
       ev.stopPropagation();
       this._toggleMenu(e.fileMenu, e.btnFile);
     });
-    e.fileNew.addEventListener('click', () => { this._closeMenus(); this.requestNewNetwork(); });
-    e.fileOpen.addEventListener('click', () => { this._closeMenus(); this.handleOpenFile(); });
-    e.fileSave.addEventListener('click', () => { this._closeMenus(); this.handleSave({ forceSaveAs: false }); });
-    e.fileSaveAs.addEventListener('click', () => { this._closeMenus(); this.handleSave({ forceSaveAs: true }); });
-    e.fileRename.addEventListener('click', () => { this._closeMenus(); this.handleRenameCommand(); });
-    e.fileDownloadCopy.addEventListener('click', () => { this._closeMenus(); this.handleDownloadCopy(); });
+    e.fileNew.addEventListener('click', () => { this._closeMenus(); this.session.requestNewNetwork(); });
+    e.fileOpen.addEventListener('click', () => { this._closeMenus(); this.session.handleOpenFile(); });
+    e.fileSave.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: false }); });
+    e.fileSaveAs.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: true }); });
+    e.fileRename.addEventListener('click', () => { this._closeMenus(); this.session.handleRenameCommand(); });
+    e.fileDownloadCopy.addEventListener('click', () => { this._closeMenus(); this.session.handleDownloadCopy(); });
 
-    // Standalone Save & Welcome buttons
-    e.btnSave.addEventListener('click', () => this.handleSave({ forceSaveAs: false }));
-    e.btnWelcomeNew.addEventListener('click', () => this.startNewNetwork());
-    e.btnLoadStarter.addEventListener('click', () => this.handleLoadStarter());
-    e.btnLoadSample.addEventListener('click', () => this.handleLoadSample());
-    e.btnWelcomeOpen.addEventListener('click', () => this.handleOpenFile());
+    e.btnSave.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
+    e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
+    e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadStarter());
+    e.btnLoadSample.addEventListener('click', () => this.session.handleLoadSample());
+    e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
     e.btnWelcomeTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
     });
 
-    // Export dropdown menu
     e.btnExport.addEventListener('click', ev => {
       ev.stopPropagation();
       this._toggleMenu(e.exportMenu, e.btnExport);
@@ -7959,14 +9146,32 @@ class ChromeController {
     e.expSvg.addEventListener('click', () => {
       const doc = this.store.doc;
       if (!doc) return;
-      exportSvg(doc, this.store.physics, this.renderer.width, this.renderer.height, this.store.fileName, this.store.runtime.visibleMask);
-      this.showWhisper('Exported vector SVG');
+      exportSvg(
+        doc,
+        this.store.physics,
+        this.renderer.width,
+        this.renderer.height,
+        this.store.fileName,
+        this.store.runtime.visibleMask,
+        { frameTight: true }
+      );
+      this.showWhisper('Exported figure-framed vector SVG');
     });
     e.expPng.addEventListener('click', () => {
       const doc = this.store.doc;
       if (!doc) return;
-      exportPng(this.renderer.canvas, this.store.fileName, Boolean(doc.view.twilight));
-      this.showWhisper('Exported PNG image');
+      exportPng(
+        this.renderer.canvas,
+        this.store.fileName,
+        Boolean(doc.view.twilight),
+        {
+          doc,
+          physics: this.store.physics,
+          renderer: this.renderer,
+          visibleMask: this.store.runtime.visibleMask,
+        }
+      );
+      this.showWhisper('Exported figure-framed PNG image');
     });
     e.expPdf.addEventListener('click', () => {
       if (!this.store.doc) return;
@@ -7977,7 +9182,6 @@ class ChromeController {
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
     });
 
-    // Right-side icon controls & bottom bar
     e.btnTable.addEventListener('click', () => this.toggleScores());
     e.btnInspector.addEventListener('click', () => {
       this.store.setUI({ sidebarOpen: !this.store.ui.sidebarOpen });
@@ -8004,68 +9208,44 @@ class ChromeController {
       this.store.setView({ pinnedOnly: e.chkPinnedOnly.checked });
     });
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
+    e.btnMute?.addEventListener('click', () => {
+      this.spotlightBell?.toggleMuted();
+      this._syncSpotlightControls();
+    });
   }
 
   _bindFileDropAndPaste() {
     const e = this.els;
 
     window.addEventListener('dragenter', ev => {
+      if (!dataTransferHasFiles(ev.dataTransfer)) return;
       ev.preventDefault();
       this._dragDepth++;
       e.dropOverlay.classList.remove('hidden');
     });
-    window.addEventListener('dragover', ev => ev.preventDefault());
+    window.addEventListener('dragover', ev => {
+      if (!dataTransferHasFiles(ev.dataTransfer)) return;
+      ev.preventDefault();
+    });
     window.addEventListener('dragleave', () => {
+      if (this._dragDepth === 0) return;
       this._dragDepth = Math.max(0, this._dragDepth - 1);
       if (this._dragDepth === 0) e.dropOverlay.classList.add('hidden');
     });
     window.addEventListener('drop', async ev => {
+      if (!dataTransferHasFiles(ev.dataTransfer)) return;
       ev.preventDefault();
       this._dragDepth = 0;
       e.dropOverlay.classList.add('hidden');
       const file = ev.dataTransfer?.files?.[0];
-      if (!file) return;
-      try {
-        clearActiveHandle();
-        const kind = classifyLocalFileKind(file.name);
-        if (kind === 'xlsx') {
-          await this._importFilePayload({ name: file.name, kind, buffer: await file.arrayBuffer() });
-        } else if (kind === 'xls') {
-          await this._importFilePayload({ name: file.name, kind });
-        } else {
-          await this._importFilePayload({ name: file.name, kind, text: await file.text() });
-        }
-      } catch (err) {
-        this.showWhisper(`Import failed: ${err.message}`, { isError: true });
-      }
+      if (file) await this.session.handleDroppedFile(file);
     });
 
     window.addEventListener('paste', ev => {
       if (isEditableElement(document.activeElement)) return;
       const text = ev.clipboardData?.getData('text/plain');
-      if (!text || text.trim().length < 5) return;
-      try {
-        clearActiveHandle();
-        const pasted = createDocumentFromMatrixText(text, 'Pasted Matrix.csv', 'average');
-        this.store.loadDocument(pasted, 'Pasted Matrix.csv', {
-          warmStart: true,
-          isDirty: true,
-          fitFn: (d, p) => this._fitForWarmStart(d, p),
-        });
-        this.showWhisper(`Pasted ${pasted.nodes.length} items from clipboard`);
-      } catch {
-        // Ignore non-matrix clipboard text
-      }
+      if (text) this.session.handlePastedText(text);
     });
-  }
-
-  _hasModalOpen() {
-    const e = this.els;
-    return (
-      !e.confirmOverlay.classList.contains('hidden') ||
-      !e.nameOverlay.classList.contains('hidden') ||
-      !e.sheetOverlay.classList.contains('hidden')
-    );
   }
 
   _bindKeyboard() {
@@ -8075,10 +9255,8 @@ class ChromeController {
       const inTextField = isEditableElement(document.activeElement);
 
       if (ev.key === 'Escape') {
-        if (!e.sheetOverlay.classList.contains('hidden')) { this._resolveSheetDialog(-1); return; }
-        if (!e.nameOverlay.classList.contains('hidden')) { this._resolveNameDialog(null); return; }
-        if (!e.confirmOverlay.classList.contains('hidden')) { this.closeConfirmDialog(); return; }
-        if (this.store.runtime.popoverNodeIndex !== -1) { this.closePopover(); return; }
+        if (this.dialogs.handleEscape()) return;
+        if (this.store.runtime.popoverNodeIndex !== -1) { this.closePopover({ commit: false }); return; }
         if (!e.fileMenu.classList.contains('hidden') || !e.exportMenu.classList.contains('hidden')) {
           this._closeMenus();
           return;
@@ -8089,16 +9267,16 @@ class ChromeController {
         return;
       }
 
-      if (this._hasModalOpen()) return;
+      if (this.dialogs.hasOpenModal()) return;
 
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
         ev.preventDefault();
-        this.handleSave({ forceSaveAs: ev.shiftKey });
+        this.session.handleSave({ forceSaveAs: ev.shiftKey });
         return;
       }
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'o') {
         ev.preventDefault();
-        this.handleOpenFile();
+        this.session.handleOpenFile();
         return;
       }
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'z' && !inTextField) {
@@ -8119,7 +9297,6 @@ class ChromeController {
       if (inTextField) return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
 
-      // Never hijack Space when a button, checkbox, slider, or select has focus
       if (ev.code === 'Space') {
         if (isInteractiveControl(document.activeElement)) return;
         ev.preventDefault();
@@ -8127,13 +9304,12 @@ class ChromeController {
         return;
       }
 
-      // Suppress browser find-as-you-type for bare single-character keys (including '/' and "'")
-      if (ev.key.length === 1) {
-        ev.preventDefault();
-      }
+      // Never intercept bare character keys while a <select> or slider has focus
+      if (document.activeElement?.tagName === 'SELECT') return;
 
       const k = ev.key.toLowerCase();
       if (k === 'h' || ev.key === '?') {
+        ev.preventDefault();
         this.store.setUI({ helpOpen: !this.store.ui.helpOpen });
         return;
       }
@@ -8141,42 +9317,61 @@ class ChromeController {
       const doc = this.store.doc;
       if (!doc) return;
 
+      // Spotlight manual stepping with Left/Right arrows
+      if (this.store.runtime.animating && (k === 'arrowright' || k === 'arrowleft')) {
+        ev.preventDefault();
+        this.canvasCtrl.stepSpotlight(k === 'arrowright' ? 1 : -1);
+        return;
+      }
+
       switch (k) {
         case 't':
+          ev.preventDefault();
           this.toggleScores();
           break;
         case 'd':
+          ev.preventDefault();
           this.store.setUI({ sidebarOpen: !this.store.ui.sidebarOpen });
           break;
         case 'n':
+          ev.preventDefault();
           this.store.setView({ showNodes: !doc.view.showNodes });
           break;
         case 'e':
+          ev.preventDefault();
           this.store.setView({ showEdges: !doc.view.showEdges });
           break;
         case 'l':
+          ev.preventDefault();
           this.store.setView({ showLabels: !doc.view.showLabels });
           break;
         case 'i':
+          ev.preventDefault();
           this.store.setView({ pinnedOnly: !doc.view.pinnedOnly });
           break;
         case 'c':
+          ev.preventDefault();
           this.store.setView({ showColors: !doc.view.showColors });
           break;
         case 'm':
+          ev.preventDefault();
           this.store.setView({ uniformSize: !doc.view.uniformSize });
           break;
         case 'v':
+          ev.preventDefault();
           this.store.setView({ twilight: !doc.view.twilight });
           break;
         case 'b':
+          ev.preventDefault();
           this.store.setUI({ controlsVisible: !this.store.ui.controlsVisible });
           break;
         case 'a':
+          ev.preventDefault();
           this.canvasCtrl.toggleSpotlight();
           break;
         case '=':
         case '+':
+          ev.preventDefault();
           this.canvasCtrl.fitToWindow();
           break;
         case 'arrowup':
@@ -8201,7 +9396,10 @@ class ChromeController {
 // === main.js ===
 // Thin composition root for Nodal.
 // Wires WorkspaceStore, VerletEngine, CanvasRenderer, CanvasController,
-// InspectorPanel, ChromeController, and sessionStorage reload recovery.
+// InspectorPanel, StudioDialogs, SessionController, ChromeController,
+// and sessionStorage reload recovery.
+
+
 
 
 
@@ -8220,6 +9418,7 @@ function bootApp() {
   const physics = new VerletEngine();
   const store = new WorkspaceStore(physics, { maxHistory: 40 });
   const spotlightBell = new SpotlightBell();
+  const dialogs = new StudioDialogs();
 
   let chrome = null;
 
@@ -8244,7 +9443,13 @@ function bootApp() {
     onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
   });
 
-  chrome = new ChromeController(store, renderer, canvasCtrl, inspector);
+  const session = new SessionController(store, dialogs, {
+    fitForWarmStart: (d, p) => chrome ? chrome.fitForWarmStart(d, p) : null,
+    onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
+    onAfterNew: () => inspector.focusFirstItem(),
+  });
+
+  chrome = new ChromeController(store, renderer, canvasCtrl, inspector, dialogs, session, spotlightBell);
 
   // Debounced sessionStorage reload-recovery persistence
   let recoveryTimer = null;

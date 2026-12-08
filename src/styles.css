@@ -361,6 +361,25 @@ body.twilight .dropdown-menu button:hover:not(:disabled) { background: #3D4557; 
   touch-action: none;
 }
 
+.scrubber-hist {
+  position: absolute;
+  inset: 2px 1px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.scrubber-hist-bar {
+  flex: 1;
+  background: rgba(86, 86, 85, 0.22);
+  border-radius: 1px 1px 0 0;
+  transition: height 0.16s ease;
+}
+body.twilight .scrubber-hist-bar {
+  background: rgba(232, 227, 216, 0.22);
+}
+
 .scrubber-rail {
   position: absolute;
   left: 0;

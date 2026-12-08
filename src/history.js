@@ -41,12 +41,22 @@ export class HistoryStack {
   }
 
   /**
-   * Push a new snapshot. If coalesceKey matches the previous push within coalesceMs,
-   * replaces the top entry instead of creating a noisy keystroke-by-keystroke history.
+   * Push a new snapshot. Deduplicates identical consecutive snapshots (both primitive
+   * strings and { json, ... } snapshot objects), and coalesces rapid edits sharing a key.
    */
   push(snapshot, { coalesceKey = null, coalesceMs = 700, now = Date.now() } = {}) {
     if (!snapshot) return false;
-    if (this.cursor >= 0 && this.entries[this.cursor] === snapshot) return false;
+    const prev = this.cursor >= 0 ? this.entries[this.cursor] : null;
+    if (prev === snapshot) return false;
+    if (
+      prev &&
+      typeof prev === 'object' &&
+      typeof snapshot === 'object' &&
+      typeof prev.json === 'string' &&
+      prev.json === snapshot.json
+    ) {
+      return false;
+    }
 
     const atTip = this.cursor === this.entries.length - 1;
     if (

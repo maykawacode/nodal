@@ -103,24 +103,32 @@ const LIGHT_THEME_VISUALS = {
   neutralEdgeHex: '#A8A59E',
   neutralEdgeRgb: '168,165,158',
   neutralEdgeAlpha: 0.28,
+  hoverEdgeAlpha: 0.38,
   highlightEdgeAlpha: 0.68,
   nodeBaseAlpha: 0.72,
+  nodeHoverAlpha: 0.86,
   nodeActiveAlpha: 0.92,
-  haloInnerAlpha: 0.55,
-  focusRingStroke: 'rgba(41,39,38,0.6)',
+  defaultBorderStroke: 'rgba(255,255,255,0.92)',
+  selectedBorderStroke: 'rgba(20,20,20,0.92)',
+  selectedBorderHex: '#141414',
   labelFill: '#1E1D1B',
+  labelHaloStroke: 'rgba(255,255,255,0.88)',
 };
 
 const TWILIGHT_THEME_VISUALS = {
   neutralEdgeHex: '#96928A',
   neutralEdgeRgb: '150,146,138',
   neutralEdgeAlpha: 0.24,
+  hoverEdgeAlpha: 0.44,
   highlightEdgeAlpha: 0.78,
   nodeBaseAlpha: 0.78,
+  nodeHoverAlpha: 0.88,
   nodeActiveAlpha: 0.92,
-  haloInnerAlpha: 0.65,
-  focusRingStroke: 'rgba(255,255,255,0.75)',
+  defaultBorderStroke: 'rgba(255,255,255,0.92)',
+  selectedBorderStroke: 'rgba(242,239,232,0.95)',
+  selectedBorderHex: '#F2EFE8',
   labelFill: '#F2EFE8',
+  labelHaloStroke: 'rgba(24,28,39,0.84)',
 };
 
 export function getThemeVisuals(isTwilight) {

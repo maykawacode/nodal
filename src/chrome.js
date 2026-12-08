@@ -1,31 +1,15 @@
-// Top/bottom chrome, File & Export menus, Save / Save As / Rename flows (Chora pattern),
-// Excel sheet picker, dual-handle Link Strength scrubber, inline node popover,
-// confirm dialog, whisper line, drag-and-drop/paste, and keyboard shortcuts.
+// Top/bottom chrome, File & Export menus, dual-handle Link Strength scrubber with
+// live score histogram, inline node popover, whisper line, drag-and-drop/paste,
+// and keyboard shortcuts. Modal dialogs and async file/import orchestration live
+// in dialogs.js and session.js.
 
 import { APP_CONFIG, NODE_COLOR_SWATCHES } from './config.js';
-import {
-  createDocumentFromMatrixText,
-  createDocumentFromMatrixGrid,
-  createBlankDocument,
-  deserializeDocument,
-} from './document.js';
+import { computeEdgeHistogram } from './document.js';
 import {
   supportsInPlaceSaving,
-  openLocalFile,
-  saveProjectInPlace,
-  downloadProjectFile,
-  clearActiveHandle,
-  suggestSaveName,
   sanitizeProjectFilename,
-  suggestProjectFilename,
   displayFileStem,
-  isUntitledFileName,
-  classifyLocalFileKind,
 } from './file-io.js';
-import {
-  parseXlsxWorkbook,
-  selectMatrixSheet,
-} from './xlsx.js';
 import {
   exportSvg,
   exportPng,
@@ -33,12 +17,8 @@ import {
   exportXlsx,
   exportBlankTemplateCsv,
 } from './exporter.js';
-import {
-  STARTER_DATASET_NAME,
-  STARTER_DATASET_CSV,
-  SAMPLE_DATASET_NAME,
-  SAMPLE_DATASET_CSV,
-} from './sample-data.js';
+
+const SCRUBBER_HIST_BINS = 16;
 
 function isEditableElement(el) {
   if (!el) return false;
@@ -61,52 +41,38 @@ function isInteractiveControl(el) {
 }
 
 function isApplePlatform() {
-  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || '');
+  if (typeof navigator === 'undefined') return false;
+  const plat = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '';
+  return /Mac|iPhone|iPad|iOS/i.test(plat);
 }
 
-const NAME_DIALOG_COPY = {
-  'first-save': {
-    title: 'Name this network',
-    message: 'Choose a file name before saving a copy to your Downloads folder.',
-    okLabel: 'Save',
-  },
-  'save-as': {
-    title: 'Save As',
-    message: 'Enter a new file name. Your browser will save a copy to your Downloads folder.',
-    okLabel: 'Save As',
-  },
-  'rename-in-place': {
-    title: 'Rename file',
-    message: 'Choose a new name — your system Save dialog will open to save the renamed file.',
-    okLabel: 'Continue',
-  },
-  'rename-download': {
-    title: 'Rename file',
-    message: 'Sets the file name used when saving this network.',
-    okLabel: 'Rename',
-  },
-};
+function dataTransferHasFiles(dt) {
+  if (!dt) return false;
+  const types = dt.types;
+  if (!types) return false;
+  if (typeof types.includes === 'function') return types.includes('Files');
+  return Array.from(types).includes('Files');
+}
 
 export class ChromeController {
-  constructor(store, renderer, canvasCtrl, inspector) {
+  constructor(store, renderer, canvasCtrl, inspector, dialogs, session, spotlightBell) {
     this.store = store;
     this.renderer = renderer;
     this.canvasCtrl = canvasCtrl;
     this.inspector = inspector;
+    this.dialogs = dialogs;
+    this.session = session;
+    this.spotlightBell = spotlightBell;
 
     this._whisperTimer = null;
     this._whisperKey = null;
-    this._saveInFlight = null;
     this._editingTopName = false;
-    this._pendingConfirmAction = null;
-    this._confirmPrevFocus = null;
-    this._nameDialogResolver = null;
-    this._namePrevFocus = null;
-    this._sheetDialogResolver = null;
-    this._sheetPrevFocus = null;
     this._popoverPrevFocus = null;
+    this._popoverOriginalLabel = '';
+    this._popoverCommitted = false;
     this._scrub = null;
     this._dragDepth = 0;
+    this._histBars = [];
 
     this.els = {
       topBar: document.querySelector('.top-bar'),
@@ -147,10 +113,12 @@ export class ChromeController {
       scrubberLowVal: document.getElementById('scrubber-low-val'),
       scrubberHighVal: document.getElementById('scrubber-high-val'),
       scrubberTrack: document.getElementById('scrubber-track'),
+      scrubberHist: document.getElementById('scrubber-hist'),
       scrubberBand: document.getElementById('scrubber-band'),
       scrubberLowHandle: document.getElementById('scrubber-low-handle'),
       scrubberHighHandle: document.getElementById('scrubber-high-handle'),
       btnFit: document.getElementById('btn-fit'),
+      btnMute: document.getElementById('btn-mute'),
       whisperLine: document.getElementById('whisper-line'),
       whisperText: document.getElementById('whisper-text'),
       whisperDismiss: document.getElementById('whisper-dismiss'),
@@ -166,39 +134,19 @@ export class ChromeController {
       popoverSwatches: document.getElementById('popover-swatches'),
       popoverLock: document.getElementById('popover-lock'),
       popoverClose: document.getElementById('popover-close'),
-      confirmOverlay: document.getElementById('confirm-overlay'),
-      confirmTitle: document.getElementById('confirm-title'),
-      confirmMessage: document.getElementById('confirm-message'),
-      confirmCancel: document.getElementById('confirm-cancel'),
-      confirmOk: document.getElementById('confirm-ok'),
-      nameOverlay: document.getElementById('name-overlay'),
-      nameTitle: document.getElementById('name-title'),
-      nameMessage: document.getElementById('name-message'),
-      nameInput: document.getElementById('name-input'),
-      nameExt: document.getElementById('name-ext'),
-      nameCancel: document.getElementById('name-cancel'),
-      nameOk: document.getElementById('name-ok'),
-      sheetOverlay: document.getElementById('sheet-overlay'),
-      sheetTitle: document.getElementById('sheet-title'),
-      sheetMessage: document.getElementById('sheet-message'),
-      sheetList: document.getElementById('sheet-list'),
-      sheetCancel: document.getElementById('sheet-cancel'),
       dropOverlay: document.getElementById('drop-overlay'),
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
-    this.els.nameExt.textContent = APP_CONFIG.fileExtension;
     this.els.popoverName.maxLength = 64;
     this._syncPlatformLabels();
-
+    this._initScrubberHistogram();
     this._initPopoverSwatches();
+
     this._bindToolbar();
     this._bindInlineTopRename();
     this._bindScrubber();
     this._bindPopover();
-    this._bindConfirmDialog();
-    this._bindNameDialog();
-    this._bindSheetDialog();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
 
@@ -208,17 +156,53 @@ export class ChromeController {
 
   _syncPlatformLabels() {
     const e = this.els;
-    const mod = isApplePlatform() ? '⌘' : 'Ctrl+';
-    const shift = isApplePlatform() ? '⇧' : 'Shift+';
+    const apple = isApplePlatform();
+    const mod = apple ? '⌘' : 'Ctrl+';
+    const shift = apple ? '⇧' : 'Shift+';
+    const kbdMod = apple ? 'Cmd+' : 'Ctrl+';
+    const kbdShift = apple ? '⇧+' : 'Shift+';
+
     e.fileSaveLabel.textContent = supportsInPlaceSaving ? 'Save' : 'Save (Download)';
     e.btnSave.title = supportsInPlaceSaving
       ? `Save file in place (${mod}S)`
       : `Download saved copy (${mod}S)`;
 
-    const hints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
-    for (const el of hints) {
+    const menuHints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
+    for (const el of menuHints) {
       const key = el.dataset.key;
       el.textContent = key === 'Shift+S' ? `${mod}${shift}S` : `${mod}${key}`;
+    }
+
+    const helpHints = e.helpOverlay.querySelectorAll?.('kbd[data-mod-key]') || [];
+    for (const el of helpHints) {
+      const key = el.dataset.modKey;
+      el.textContent = key === 'Shift+S' ? `${kbdMod}${kbdShift}S` : `${kbdMod}${key}`;
+    }
+  }
+
+  _initScrubberHistogram() {
+    const host = this.els.scrubberHist;
+    if (!host) return;
+    host.textContent = '';
+    this._histBars = [];
+    for (let i = 0; i < SCRUBBER_HIST_BINS; i++) {
+      const bar = document.createElement('span');
+      bar.className = 'scrubber-hist-bar';
+      bar.style.height = '0%';
+      host.appendChild(bar);
+      this._histBars.push(bar);
+    }
+  }
+
+  _syncScrubberHistogram() {
+    const doc = this.store.doc;
+    if (!doc || this._histBars.length === 0) return;
+    const { counts, maxCount } = computeEdgeHistogram(doc, SCRUBBER_HIST_BINS, this.store.runtime.visibleMask);
+    for (let i = 0; i < this._histBars.length; i++) {
+      const pct = maxCount > 0 && counts[i] > 0
+        ? Math.max(12, Math.round((counts[i] / maxCount) * 100))
+        : 0;
+      this._histBars[i].style.height = `${pct}%`;
     }
   }
 
@@ -239,7 +223,7 @@ export class ChromeController {
     return { top, right: 0, bottom, left };
   }
 
-  _fitForWarmStart(doc, physics) {
+  fitForWarmStart(doc, physics) {
     return this.renderer.computeFitView(doc, physics, {
       insets: this.getViewportInsets(),
       visibleMask: null,
@@ -250,10 +234,17 @@ export class ChromeController {
     const { type } = ev;
     if (type === 'camera') return;
 
+    if (type === 'scrubber') {
+      // Fast-path during live scrubber drag: update only scrubber readout & handles
+      this._syncScrubberUI();
+      return;
+    }
+
     if (type === 'runtime') {
       this._updateTopInfoText();
+      this._syncSpotlightControls();
       if (this.store.runtime.popoverNodeIndex === -1 && !this.els.nodePopover.classList.contains('hidden')) {
-        this.closePopover();
+        this.closePopover({ commit: false });
       }
       return;
     }
@@ -267,14 +258,17 @@ export class ChromeController {
       this.els.welcomeOverlay.classList.add('hidden');
       this.hideWhisper();
       this._setDocumentActionsEnabled(true);
-      this.closePopover();
+      this.closePopover({ commit: false });
     }
 
     if (type === 'structure' && this.store.runtime.popoverNodeIndex === -1) {
-      this.closePopover();
+      this.closePopover({ commit: false });
     }
 
     this._syncDocChrome();
+    if (type === 'load' || type === 'structure' || type === 'scores' || type === 'filter') {
+      this._syncScrubberHistogram();
+    }
     this._syncPopoverState();
   }
 
@@ -302,6 +296,32 @@ export class ChromeController {
     e.btnHelp.classList.toggle('active', helpOpen);
   }
 
+  _syncSpotlightControls() {
+    const active = Boolean(this.store.runtime.animating);
+    const btn = this.els.btnMute;
+    if (!btn) return;
+    btn.classList.toggle('hidden', !active);
+    if (active) {
+      const muted = Boolean(this.spotlightBell?.muted);
+      btn.textContent = muted ? 'Bell: Off' : 'Bell: On';
+      btn.classList.toggle('active', !muted);
+    }
+  }
+
+  _formatTopLinksHint(doc, nodeIdx) {
+    const node = doc.nodes[nodeIdx];
+    const { edgeLower, edgeUpper } = doc.view;
+    const mask = this.store.runtime.visibleMask;
+    const top = [];
+    for (const link of node.links) {
+      if (link.score <= 0 || link.score < edgeLower || link.score > edgeUpper) continue;
+      if (mask && !mask[link.target]) continue;
+      top.push(`${doc.nodes[link.target].label} ${link.score.toFixed(2)}`);
+      if (top.length >= 3) break;
+    }
+    return top.length > 0 ? `  ·  strongest: ${top.join(', ')}` : '';
+  }
+
   _updateTopInfoText() {
     const doc = this.store.doc;
     const e = this.els;
@@ -319,11 +339,23 @@ export class ChromeController {
     if (!this._editingTopName && hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
       const node = doc.nodes[hoverIdx];
       const links = node.degree || 0;
+      const topPart = this._formatTopLinksHint(doc, hoverIdx);
       const pinVerb = node.locked ? 'unpin' : 'pin';
       e.infoFilename.classList.add('hidden');
       e.infoText.textContent =
-        `${node.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  Double-click to ${pinVerb}  ·  Right-click to style`;
+        `${node.label}  —  ${links} ${links === 1 ? 'link' : 'links'}${topPart}  ·  Dbl-click to ${pinVerb}`;
       return;
+    }
+
+    if (!this._editingTopName && this.store.runtime.animating && this.store.runtime.animateIndex >= 0) {
+      const aNode = doc.nodes[this.store.runtime.animateIndex];
+      if (aNode) {
+        const links = aNode.degree || 0;
+        e.infoFilename.classList.add('hidden');
+        e.infoText.textContent =
+          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  ←/→ step  ·  A stop`;
+        return;
+      }
     }
 
     if (!this._editingTopName) {
@@ -342,6 +374,7 @@ export class ChromeController {
 
     e.dirtyDot.classList.toggle('hidden', !this.store.dirty);
     this._updateTopInfoText();
+    this._syncSpotlightControls();
 
     const canSwitchSym = Boolean(doc.isAsymmetric && doc.rawMatrix);
     e.symmetrySelect.classList.toggle('hidden', !canSwitchSym);
@@ -417,174 +450,11 @@ export class ChromeController {
   }
 
   dismissPopups() {
-    this.closePopover();
+    this.closePopover({ commit: true });
     this._closeMenus();
   }
 
-  // --- Confirm Dialog (focus-managed) ---
-  openConfirmDialog({ title, message, okLabel = 'Continue', onConfirm }) {
-    this._confirmPrevFocus = document.activeElement;
-    this.els.confirmTitle.textContent = title;
-    this.els.confirmMessage.textContent = message;
-    this.els.confirmOk.textContent = okLabel;
-    this._pendingConfirmAction = onConfirm;
-    this.els.confirmOverlay.classList.remove('hidden');
-    this.els.confirmOk.focus();
-  }
-
-  closeConfirmDialog() {
-    this._pendingConfirmAction = null;
-    this.els.confirmOverlay.classList.add('hidden');
-    if (this._confirmPrevFocus && typeof this._confirmPrevFocus.focus === 'function') {
-      this._confirmPrevFocus.focus();
-    }
-    this._confirmPrevFocus = null;
-  }
-
-  _bindConfirmDialog() {
-    const e = this.els;
-    e.confirmCancel.addEventListener('click', () => this.closeConfirmDialog());
-    e.confirmOverlay.addEventListener('click', ev => {
-      if (ev.target === e.confirmOverlay) this.closeConfirmDialog();
-    });
-    e.confirmOk.addEventListener('click', () => {
-      const action = this._pendingConfirmAction;
-      this.closeConfirmDialog();
-      action?.();
-    });
-    e.confirmOverlay.addEventListener('keydown', ev => {
-      if (ev.key === 'Tab') {
-        ev.preventDefault();
-        if (document.activeElement === e.confirmOk) e.confirmCancel.focus();
-        else e.confirmOk.focus();
-      }
-    });
-  }
-
-  // --- Name / Save As Modal (used for Rename, fallback Save As, and first-save of Untitled) ---
-  openNameDialog({ purpose, initialValue = '' }) {
-    this._resolveNameDialog(null);
-    const copy = NAME_DIALOG_COPY[purpose] || NAME_DIALOG_COPY['save-as'];
-    this._namePrevFocus = document.activeElement;
-    this.els.nameTitle.textContent = copy.title;
-    this.els.nameMessage.textContent = copy.message;
-    this.els.nameOk.textContent = copy.okLabel;
-    this.els.nameInput.value = initialValue;
-    this._syncNameDialogValid();
-    this.els.nameOverlay.classList.remove('hidden');
-    this.els.nameInput.focus();
-    this.els.nameInput.select();
-
-    return new Promise(resolve => {
-      this._nameDialogResolver = resolve;
-    });
-  }
-
-  _syncNameDialogValid() {
-    this.els.nameOk.disabled = sanitizeProjectFilename(this.els.nameInput.value) === null;
-  }
-
-  _resolveNameDialog(value) {
-    const resolver = this._nameDialogResolver;
-    this._nameDialogResolver = null;
-    this.els.nameOverlay.classList.add('hidden');
-    if (resolver) {
-      if (this._namePrevFocus && typeof this._namePrevFocus.focus === 'function') {
-        this._namePrevFocus.focus();
-      }
-      this._namePrevFocus = null;
-      resolver(value);
-    }
-  }
-
-  _bindNameDialog() {
-    const e = this.els;
-    const confirm = () => {
-      const clean = sanitizeProjectFilename(e.nameInput.value);
-      if (!clean) return;
-      this._resolveNameDialog(clean);
-    };
-
-    e.nameInput.addEventListener('input', () => this._syncNameDialogValid());
-    e.nameInput.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        confirm();
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this._resolveNameDialog(null);
-      }
-    });
-    e.nameCancel.addEventListener('click', () => this._resolveNameDialog(null));
-    e.nameOk.addEventListener('click', confirm);
-    e.nameOverlay.addEventListener('click', ev => {
-      if (ev.target === e.nameOverlay) this._resolveNameDialog(null);
-    });
-    e.nameOverlay.addEventListener('keydown', ev => {
-      if (ev.key === 'Tab') {
-        const order = [e.nameInput, e.nameCancel, e.nameOk].filter(el => !el.disabled);
-        const idx = order.indexOf(document.activeElement);
-        ev.preventDefault();
-        const next = order[(idx + (ev.shiftKey ? -1 : 1) + order.length) % order.length];
-        next?.focus();
-      }
-    });
-  }
-
-  // --- Multi-Sheet Excel Picker Dialog ---
-  openSheetPickerDialog(fileName, sheets) {
-    this._resolveSheetDialog(-1);
-    this._sheetPrevFocus = document.activeElement;
-    this.els.sheetTitle.textContent = 'Choose a worksheet';
-    this.els.sheetMessage.textContent = `"${fileName}" contains ${sheets.length} sheets. Pick the relationship matrix sheet to open:`;
-    this.els.sheetList.textContent = '';
-
-    sheets.forEach((sheet, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sheet-choice-btn';
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = sheet.name;
-      const metaSpan = document.createElement('span');
-      metaSpan.className = 'sheet-choice-meta';
-      metaSpan.textContent = `${sheet.rows.length} rows`;
-      btn.appendChild(nameSpan);
-      btn.appendChild(metaSpan);
-      btn.addEventListener('click', () => this._resolveSheetDialog(idx));
-      this.els.sheetList.appendChild(btn);
-    });
-
-    this.els.sheetOverlay.classList.remove('hidden');
-    this.els.sheetList.firstChild?.focus?.();
-
-    return new Promise(resolve => {
-      this._sheetDialogResolver = resolve;
-    });
-  }
-
-  _resolveSheetDialog(index) {
-    const resolver = this._sheetDialogResolver;
-    this._sheetDialogResolver = null;
-    this.els.sheetOverlay.classList.add('hidden');
-    if (resolver) {
-      if (this._sheetPrevFocus && typeof this._sheetPrevFocus.focus === 'function') {
-        this._sheetPrevFocus.focus();
-      }
-      this._sheetPrevFocus = null;
-      resolver(index);
-    }
-  }
-
-  _bindSheetDialog() {
-    const e = this.els;
-    e.sheetCancel.addEventListener('click', () => this._resolveSheetDialog(-1));
-    e.sheetOverlay.addEventListener('click', ev => {
-      if (ev.target === e.sheetOverlay) this._resolveSheetDialog(-1);
-    });
-  }
-
-  // --- Inline Top-Bar Filename Rename (double-click, matching Chora TitleBanner) ---
+  // --- Inline Top-Bar Filename Rename ---
   _bindInlineTopRename() {
     this.els.infoFilename.addEventListener('dblclick', () => {
       if (!this.store.doc || this._editingTopName) return;
@@ -609,7 +479,7 @@ export class ChromeController {
     inp.select();
 
     let done = false;
-    const finish = commit => {
+    const finish = (commit, fromGesture) => {
       if (done) return;
       done = true;
       this._editingTopName = false;
@@ -618,7 +488,7 @@ export class ChromeController {
       this._updateTopInfoText();
       if (commit) {
         const clean = sanitizeProjectFilename(typed);
-        if (clean) this._applyRename(clean);
+        if (clean) this.session.applyRename(clean, { fromGesture });
       }
     };
 
@@ -626,45 +496,18 @@ export class ChromeController {
       if (ev.key === 'Enter') {
         ev.preventDefault();
         ev.stopPropagation();
-        finish(true);
+        finish(true, true);
       } else if (ev.key === 'Escape') {
         ev.preventDefault();
         ev.stopPropagation();
-        finish(false);
+        finish(false, false);
       }
     });
-    inp.addEventListener('blur', () => finish(true));
+    // Blur is not a valid transient user activation for showSaveFilePicker in Chromium
+    inp.addEventListener('blur', () => finish(true, false));
   }
 
-  async _applyRename(nextFileName) {
-    if (!this.store.doc || !nextFileName) return;
-    const currentCanonical = suggestProjectFilename(this.store.fileName);
-    if (nextFileName === currentCanonical && !isUntitledFileName(this.store.fileName)) return;
-
-    if (supportsInPlaceSaving) {
-      // A web page cannot rename an existing file on disk in place, so Chora's pattern
-      // hands the chosen name to the native OS Save As picker once.
-      suggestSaveName(nextFileName);
-      await this.handleSave({ forceSaveAs: true });
-    } else {
-      this.store.retargetFileName(nextFileName);
-      this.showWhisper(`File name set to ${nextFileName}`);
-    }
-  }
-
-  async handleRenameCommand() {
-    if (!this.store.doc) return;
-    const currentStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
-    const chosen = await this.openNameDialog({
-      purpose: supportsInPlaceSaving ? 'rename-in-place' : 'rename-download',
-      initialValue: currentStem,
-    });
-    if (chosen) {
-      await this._applyRename(chosen);
-    }
-  }
-
-  // --- Inline Node Popover (built once, updated in place) ---
+  // --- Inline Node Popover (matches sidebar rename: live preview + clean Escape revert) ---
   _initPopoverSwatches() {
     const container = this.els.popoverSwatches;
     container.textContent = '';
@@ -703,12 +546,31 @@ export class ChromeController {
     }
   }
 
+  _commitOrRevertPopoverName(commit) {
+    const idx = this.store.runtime.popoverNodeIndex;
+    const doc = this.store.doc;
+    if (!doc || idx < 0 || idx >= doc.nodes.length || this._popoverCommitted) return;
+    this._popoverCommitted = true;
+    const candidate = this.els.popoverName.value.trim().slice(0, 64);
+    if (commit && candidate && candidate !== this._popoverOriginalLabel) {
+      // Restore original momentarily? No: renameItem(commit: true) records current label cleanly
+      this.store.renameItem(idx, candidate, { commit: true });
+    } else if (!commit && this._popoverOriginalLabel) {
+      this.store.renameItem(idx, this._popoverOriginalLabel, { commit: false });
+    }
+  }
+
   openPopover(idx, sx, sy) {
     const doc = this.store.doc;
     if (!doc || idx < 0 || idx >= doc.nodes.length) return;
+    if (this.store.runtime.popoverNodeIndex !== -1 && this.store.runtime.popoverNodeIndex !== idx) {
+      this._commitOrRevertPopoverName(true);
+    }
     if (this.store.runtime.popoverNodeIndex === -1) {
       this._popoverPrevFocus = document.activeElement;
     }
+    this._popoverOriginalLabel = doc.nodes[idx].label;
+    this._popoverCommitted = false;
     this.store.setRuntime({ popoverNodeIndex: idx });
     this._syncPopoverState();
 
@@ -724,8 +586,11 @@ export class ChromeController {
     this.els.popoverName.select();
   }
 
-  closePopover() {
+  closePopover({ commit = true } = {}) {
     const wasOpen = !this.els.nodePopover.classList.contains('hidden');
+    if (wasOpen && this.store.runtime.popoverNodeIndex !== -1) {
+      this._commitOrRevertPopoverName(commit);
+    }
     if (this.store.runtime.popoverNodeIndex !== -1) {
       this.store.setRuntime({ popoverNodeIndex: -1 });
     }
@@ -751,14 +616,20 @@ export class ChromeController {
       if (idx < 0) return;
       const val = e.popoverName.value.trim();
       if (val) {
-        this.store.renameItem(idx, val, { commit: true, coalesceKey: `popname:${idx}` });
+        this._popoverCommitted = false;
+        this.store.renameItem(idx, val, { commit: false });
       }
     });
 
     e.popoverName.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter' || ev.key === 'Escape') {
+      if (ev.key === 'Enter') {
         ev.preventDefault();
-        this.closePopover();
+        ev.stopPropagation();
+        this.closePopover({ commit: true });
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.closePopover({ commit: false });
       }
     });
 
@@ -769,10 +640,10 @@ export class ChromeController {
       this._syncPopoverState();
     });
 
-    e.popoverClose.addEventListener('click', () => this.closePopover());
+    e.popoverClose.addEventListener('click', () => this.closePopover({ commit: true }));
   }
 
-  // --- Dual-Handle Link Strength Scrubber (pointer + keyboard accessible) ---
+  // --- Dual-Handle Link Strength Scrubber (fast-path live drag + keyboard accessible) ---
   _bindScrubber() {
     const e = this.els;
     const track = e.scrubberTrack;
@@ -787,11 +658,11 @@ export class ChromeController {
       this._scrub = null;
       e.scrubberLowHandle.classList.remove('dragging');
       e.scrubberHighHandle.classList.remove('dragging');
-      if (commitDirty && this.store.doc) {
+      if (this.store.doc) {
         this.store.setEdgeRange(
           this.store.doc.view.edgeLower,
           this.store.doc.view.edgeUpper,
-          { markDirty: true }
+          { markDirty: commitDirty, live: false }
         );
       }
     };
@@ -799,7 +670,7 @@ export class ChromeController {
     e.scrubberLowHandle.addEventListener('pointerdown', ev => {
       if (!this.store.doc) return;
       ev.stopPropagation();
-      this._scrub = { mode: 'low' };
+      this._scrub = { mode: 'low', pointerId: ev.pointerId };
       e.scrubberLowHandle.classList.add('dragging');
       track.setPointerCapture?.(ev.pointerId);
     });
@@ -807,7 +678,7 @@ export class ChromeController {
     e.scrubberHighHandle.addEventListener('pointerdown', ev => {
       if (!this.store.doc) return;
       ev.stopPropagation();
-      this._scrub = { mode: 'high' };
+      this._scrub = { mode: 'high', pointerId: ev.pointerId };
       e.scrubberHighHandle.classList.add('dragging');
       track.setPointerCapture?.(ev.pointerId);
     });
@@ -818,6 +689,7 @@ export class ChromeController {
       ev.stopPropagation();
       this._scrub = {
         mode: 'band',
+        pointerId: ev.pointerId,
         startVal: clientXToUnit(ev.clientX),
         startLo: doc.view.edgeLower,
         startHi: doc.view.edgeUpper,
@@ -832,32 +704,34 @@ export class ChromeController {
       const dLo = Math.abs(u - doc.view.edgeLower);
       const dHi = Math.abs(u - doc.view.edgeUpper);
       const mode = dLo <= dHi ? 'low' : 'high';
-      this._scrub = { mode };
+      this._scrub = { mode, pointerId: ev.pointerId };
       if (mode === 'low') {
-        this.store.setEdgeRange(Math.min(u, doc.view.edgeUpper - 0.02), doc.view.edgeUpper);
+        this.store.setEdgeRange(Math.min(u, doc.view.edgeUpper - 0.02), doc.view.edgeUpper, { live: true });
       } else {
-        this.store.setEdgeRange(doc.view.edgeLower, Math.max(u, doc.view.edgeLower + 0.02));
+        this.store.setEdgeRange(doc.view.edgeLower, Math.max(u, doc.view.edgeLower + 0.02), { live: true });
       }
       track.setPointerCapture?.(ev.pointerId);
     });
 
     track.addEventListener('pointermove', ev => {
       const doc = this.store.doc;
-      if (!doc || !this._scrub) return;
+      if (!doc || !this._scrub || ev.pointerId !== this._scrub.pointerId) return;
       const u = clientXToUnit(ev.clientX);
       if (this._scrub.mode === 'low') {
-        this.store.setEdgeRange(Math.max(0, Math.min(u, doc.view.edgeUpper - 0.02)), doc.view.edgeUpper);
+        this.store.setEdgeRange(Math.max(0, Math.min(u, doc.view.edgeUpper - 0.02)), doc.view.edgeUpper, { live: true });
       } else if (this._scrub.mode === 'high') {
-        this.store.setEdgeRange(doc.view.edgeLower, Math.min(1, Math.max(u, doc.view.edgeLower + 0.02)));
+        this.store.setEdgeRange(doc.view.edgeLower, Math.min(1, Math.max(u, doc.view.edgeLower + 0.02)), { live: true });
       } else if (this._scrub.mode === 'band') {
         const span = this._scrub.startHi - this._scrub.startLo;
         const delta = u - this._scrub.startVal;
         const nextLo = Math.max(0, Math.min(1 - span, this._scrub.startLo + delta));
-        this.store.setEdgeRange(nextLo, nextLo + span);
+        this.store.setEdgeRange(nextLo, nextLo + span, { live: true });
       }
     });
 
-    track.addEventListener('pointerup', () => endScrub(true));
+    track.addEventListener('pointerup', ev => {
+      if (this._scrub && ev.pointerId === this._scrub.pointerId) endScrub(true);
+    });
     track.addEventListener('pointercancel', () => endScrub(false));
     track.addEventListener('lostpointercapture', () => endScrub(false));
 
@@ -891,214 +765,6 @@ export class ChromeController {
     bindHandleKeys(e.scrubberHighHandle, 'high');
   }
 
-  // --- Unified Import Pipeline (Open, Welcome Open, Drag-and-Drop) ---
-  async _importFilePayload(payload) {
-    if (!payload) return;
-    if (payload.kind === 'xls') {
-      this.showWhisper(
-        'Legacy .xls files are not supported directly — re-save as .xlsx or .csv in Excel.',
-        { isError: true }
-      );
-      return;
-    }
-
-    try {
-      if (payload.kind === 'project') {
-        const loaded = deserializeDocument(payload.text, payload.name);
-        this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
-        this.showWhisper(`Opened ${payload.name}`);
-        return;
-      }
-
-      if (payload.kind === 'xlsx') {
-        clearActiveHandle();
-        const workbook = await parseXlsxWorkbook(payload.buffer);
-        const sel = selectMatrixSheet(workbook.sheets);
-        let sheetIdx = sel.autoIndex;
-        if (sel.needsPicker) {
-          sheetIdx = await this.openSheetPickerDialog(payload.name, workbook.sheets);
-          if (sheetIdx < 0) return;
-        }
-        const sheet = workbook.sheets[sheetIdx];
-        const loaded = createDocumentFromMatrixGrid(sheet.rows, payload.name, 'average');
-        this.store.loadDocument(loaded, payload.name, {
-          warmStart: true,
-          isDirty: true,
-          fitFn: (d, p) => this._fitForWarmStart(d, p),
-        });
-        this.showWhisper(
-          loaded.isAsymmetric
-            ? `Opened ${payload.name} (${sheet.name}: ${loaded.nodes.length} items, paired scores averaged)`
-            : `Opened ${payload.name} (${sheet.name}: ${loaded.nodes.length} items)`
-        );
-        return;
-      }
-
-      // CSV / TSV text matrix
-      clearActiveHandle();
-      const loaded = createDocumentFromMatrixText(payload.text, payload.name, 'average');
-      this.store.loadDocument(loaded, payload.name, {
-        warmStart: true,
-        isDirty: true,
-        fitFn: (d, p) => this._fitForWarmStart(d, p),
-      });
-      this.showWhisper(
-        loaded.isAsymmetric
-          ? `Opened ${payload.name} (${loaded.nodes.length} items, paired scores averaged)`
-          : `Opened ${payload.name} (${loaded.nodes.length} items)`
-      );
-    } catch (err) {
-      this.showWhisper(`Could not open ${payload.name}: ${err.message}`, { isError: true });
-    }
-  }
-
-  async handleOpenFile() {
-    let picked;
-    try {
-      picked = await openLocalFile();
-    } catch (err) {
-      this.showWhisper(`Could not open file: ${err.message}`, { isError: true });
-      return;
-    }
-    await this._importFilePayload(picked);
-  }
-
-  /**
-   * Serialized Save / Save As handler (matches Chora's in-flight lock + version guard).
-   * - Save preserves active filename (overwrites active handle in place, or downloads under current name).
-   * - Save As prompts for a new name (and folder via OS picker when available) and updates the active file.
-   */
-  async handleSave({ forceSaveAs = false } = {}) {
-    if (!this.store.doc) return false;
-    if (this._saveInFlight) return this._saveInFlight;
-
-    const op = this._runSave(forceSaveAs);
-    this._saveInFlight = op;
-    try {
-      return await op;
-    } finally {
-      if (this._saveInFlight === op) this._saveInFlight = null;
-    }
-  }
-
-  async _runSave(forceSaveAs) {
-    const startingGen = this.store.docGeneration;
-
-    if (supportsInPlaceSaving) {
-      try {
-        const res = await saveProjectInPlace(
-          chosenFileName => {
-            if (this.store.docGeneration !== startingGen) return null;
-            return this.store.captureSaveSnapshot(chosenFileName);
-          },
-          this.store.fileName,
-          { forceSaveAs }
-        );
-        if (res.mode !== 'saved' || !res.payload) return false;
-
-        const commit = this.store.markSaved(res.fileName, {
-          expectedGeneration: res.payload.generation,
-          expectedVersion: res.payload.editVersion,
-        });
-        if (!commit.applied) {
-          this.showWhisper('Document changed before save completed — please save again.', { isError: true });
-          return false;
-        }
-        if (commit.stillDirty) {
-          this.showWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
-          return true;
-        }
-        this.showWhisper(`Saved ${res.fileName}`);
-        return true;
-      } catch (err) {
-        this.showWhisper(`Could not save file: ${err.message}`, { isError: true });
-        return false;
-      }
-    }
-
-    // Download mode (file://, Safari, Firefox):
-    // - Save As always asks for a new name and updates the active loaded file.
-    // - First Save of an Untitled network asks for a name; subsequent Saves keep the name.
-    // - Clears unsaved badge on Save (Chora owner decision), with honest "Download started" copy.
-    let targetName;
-    if (forceSaveAs) {
-      const initialStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
-      targetName = await this.openNameDialog({ purpose: 'save-as', initialValue: initialStem });
-      if (!targetName || this.store.docGeneration !== startingGen) return false;
-    } else if (isUntitledFileName(this.store.fileName)) {
-      targetName = await this.openNameDialog({ purpose: 'first-save', initialValue: '' });
-      if (!targetName || this.store.docGeneration !== startingGen) return false;
-    } else {
-      targetName = suggestProjectFilename(this.store.fileName);
-    }
-
-    const snap = this.store.captureSaveSnapshot(targetName);
-    if (!snap) return false;
-    downloadProjectFile(snap.json, targetName);
-    this.store.markSaved(targetName, {
-      expectedGeneration: snap.generation,
-      expectedVersion: snap.editVersion,
-    });
-    this.showWhisper(`Download started — ${targetName}`);
-    return true;
-  }
-
-  handleDownloadCopy() {
-    if (!this.store.doc) return;
-    // Download a Copy never changes active handle, active filename, or unsaved state
-    const name = suggestProjectFilename(this.store.fileName);
-    downloadProjectFile(this.store.serializeCurrent(), name);
-    this.showWhisper(`Download started — ${name}`);
-  }
-
-  handleLoadStarter() {
-    clearActiveHandle();
-    const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
-    this.store.loadDocument(starterDoc, STARTER_DATASET_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this._fitForWarmStart(d, p),
-    });
-    this.showWhisper('Loaded Kitchen Staples (30 items) — click Table to edit scores');
-  }
-
-  handleLoadSample() {
-    clearActiveHandle();
-    const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
-    this.store.loadDocument(sampleDoc, SAMPLE_DATASET_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this._fitForWarmStart(d, p),
-    });
-    this.showWhisper(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
-  }
-
-  startNewNetwork() {
-    clearActiveHandle();
-    const blank = createBlankDocument('');
-    this.store.loadDocument(blank, 'Untitled', {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this._fitForWarmStart(d, p),
-    });
-    this.store.setUI({ sidebarOpen: true, scoresOpen: true });
-    this.inspector.focusFirstItem();
-    this.showWhisper('Started blank table — type item names and scores (0 to 1)');
-  }
-
-  requestNewNetwork() {
-    if (this.store.doc && this.store.dirty) {
-      this.openConfirmDialog({
-        title: 'Start a new network?',
-        message: `Unsaved changes to "${displayFileStem(this.store.fileName)}" will be replaced with a blank editable network.`,
-        okLabel: 'Start New',
-        onConfirm: () => this.startNewNetwork(),
-      });
-    } else {
-      this.startNewNetwork();
-    }
-  }
-
   toggleScores() {
     if (!this.store.ui.sidebarOpen) {
       this.store.setUI({ sidebarOpen: true, scoresOpen: true });
@@ -1110,30 +776,27 @@ export class ChromeController {
   _bindToolbar() {
     const e = this.els;
 
-    // File dropdown menu
     e.btnFile.addEventListener('click', ev => {
       ev.stopPropagation();
       this._toggleMenu(e.fileMenu, e.btnFile);
     });
-    e.fileNew.addEventListener('click', () => { this._closeMenus(); this.requestNewNetwork(); });
-    e.fileOpen.addEventListener('click', () => { this._closeMenus(); this.handleOpenFile(); });
-    e.fileSave.addEventListener('click', () => { this._closeMenus(); this.handleSave({ forceSaveAs: false }); });
-    e.fileSaveAs.addEventListener('click', () => { this._closeMenus(); this.handleSave({ forceSaveAs: true }); });
-    e.fileRename.addEventListener('click', () => { this._closeMenus(); this.handleRenameCommand(); });
-    e.fileDownloadCopy.addEventListener('click', () => { this._closeMenus(); this.handleDownloadCopy(); });
+    e.fileNew.addEventListener('click', () => { this._closeMenus(); this.session.requestNewNetwork(); });
+    e.fileOpen.addEventListener('click', () => { this._closeMenus(); this.session.handleOpenFile(); });
+    e.fileSave.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: false }); });
+    e.fileSaveAs.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: true }); });
+    e.fileRename.addEventListener('click', () => { this._closeMenus(); this.session.handleRenameCommand(); });
+    e.fileDownloadCopy.addEventListener('click', () => { this._closeMenus(); this.session.handleDownloadCopy(); });
 
-    // Standalone Save & Welcome buttons
-    e.btnSave.addEventListener('click', () => this.handleSave({ forceSaveAs: false }));
-    e.btnWelcomeNew.addEventListener('click', () => this.startNewNetwork());
-    e.btnLoadStarter.addEventListener('click', () => this.handleLoadStarter());
-    e.btnLoadSample.addEventListener('click', () => this.handleLoadSample());
-    e.btnWelcomeOpen.addEventListener('click', () => this.handleOpenFile());
+    e.btnSave.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
+    e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
+    e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadStarter());
+    e.btnLoadSample.addEventListener('click', () => this.session.handleLoadSample());
+    e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
     e.btnWelcomeTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
     });
 
-    // Export dropdown menu
     e.btnExport.addEventListener('click', ev => {
       ev.stopPropagation();
       this._toggleMenu(e.exportMenu, e.btnExport);
@@ -1159,14 +822,32 @@ export class ChromeController {
     e.expSvg.addEventListener('click', () => {
       const doc = this.store.doc;
       if (!doc) return;
-      exportSvg(doc, this.store.physics, this.renderer.width, this.renderer.height, this.store.fileName, this.store.runtime.visibleMask);
-      this.showWhisper('Exported vector SVG');
+      exportSvg(
+        doc,
+        this.store.physics,
+        this.renderer.width,
+        this.renderer.height,
+        this.store.fileName,
+        this.store.runtime.visibleMask,
+        { frameTight: true }
+      );
+      this.showWhisper('Exported figure-framed vector SVG');
     });
     e.expPng.addEventListener('click', () => {
       const doc = this.store.doc;
       if (!doc) return;
-      exportPng(this.renderer.canvas, this.store.fileName, Boolean(doc.view.twilight));
-      this.showWhisper('Exported PNG image');
+      exportPng(
+        this.renderer.canvas,
+        this.store.fileName,
+        Boolean(doc.view.twilight),
+        {
+          doc,
+          physics: this.store.physics,
+          renderer: this.renderer,
+          visibleMask: this.store.runtime.visibleMask,
+        }
+      );
+      this.showWhisper('Exported figure-framed PNG image');
     });
     e.expPdf.addEventListener('click', () => {
       if (!this.store.doc) return;
@@ -1177,7 +858,6 @@ export class ChromeController {
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
     });
 
-    // Right-side icon controls & bottom bar
     e.btnTable.addEventListener('click', () => this.toggleScores());
     e.btnInspector.addEventListener('click', () => {
       this.store.setUI({ sidebarOpen: !this.store.ui.sidebarOpen });
@@ -1204,68 +884,44 @@ export class ChromeController {
       this.store.setView({ pinnedOnly: e.chkPinnedOnly.checked });
     });
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
+    e.btnMute?.addEventListener('click', () => {
+      this.spotlightBell?.toggleMuted();
+      this._syncSpotlightControls();
+    });
   }
 
   _bindFileDropAndPaste() {
     const e = this.els;
 
     window.addEventListener('dragenter', ev => {
+      if (!dataTransferHasFiles(ev.dataTransfer)) return;
       ev.preventDefault();
       this._dragDepth++;
       e.dropOverlay.classList.remove('hidden');
     });
-    window.addEventListener('dragover', ev => ev.preventDefault());
+    window.addEventListener('dragover', ev => {
+      if (!dataTransferHasFiles(ev.dataTransfer)) return;
+      ev.preventDefault();
+    });
     window.addEventListener('dragleave', () => {
+      if (this._dragDepth === 0) return;
       this._dragDepth = Math.max(0, this._dragDepth - 1);
       if (this._dragDepth === 0) e.dropOverlay.classList.add('hidden');
     });
     window.addEventListener('drop', async ev => {
+      if (!dataTransferHasFiles(ev.dataTransfer)) return;
       ev.preventDefault();
       this._dragDepth = 0;
       e.dropOverlay.classList.add('hidden');
       const file = ev.dataTransfer?.files?.[0];
-      if (!file) return;
-      try {
-        clearActiveHandle();
-        const kind = classifyLocalFileKind(file.name);
-        if (kind === 'xlsx') {
-          await this._importFilePayload({ name: file.name, kind, buffer: await file.arrayBuffer() });
-        } else if (kind === 'xls') {
-          await this._importFilePayload({ name: file.name, kind });
-        } else {
-          await this._importFilePayload({ name: file.name, kind, text: await file.text() });
-        }
-      } catch (err) {
-        this.showWhisper(`Import failed: ${err.message}`, { isError: true });
-      }
+      if (file) await this.session.handleDroppedFile(file);
     });
 
     window.addEventListener('paste', ev => {
       if (isEditableElement(document.activeElement)) return;
       const text = ev.clipboardData?.getData('text/plain');
-      if (!text || text.trim().length < 5) return;
-      try {
-        clearActiveHandle();
-        const pasted = createDocumentFromMatrixText(text, 'Pasted Matrix.csv', 'average');
-        this.store.loadDocument(pasted, 'Pasted Matrix.csv', {
-          warmStart: true,
-          isDirty: true,
-          fitFn: (d, p) => this._fitForWarmStart(d, p),
-        });
-        this.showWhisper(`Pasted ${pasted.nodes.length} items from clipboard`);
-      } catch {
-        // Ignore non-matrix clipboard text
-      }
+      if (text) this.session.handlePastedText(text);
     });
-  }
-
-  _hasModalOpen() {
-    const e = this.els;
-    return (
-      !e.confirmOverlay.classList.contains('hidden') ||
-      !e.nameOverlay.classList.contains('hidden') ||
-      !e.sheetOverlay.classList.contains('hidden')
-    );
   }
 
   _bindKeyboard() {
@@ -1275,10 +931,8 @@ export class ChromeController {
       const inTextField = isEditableElement(document.activeElement);
 
       if (ev.key === 'Escape') {
-        if (!e.sheetOverlay.classList.contains('hidden')) { this._resolveSheetDialog(-1); return; }
-        if (!e.nameOverlay.classList.contains('hidden')) { this._resolveNameDialog(null); return; }
-        if (!e.confirmOverlay.classList.contains('hidden')) { this.closeConfirmDialog(); return; }
-        if (this.store.runtime.popoverNodeIndex !== -1) { this.closePopover(); return; }
+        if (this.dialogs.handleEscape()) return;
+        if (this.store.runtime.popoverNodeIndex !== -1) { this.closePopover({ commit: false }); return; }
         if (!e.fileMenu.classList.contains('hidden') || !e.exportMenu.classList.contains('hidden')) {
           this._closeMenus();
           return;
@@ -1289,16 +943,16 @@ export class ChromeController {
         return;
       }
 
-      if (this._hasModalOpen()) return;
+      if (this.dialogs.hasOpenModal()) return;
 
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
         ev.preventDefault();
-        this.handleSave({ forceSaveAs: ev.shiftKey });
+        this.session.handleSave({ forceSaveAs: ev.shiftKey });
         return;
       }
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'o') {
         ev.preventDefault();
-        this.handleOpenFile();
+        this.session.handleOpenFile();
         return;
       }
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'z' && !inTextField) {
@@ -1319,7 +973,6 @@ export class ChromeController {
       if (inTextField) return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
 
-      // Never hijack Space when a button, checkbox, slider, or select has focus
       if (ev.code === 'Space') {
         if (isInteractiveControl(document.activeElement)) return;
         ev.preventDefault();
@@ -1327,13 +980,12 @@ export class ChromeController {
         return;
       }
 
-      // Suppress browser find-as-you-type for bare single-character keys (including '/' and "'")
-      if (ev.key.length === 1) {
-        ev.preventDefault();
-      }
+      // Never intercept bare character keys while a <select> or slider has focus
+      if (document.activeElement?.tagName === 'SELECT') return;
 
       const k = ev.key.toLowerCase();
       if (k === 'h' || ev.key === '?') {
+        ev.preventDefault();
         this.store.setUI({ helpOpen: !this.store.ui.helpOpen });
         return;
       }
@@ -1341,42 +993,61 @@ export class ChromeController {
       const doc = this.store.doc;
       if (!doc) return;
 
+      // Spotlight manual stepping with Left/Right arrows
+      if (this.store.runtime.animating && (k === 'arrowright' || k === 'arrowleft')) {
+        ev.preventDefault();
+        this.canvasCtrl.stepSpotlight(k === 'arrowright' ? 1 : -1);
+        return;
+      }
+
       switch (k) {
         case 't':
+          ev.preventDefault();
           this.toggleScores();
           break;
         case 'd':
+          ev.preventDefault();
           this.store.setUI({ sidebarOpen: !this.store.ui.sidebarOpen });
           break;
         case 'n':
+          ev.preventDefault();
           this.store.setView({ showNodes: !doc.view.showNodes });
           break;
         case 'e':
+          ev.preventDefault();
           this.store.setView({ showEdges: !doc.view.showEdges });
           break;
         case 'l':
+          ev.preventDefault();
           this.store.setView({ showLabels: !doc.view.showLabels });
           break;
         case 'i':
+          ev.preventDefault();
           this.store.setView({ pinnedOnly: !doc.view.pinnedOnly });
           break;
         case 'c':
+          ev.preventDefault();
           this.store.setView({ showColors: !doc.view.showColors });
           break;
         case 'm':
+          ev.preventDefault();
           this.store.setView({ uniformSize: !doc.view.uniformSize });
           break;
         case 'v':
+          ev.preventDefault();
           this.store.setView({ twilight: !doc.view.twilight });
           break;
         case 'b':
+          ev.preventDefault();
           this.store.setUI({ controlsVisible: !this.store.ui.controlsVisible });
           break;
         case 'a':
+          ev.preventDefault();
           this.canvasCtrl.toggleSpotlight();
           break;
         case '=':
         case '+':
+          ev.preventDefault();
           this.canvasCtrl.fitToWindow();
           break;
         case 'arrowup':

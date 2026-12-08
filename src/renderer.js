@@ -150,6 +150,9 @@ export class CanvasRenderer {
     // Reusable per-frame scratch buffers (zero GC allocations during draw)
     this._neutralBuckets = Array.from({ length: EDGE_WIDTH_BUCKETS }, () => []);
     this._hiEdges = [];
+    this._hoverEdges = [];
+    this._focusKeep = new Uint8Array(0);
+    this._placedLabels = [];
   }
 
   resize() {
@@ -229,37 +232,103 @@ export class CanvasRenderer {
     );
   }
 
-  draw(doc, physics, runtime) {
-    const ctx = this.ctx;
-    const { width, height, dpr } = this;
-    const view = doc.view;
+  draw(
+    doc,
+    physics,
+    runtime,
+    {
+      isInteracting = false,
+      hoverNodeIdx = null,
+      hoverMix = 1,
+      focusDimMix = null,
+      targetCtx = null,
+      targetView = null,
+      targetWidth = null,
+      targetHeight = null,
+      targetDpr = null,
+    } = {}
+  ) {
+    const ctx = targetCtx || this.ctx;
+    const width = targetWidth ?? this.width;
+    const height = targetHeight ?? this.height;
+    const dpr = targetDpr ?? this.dpr;
+    const view = targetView || doc.view;
     const theme = getThemeVisuals(view.twilight);
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Clear to transparent so body's GPU-composited Light/Twilight background shows through
-    ctx.clearRect(0, 0, width, height);
+    if (!targetCtx) {
+      ctx.clearRect(0, 0, width, height);
+    }
 
     ctx.translate(width * 0.5 + view.xpan, height * 0.5 + view.ypan);
     ctx.scale(view.zoom, view.zoom);
 
     const { edgeLower, edgeUpper, showEdges } = view;
+    const n = doc.nodes.length;
     const draggingIdx = runtime.draggingIndex ?? -1;
-    const hoveredIdx = runtime.hoveredIndex ?? -1;
+    const rawHoveredIdx = runtime.hoveredIndex ?? -1;
     const animateIdx = runtime.animateIndex ?? -1;
     const editorFocusIdx = runtime.editorFocusIndex ?? -1;
     const editorPairIdx = runtime.editorPairIndex ?? -1;
     const visibleMask = runtime.visibleMask || null;
 
+    const effHoverIdx = hoverNodeIdx !== null ? hoverNodeIdx : rawHoveredIdx;
+    const effHoverMix = effHoverIdx >= 0 && effHoverIdx < n && animateIdx === -1
+      ? Math.max(0, Math.min(1, hoverMix))
+      : 0;
+
     const hasPairFocus = editorFocusIdx >= 0 && editorPairIdx >= 0 && editorFocusIdx !== editorPairIdx;
     const isSingleEditorFocus = editorFocusIdx >= 0 && !hasPairFocus;
 
-    const isNodeLinksHighlighted = idx =>
+    // Committed focus (pinned items OR active mousedown/drag) dims unrelated nodes by ~30%
+    // while leaving neutral gray links untouched and sparing all pinned/held items & their neighbors.
+    let hasCommittedFocus = draggingIdx >= 0 && draggingIdx < n;
+    if (!hasCommittedFocus) {
+      for (let i = 0; i < n; i++) {
+        if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) {
+          hasCommittedFocus = true;
+          break;
+        }
+      }
+    }
+    const effDimMix = focusDimMix !== null
+      ? Math.max(0, Math.min(1, focusDimMix))
+      : (hasCommittedFocus ? 1 : 0);
+
+    // Build O(pinned_degree + drag_degree) keep mask for nodes that stay at 100% clarity
+    if (effDimMix > 0.005) {
+      if (this._focusKeep.length < n) this._focusKeep = new Uint8Array(n);
+      this._focusKeep.fill(0, 0, n);
+      const markNeighborhood = idx => {
+        if (idx < 0 || idx >= n) return;
+        this._focusKeep[idx] = 1;
+        const links = doc.nodes[idx].links || [];
+        for (let i = 0; i < links.length; i++) {
+          const l = links[i];
+          if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
+            this._focusKeep[l.target] = 1;
+          }
+        }
+      };
+      for (let i = 0; i < n; i++) {
+        if (doc.nodes[i].locked) markNeighborhood(i);
+      }
+      if (draggingIdx >= 0 && draggingIdx < n) markNeighborhood(draggingIdx);
+      if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
+      if (editorFocusIdx >= 0 && editorFocusIdx < n) this._focusKeep[editorFocusIdx] = 1;
+      if (editorPairIdx >= 0 && editorPairIdx < n) this._focusKeep[editorPairIdx] = 1;
+      if (animateIdx >= 0 && animateIdx < n) markNeighborhood(animateIdx);
+    }
+
+    // Committed full-strength link highlights (pinned, mousedown/drag, Spotlight)
+    // Drawer label hover uses the same soft eased hover-tint pass as canvas mouseover.
+    const isCommittedLinks = idx =>
       doc.nodes[idx].locked ||
       idx === draggingIdx ||
-      idx === animateIdx ||
-      (isSingleEditorFocus && idx === editorFocusIdx);
+      idx === animateIdx;
 
     const isPairEdge = (a, b) =>
       hasPairFocus && (
@@ -267,36 +336,51 @@ export class CanvasRenderer {
         (a === editorPairIdx && b === editorFocusIdx)
       );
 
-    const isNodeActive = idx =>
-      isNodeLinksHighlighted(idx) ||
-      (hasPairFocus && (idx === editorFocusIdx || idx === editorPairIdx));
+    // 2x black border selection ring: pinned, mousedown/drag, Spotlight, or drawer/table selection
+    // (intentionally NOT drawn on passive canvas mouseover)
+    const hasSelectedBorder = idx =>
+      doc.nodes[idx].locked ||
+      idx === draggingIdx ||
+      idx === animateIdx ||
+      idx === editorFocusIdx ||
+      idx === editorPairIdx;
+
+    const nodeDimScale = idx =>
+      effDimMix > 0.005 && !this._focusKeep[idx] ? 1 - 0.30 * effDimMix : 1;
 
     // 1. Classify visible active edges in a single O(E_active) pass
     const edges = doc.activeEdges || doc.edges;
     const buckets = this._neutralBuckets;
     const hiEdges = this._hiEdges;
+    const hoverEdges = this._hoverEdges;
     for (let b = 0; b < EDGE_WIDTH_BUCKETS; b++) buckets[b].length = 0;
     hiEdges.length = 0;
+    hoverEdges.length = 0;
 
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
       if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
       if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
 
-      const hiA = isNodeLinksHighlighted(e.i);
-      const hiB = isNodeLinksHighlighted(e.j);
+      const hiA = isCommittedLinks(e.i);
+      const hiB = isCommittedLinks(e.j);
       const pairHit = isPairEdge(e.i, e.j);
       if (hiA || hiB || pairHit) {
         hiEdges.push(e);
-      } else if (showEdges) {
-        const bIdx = Math.min(EDGE_WIDTH_BUCKETS - 1, (e.score * EDGE_WIDTH_BUCKETS) | 0);
-        buckets[bIdx].push(e);
+      } else {
+        if (showEdges) {
+          const bIdx = Math.min(EDGE_WIDTH_BUCKETS - 1, (e.score * EDGE_WIDTH_BUCKETS) | 0);
+          buckets[bIdx].push(e);
+        }
+        if (effHoverMix > 0.005 && (e.i === effHoverIdx || e.j === effHoverIdx)) {
+          hoverEdges.push(e);
+        }
       }
     }
 
     ctx.lineCap = 'round';
 
-    // 1a. Draw neutral background edges batched by width bucket (<=16 stroke calls total)
+    // 1a. Draw neutral gray background edges at steady opacity (never dimmed)
     if (showEdges) {
       ctx.strokeStyle = `rgba(${theme.neutralEdgeRgb},${theme.neutralEdgeAlpha})`;
       for (let b = 0; b < EDGE_WIDTH_BUCKETS; b++) {
@@ -313,11 +397,26 @@ export class CanvasRenderer {
       }
     }
 
-    // 1b. Draw highlighted edges on top (drawn even when showEdges === false)
+    // 1b. Draw soft-tinted hover preview links smoothly eased by hoverMix
+    if (hoverEdges.length > 0 && effHoverMix > 0.005) {
+      const hc = getNodeRgb(doc.nodes[effHoverIdx], view);
+      const hoverAlpha = theme.hoverEdgeAlpha * effHoverMix;
+      ctx.strokeStyle = `rgba(${hc.r},${hc.g},${hc.b},${hoverAlpha.toFixed(3)})`;
+      for (let m = 0; m < hoverEdges.length; m++) {
+        const e = hoverEdges[m];
+        ctx.lineWidth = scoreToEdgeWeight(e.score);
+        ctx.beginPath();
+        ctx.moveTo(physics.x[e.i], physics.y[e.i]);
+        ctx.lineTo(physics.x[e.j], physics.y[e.j]);
+        ctx.stroke();
+      }
+    }
+
+    // 1c. Draw committed highlighted edges on top (drawn even when showEdges === false)
     for (let m = 0; m < hiEdges.length; m++) {
       const e = hiEdges[m];
-      const hiA = isNodeLinksHighlighted(e.i);
-      const hiB = isNodeLinksHighlighted(e.j);
+      const hiA = isCommittedLinks(e.i);
+      const hiB = isCommittedLinks(e.j);
       const pairHit = isPairEdge(e.i, e.j);
 
       let rgbStr;
@@ -338,68 +437,128 @@ export class CanvasRenderer {
       ctx.stroke();
     }
 
-    // 2. Draw Nodes
+    // 2. Draw Nodes (clean circles: default 1x white border; selected/pinned/drawer 2x black border; no radial glow)
+    let visibleCount = 0;
     if (view.showNodes) {
       const zoomClamped35 = Math.max(view.zoom, 0.35);
-      const zoomClamped40 = Math.max(view.zoom, 0.4);
       const borderWidth = 0.9 / zoomClamped35;
-      const focusLineWidth = 2.5 / zoomClamped35;
-      const focusPad = 4 / zoomClamped40;
-      const haloPad = 22 / zoomClamped40;
+      const selectedBorderWidth = borderWidth * 2;
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
         if (visibleMask && !visibleMask[idx]) continue;
+        visibleCount++;
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
         const radius = getNodeDiameter(node, view) * 0.5;
-        const active = isNodeActive(idx);
+        const selected = hasSelectedBorder(idx);
+        const isHovered = idx === rawHoveredIdx;
+        const dim = nodeDimScale(idx);
         const rgb = getNodeRgb(node, view);
 
-        if (active) {
-          const haloOuter = radius + haloPad;
-          const grad = ctx.createRadialGradient(nx, ny, radius * 0.65, nx, ny, haloOuter);
-          grad.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${theme.haloInnerAlpha})`);
-          grad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(nx, ny, haloOuter, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        const baseAlpha = selected
+          ? theme.nodeActiveAlpha
+          : (isHovered ? theme.nodeHoverAlpha : theme.nodeBaseAlpha);
+        const fillAlpha = baseAlpha * dim;
 
-        if (idx === hoveredIdx || idx === editorFocusIdx || idx === editorPairIdx) {
-          ctx.strokeStyle = theme.focusRingStroke;
-          ctx.lineWidth = focusLineWidth;
-          ctx.beginPath();
-          ctx.arc(nx, ny, radius + focusPad, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-
-        const fillAlpha = active ? theme.nodeActiveAlpha : theme.nodeBaseAlpha;
-        ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha})`;
+        ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(nx, ny, radius, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-        ctx.lineWidth = borderWidth;
+        if (selected) {
+          ctx.strokeStyle = theme.selectedBorderStroke;
+          ctx.lineWidth = selectedBorderWidth;
+        } else {
+          ctx.strokeStyle = dim < 0.99 ? `rgba(255,255,255,${(0.92 * dim).toFixed(3)})` : theme.defaultBorderStroke;
+          ctx.lineWidth = borderWidth;
+        }
         ctx.stroke();
+      }
+    } else {
+      for (let k = 0; k < doc.drawOrder.length; k++) {
+        if (!visibleMask || visibleMask[doc.drawOrder[k]]) visibleCount++;
       }
     }
 
-    // 3. Draw Labels on top (zoom-compensated so text stays crisp at all zoom levels)
+    // 3. Draw Labels on top (zoom-compensated, crisp background halo, conservative high-N de-collision)
     if (view.showLabels) {
-      const fontSize = 11.5 / Math.max(view.zoom, 0.25);
+      const zClamped = Math.max(view.zoom, 0.25);
+      const fontSize = 11.5 / zClamped;
       ctx.font = `400 ${fontSize.toFixed(2)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillStyle = theme.labelFill;
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
 
-      for (let k = 0; k < doc.drawOrder.length; k++) {
-        const idx = doc.drawOrder[k];
-        if (visibleMask && !visibleMask[idx]) continue;
-        ctx.fillText(doc.nodes[idx].label, physics.x[idx], physics.y[idx]);
+      // Skip expensive strokeText halos during active pan/zoom on large graphs (>80 nodes) for 60-120fps fluidity
+      const drawHalo = !(isInteracting && visibleCount > 80);
+      const haloWidth = 2.8 / zClamped;
+      const useDecollision = visibleCount > 40;
+      const placed = this._placedLabels;
+      placed.length = 0;
+
+      const drawOneLabel = (idx, priority) => {
+        const node = doc.nodes[idx];
+        const nx = physics.x[idx];
+        const ny = physics.y[idx];
+        const dim = nodeDimScale(idx);
+
+        if (useDecollision && !priority) {
+          const sx = nx * view.zoom + width * 0.5 + view.xpan;
+          const sy = ny * view.zoom + height * 0.5 + view.ypan;
+          const estW = Math.max(24, node.label.length * 6.4);
+          const halfH = 6.5;
+          const x0 = sx - 2;
+          const x1 = sx + estW + 4;
+          const y0 = sy - halfH;
+          const y1 = sy + halfH;
+          for (let p = 0; p < placed.length; p++) {
+            const box = placed[p];
+            if (x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1]) {
+              return;
+            }
+          }
+          placed.push([x0, y0, x1, y1]);
+        } else if (useDecollision && priority) {
+          const sx = nx * view.zoom + width * 0.5 + view.xpan;
+          const sy = ny * view.zoom + height * 0.5 + view.ypan;
+          const estW = Math.max(24, node.label.length * 6.4);
+          placed.push([sx - 2, sy - 6.5, sx + estW + 4, sy + 6.5]);
+        }
+
+        if (dim < 0.99) ctx.globalAlpha = dim;
+        if (drawHalo) {
+          ctx.strokeStyle = theme.labelHaloStroke;
+          ctx.lineWidth = haloWidth;
+          ctx.strokeText(node.label, nx, ny);
+        }
+        ctx.fillStyle = theme.labelFill;
+        ctx.fillText(node.label, nx, ny);
+        if (dim < 0.99) ctx.globalAlpha = 1;
+      };
+
+      // Priority pass: pinned, dragged, hovered, drawer-focused, and connected focus neighbors render first
+      if (useDecollision) {
+        for (let k = 0; k < doc.drawOrder.length; k++) {
+          const idx = doc.drawOrder[k];
+          if (visibleMask && !visibleMask[idx]) continue;
+          const priority = hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
+          if (priority) drawOneLabel(idx, true);
+        }
+        for (let k = 0; k < doc.drawOrder.length; k++) {
+          const idx = doc.drawOrder[k];
+          if (visibleMask && !visibleMask[idx]) continue;
+          const priority = hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
+          if (!priority) drawOneLabel(idx, false);
+        }
+      } else {
+        for (let k = 0; k < doc.drawOrder.length; k++) {
+          const idx = doc.drawOrder[k];
+          if (visibleMask && !visibleMask[idx]) continue;
+          drawOneLabel(idx, true);
+        }
       }
     }
 

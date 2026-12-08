@@ -86,6 +86,12 @@ async function zipInflateRaw(bytes) {
  */
 async function readZipEntries(arrayBuffer) {
   const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0
+  ) {
+    throw new Error('Password-protected or legacy binary Excel files cannot be opened directly — remove encryption or export as CSV.');
+  }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
   // Locate End of Central Directory (signature 0x06054b50) scanning backwards
@@ -103,6 +109,9 @@ async function readZipEntries(arrayBuffer) {
 
   const entryCount = view.getUint16(eocdPos + 10, true);
   const cdOffset = view.getUint32(eocdPos + 16, true);
+  if (entryCount === 0xffff || cdOffset === 0xffffffff) {
+    throw new Error('ZIP64-encoded .xlsx archives are not supported — re-save as standard .xlsx or .csv.');
+  }
   const files = new Map();
 
   let ptr = cdOffset;
@@ -117,7 +126,8 @@ async function readZipEntries(arrayBuffer) {
     const commentLen = view.getUint16(ptr + 32, true);
     const localOffset = view.getUint32(ptr + 42, true);
 
-    const name = XLSX_DECODER.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    const rawName = XLSX_DECODER.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    const name = rawName.replace(/\\/g, '/').replace(/^\/+/, '');
     ptr += 46 + nameLen + extraLen + commentLen;
 
     if (name.endsWith('/')) continue;
@@ -127,15 +137,21 @@ async function readZipEntries(arrayBuffer) {
     const localNameLen = view.getUint16(localOffset + 26, true);
     const localExtraLen = view.getUint16(localOffset + 28, true);
     const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    if (dataStart + compSize > bytes.length) {
+      throw new Error(`Truncated ZIP entry data for ${name}.`);
+    }
     const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
 
+    let decoded;
     if (method === 0) {
-      files.set(name, rawSlice);
+      decoded = rawSlice;
     } else if (method === 8) {
-      files.set(name, await zipInflateRaw(rawSlice));
+      decoded = await zipInflateRaw(rawSlice);
     } else {
       throw new Error(`Unsupported ZIP compression method (${method}) in .xlsx file.`);
     }
+    files.set(name, decoded);
+    files.set(name.toLowerCase(), decoded);
   }
 
   return files;
@@ -268,10 +284,12 @@ function parseXmlAttributes(attrText) {
 }
 
 function extractTextRuns(xmlFragment) {
+  // Strip CJK phonetic runs (<rPh>...</rPh>) so pronunciation hints never leak into cell labels
+  const cleaned = String(xmlFragment || '').replace(/<(?:[A-Za-z0-9_]+:)?rPh\b[\s\S]*?<\/(?:[A-Za-z0-9_]+:)?rPh>/g, '');
   let out = '';
   const re = /<(?:[A-Za-z0-9_]+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?t>/g;
   let m;
-  while ((m = re.exec(xmlFragment)) !== null) {
+  while ((m = re.exec(cleaned)) !== null) {
     out += unescapeOoxml(m[1]);
   }
   return out;
@@ -299,11 +317,12 @@ function colIndexToLetters(colIndex) {
   return out;
 }
 
-function normalizeZipTargetPath(target) {
+function normalizeZipTargetPath(target, baseDir = 'xl') {
   const clean = String(target || '').replace(/\\/g, '/');
   if (clean.startsWith('/')) return clean.slice(1);
-  if (clean.startsWith('xl/')) return clean;
-  const parts = ('xl/' + clean).split('/');
+  if (baseDir && clean.startsWith(`${baseDir}/`)) return clean;
+  const prefix = baseDir ? `${baseDir}/` : '';
+  const parts = (prefix + clean).split('/');
   const resolved = [];
   for (const part of parts) {
     if (!part || part === '.') continue;
@@ -403,15 +422,44 @@ function parseWorksheetXml(xml, sharedStrings) {
  * Parse an .xlsx ArrayBuffer/Uint8Array into ordered worksheets:
  *   { sheets: [{ name: string, rows: string[][] }] }
  */
+function getZipEntry(files, pathStr) {
+  const clean = String(pathStr || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  return files.get(clean) || files.get(clean.toLowerCase()) || null;
+}
+
+function resolveWorkbookPaths(files) {
+  let wbPath = 'xl/workbook.xml';
+  const rootRels = getZipEntry(files, '_rels/.rels');
+  if (rootRels) {
+    const rootXml = XLSX_DECODER.decode(rootRels);
+    const relRe = /<Relationship\b([^>]*?)\/?>/g;
+    let rm;
+    while ((rm = relRe.exec(rootXml)) !== null) {
+      const attrs = parseXmlAttributes(rm[1]);
+      if (attrs.Target && /\/officeDocument$/i.test(attrs.Type || '')) {
+        wbPath = String(attrs.Target).replace(/\\/g, '/').replace(/^\/+/, '');
+        break;
+      }
+    }
+  }
+  const slashIdx = wbPath.lastIndexOf('/');
+  const wbDir = slashIdx >= 0 ? wbPath.slice(0, slashIdx) : '';
+  const wbFile = slashIdx >= 0 ? wbPath.slice(slashIdx + 1) : wbPath;
+  const relsPath = wbDir ? `${wbDir}/_rels/${wbFile}.rels` : `_rels/${wbFile}.rels`;
+  const ssPath = wbDir ? `${wbDir}/sharedStrings.xml` : 'sharedStrings.xml';
+  return { wbPath, relsPath, ssPath, wbDir };
+}
+
 export async function parseXlsxWorkbook(arrayBuffer) {
   const files = await readZipEntries(arrayBuffer);
-  const wbBytes = files.get('xl/workbook.xml');
+  const { wbPath, relsPath, ssPath, wbDir } = resolveWorkbookPaths(files);
+  const wbBytes = getZipEntry(files, wbPath) || getZipEntry(files, 'xl/workbook.xml');
   if (!wbBytes) {
     throw new Error('Missing xl/workbook.xml inside .xlsx archive.');
   }
 
   const wbXml = XLSX_DECODER.decode(wbBytes);
-  const relsBytes = files.get('xl/_rels/workbook.xml.rels');
+  const relsBytes = getZipEntry(files, relsPath) || getZipEntry(files, 'xl/_rels/workbook.xml.rels');
   const relsXml = relsBytes ? XLSX_DECODER.decode(relsBytes) : '';
 
   const relMap = new Map();
@@ -420,11 +468,11 @@ export async function parseXlsxWorkbook(arrayBuffer) {
   while ((rm = relRe.exec(relsXml)) !== null) {
     const attrs = parseXmlAttributes(rm[1]);
     if (attrs.Id && attrs.Target) {
-      relMap.set(attrs.Id, normalizeZipTargetPath(attrs.Target));
+      relMap.set(attrs.Id, normalizeZipTargetPath(attrs.Target, wbDir));
     }
   }
 
-  const ssBytes = files.get('xl/sharedStrings.xml');
+  const ssBytes = getZipEntry(files, ssPath) || getZipEntry(files, 'xl/sharedStrings.xml');
   const sharedStrings = ssBytes ? parseSharedStringsXml(XLSX_DECODER.decode(ssBytes)) : [];
 
   const sheets = [];
@@ -434,7 +482,7 @@ export async function parseXlsxWorkbook(arrayBuffer) {
     const attrs = parseXmlAttributes(sm[1]);
     const rId = attrs['r:id'] || attrs.id;
     const target = relMap.get(rId);
-    const sheetBytes = target ? files.get(target) : null;
+    const sheetBytes = target ? getZipEntry(files, target) : null;
     if (!sheetBytes) continue;
     const rows = parseWorksheetXml(XLSX_DECODER.decode(sheetBytes), sharedStrings);
     sheets.push({
