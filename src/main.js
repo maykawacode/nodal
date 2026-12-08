@@ -46,7 +46,6 @@ export function bootApp() {
     getInsets: () => chrome ? chrome.getViewportInsets() : { top: 36, right: 0, bottom: 38, left: 0 },
     onOpenPopover: (idx, x, y) => chrome?.openPopover(idx, x, y),
     onDismissPopups: () => chrome?.dismissPopups(),
-    onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
   });
 
   const session = new SessionController(store, dialogs, {
@@ -55,7 +54,7 @@ export function bootApp() {
     onAfterNew: () => inspector.focusFirstItem(),
   });
 
-  chrome = new ChromeController(store, renderer, canvasCtrl, inspector, dialogs, session, spotlightBell);
+  chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, spotlightBell);
 
   // Debounced sessionStorage reload-recovery persistence
   let recoveryTimer = null;

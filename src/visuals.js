@@ -141,3 +141,40 @@ const TWILIGHT_THEME_VISUALS = {
 export function getThemeVisuals(isTwilight) {
   return isTwilight ? TWILIGHT_THEME_VISUALS : LIGHT_THEME_VISUALS;
 }
+
+/**
+ * Return true when at least one currently visible node is pinned.
+ */
+export function hasVisiblePinnedNode(doc, visibleMask = null) {
+  if (!doc) return false;
+  for (let i = 0; i < doc.nodes.length; i++) {
+    if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) return true;
+  }
+  return false;
+}
+
+/**
+ * Populate a Uint8Array keep-mask marking each focus node and its in-range connected
+ * neighbors as foreground (1). Reuses outMask when supplied to avoid per-frame GC.
+ */
+export function fillFocusKeepMask(doc, focusIndices, outMask = null) {
+  const n = doc ? doc.nodes.length : 0;
+  const mask = outMask && outMask.length >= n ? outMask : new Uint8Array(n);
+  mask.fill(0, 0, n);
+  if (!doc || n === 0) return mask;
+
+  const { edgeLower, edgeUpper } = doc.view;
+  for (let k = 0; k < focusIndices.length; k++) {
+    const idx = focusIndices[k];
+    if (idx < 0 || idx >= n) continue;
+    mask[idx] = 1;
+    const links = doc.nodes[idx].links || [];
+    for (let i = 0; i < links.length; i++) {
+      const l = links[i];
+      if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
+        mask[l.target] = 1;
+      }
+    }
+  }
+  return mask;
+}

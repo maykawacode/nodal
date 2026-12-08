@@ -30,6 +30,7 @@ MODULE_ORDER = [
     "inspector.js",
     "dialogs.js",
     "session.js",
+    "widgets.js",
     "chrome.js",
     "main.js",
 ]

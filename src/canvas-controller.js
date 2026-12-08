@@ -6,6 +6,7 @@
 //   guards all pointer gestures by pointerId, and supports 2-finger touch pinch-zoom.
 
 import { ShakeDetector } from './physics.js';
+import { hasVisiblePinnedNode } from './visuals.js';
 
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
@@ -61,7 +62,7 @@ export function classifyWheelEvent(e) {
 }
 
 export class CanvasController {
-  constructor(canvas, renderer, store, spotlightBell, { getInsets, onOpenPopover, onDismissPopups, onWhisper } = {}) {
+  constructor(canvas, renderer, store, spotlightBell, { getInsets, onOpenPopover, onDismissPopups } = {}) {
     this.canvas = canvas;
     this.renderer = renderer;
     this.store = store;
@@ -69,7 +70,6 @@ export class CanvasController {
     this.getInsets = getInsets || (() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
     this.onOpenPopover = onOpenPopover || (() => {});
     this.onDismissPopups = onDismissPopups || (() => {});
-    this.onWhisper = onWhisper || (() => {});
 
     this.shakeDetector = new ShakeDetector();
     this._gesture = null; // null | { mode: 'pan'|'drag'|'pinch', ... }
@@ -127,10 +127,6 @@ export class CanvasController {
       this.canvas.classList.toggle('cursor-grab', next);
       if (next) this.canvas.classList.remove('cursor-pointer');
     }
-  }
-
-  cancelCameraTween() {
-    this._camTween = null;
   }
 
   fitToWindow({ animate = true } = {}) {
@@ -641,15 +637,10 @@ export class CanvasController {
     }
 
     const mask = this.store.runtime.visibleMask;
-    let hasCommittedFocus = this.store.runtime.draggingIndex >= 0 || this.store.runtime.animateIndex >= 0;
-    if (!hasCommittedFocus) {
-      for (let i = 0; i < doc.nodes.length; i++) {
-        if (doc.nodes[i].locked && (!mask || mask[i])) {
-          hasCommittedFocus = true;
-          break;
-        }
-      }
-    }
+    const hasCommittedFocus =
+      this.store.runtime.draggingIndex >= 0 ||
+      this.store.runtime.animateIndex >= 0 ||
+      hasVisiblePinnedNode(doc, mask);
     const dimTarget = hasCommittedFocus ? 1 : 0;
     if (reducedMotion) {
       this._focusDimMix = dimTarget;
@@ -659,10 +650,8 @@ export class CanvasController {
       this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
     }
 
-    // 5. Render frame (flag active interaction so high-N label halos skip during pan/zoom)
-    const isInteracting = this._gesture !== null || this._camTween !== null;
+    // 5. Render frame
     this.renderer.draw(doc, physics, this.store.runtime, {
-      isInteracting,
       hoverNodeIdx: this._hoverVisualIdx,
       hoverMix: this._hoverMix,
       focusDimMix: this._focusDimMix,

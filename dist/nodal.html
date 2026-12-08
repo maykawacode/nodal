@@ -14,7 +14,6 @@
   --nickel: #BCB8AF;
   --dark-gray: #565655;
   --bokraa: #292726;
-  --tiara: #BAC1BE;
   --surface-canvas: #FFFFFF;
   --topbar-bg: #2D3444;
   --topbar-text: #EBEBEB;
@@ -1795,14 +1794,8 @@ const APP_CONFIG = {
   maxInlineEditorItems: 30,
 };
 
-// Warm studio UI palette carried forward from Network_Explorer_1_0.java
+// Canvas & export background/neutral colors (UI chrome colors live in styles.css)
 const PALETTE = {
-  satinLinen: '#E8E3D8',
-  westar: '#D4CFC5',
-  grayNickel: '#BCB8AF',
-  darkGray: '#565655',
-  bokraaGray: '#292726',
-  tiara: '#BAC1BE',
   lightBg: '#FFFFFF',
   twilightStops: [
     [0.0, '#161A24'],  // calm deep twilight sky
@@ -1994,6 +1987,43 @@ const TWILIGHT_THEME_VISUALS = {
 
 function getThemeVisuals(isTwilight) {
   return isTwilight ? TWILIGHT_THEME_VISUALS : LIGHT_THEME_VISUALS;
+}
+
+/**
+ * Return true when at least one currently visible node is pinned.
+ */
+function hasVisiblePinnedNode(doc, visibleMask = null) {
+  if (!doc) return false;
+  for (let i = 0; i < doc.nodes.length; i++) {
+    if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) return true;
+  }
+  return false;
+}
+
+/**
+ * Populate a Uint8Array keep-mask marking each focus node and its in-range connected
+ * neighbors as foreground (1). Reuses outMask when supplied to avoid per-frame GC.
+ */
+function fillFocusKeepMask(doc, focusIndices, outMask = null) {
+  const n = doc ? doc.nodes.length : 0;
+  const mask = outMask && outMask.length >= n ? outMask : new Uint8Array(n);
+  mask.fill(0, 0, n);
+  if (!doc || n === 0) return mask;
+
+  const { edgeLower, edgeUpper } = doc.view;
+  for (let k = 0; k < focusIndices.length; k++) {
+    const idx = focusIndices[k];
+    if (idx < 0 || idx >= n) continue;
+    mask[idx] = 1;
+    const links = doc.nodes[idx].links || [];
+    for (let i = 0; i < links.length; i++) {
+      const l = links[i];
+      if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
+        mask[l.target] = 1;
+      }
+    }
+  }
+  return mask;
 }
 
 // === sample-data.js ===
@@ -5030,14 +5060,6 @@ function clearActiveHandle() {
   activeSaveHandle = null;
 }
 
-function hasActiveHandle() {
-  return activeSaveHandle !== null;
-}
-
-function getActiveHandleName() {
-  return activeSaveHandle ? activeSaveHandle.name : null;
-}
-
 function suggestSaveName(name) {
   pendingSuggestedSaveName = name || null;
 }
@@ -5264,14 +5286,6 @@ function readRecoverySnapshot() {
   }
 }
 
-function clearRecoverySnapshot() {
-  try {
-    window.sessionStorage.removeItem(RECOVERY_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 // === renderer.js ===
 // HiDPI HTML5 2D Canvas renderer for Nodal.
 // Renders compact activeEdges with bucketed neutral-edge batching, cached RGB colors,
@@ -5420,6 +5434,7 @@ class CanvasRenderer {
     this._neutralBuckets = Array.from({ length: EDGE_WIDTH_BUCKETS }, () => []);
     this._hiEdges = [];
     this._hoverEdges = [];
+    this._focusIndices = [];
     this._focusKeep = new Uint8Array(0);
     this._placedLabels = [];
   }
@@ -5506,7 +5521,6 @@ class CanvasRenderer {
     physics,
     runtime,
     {
-      isInteracting = false,
       hoverNodeIdx = null,
       hoverMix = 1,
       focusDimMix = null,
@@ -5556,42 +5570,27 @@ class CanvasRenderer {
     // Committed focus (Spotlight tour/walk, pinned items, or active mousedown/drag) dims unrelated nodes ~30%
     // while leaving neutral gray links untouched. During Spotlight, the spotlight beam takes exclusive stage
     // so cycling through pinned nodes visibly highlights them just like every other node.
-    let hasCommittedFocus = isSpotlightActive || (draggingIdx >= 0 && draggingIdx < n);
-    if (!hasCommittedFocus) {
-      for (let i = 0; i < n; i++) {
-        if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) {
-          hasCommittedFocus = true;
-          break;
-        }
-      }
-    }
+    const hasCommittedFocus =
+      isSpotlightActive ||
+      (draggingIdx >= 0 && draggingIdx < n) ||
+      hasVisiblePinnedNode(doc, visibleMask);
     const effDimMix = focusDimMix !== null
       ? Math.max(0, Math.min(1, focusDimMix))
       : (hasCommittedFocus ? 1 : 0);
 
     // Build O(degree) keep mask for nodes that stay at 100% clarity
     if (effDimMix > 0.005) {
-      if (this._focusKeep.length < n) this._focusKeep = new Uint8Array(n);
-      this._focusKeep.fill(0, 0, n);
-      const markNeighborhood = idx => {
-        if (idx < 0 || idx >= n) return;
-        this._focusKeep[idx] = 1;
-        const links = doc.nodes[idx].links || [];
-        for (let i = 0; i < links.length; i++) {
-          const l = links[i];
-          if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
-            this._focusKeep[l.target] = 1;
-          }
-        }
-      };
+      const focusList = this._focusIndices;
+      focusList.length = 0;
       if (isSpotlightActive) {
-        markNeighborhood(animateIdx);
+        focusList.push(animateIdx);
       } else {
         for (let i = 0; i < n; i++) {
-          if (doc.nodes[i].locked) markNeighborhood(i);
+          if (doc.nodes[i].locked) focusList.push(i);
         }
-        if (draggingIdx >= 0 && draggingIdx < n) markNeighborhood(draggingIdx);
+        if (draggingIdx >= 0 && draggingIdx < n) focusList.push(draggingIdx);
       }
+      this._focusKeep = fillFocusKeepMask(doc, focusList, this._focusKeep);
       if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
       if (editorFocusIdx >= 0 && editorFocusIdx < n) this._focusKeep[editorFocusIdx] = 1;
       if (editorPairIdx >= 0 && editorPairIdx < n) this._focusKeep[editorPairIdx] = 1;
@@ -5952,19 +5951,15 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
     );
   }
 
-  // Nodes (matches Canvas2D: 2x selected border on pinned items, ~30% calm dim on unrelated nodes when pinned, no radial glow)
-  const hasPinned = doc.nodes.some((nd, idx) => nd.locked && (!visibleMask || visibleMask[idx]));
-  const focusKeep = new Uint8Array(doc.nodes.length);
+  // Nodes (matches Canvas2D via shared visuals.js helpers)
+  const hasPinned = hasVisiblePinnedNode(doc, visibleMask);
+  let focusKeep = null;
   if (hasPinned) {
+    const pinnedIndices = [];
     for (let i = 0; i < doc.nodes.length; i++) {
-      if (!doc.nodes[i].locked) continue;
-      focusKeep[i] = 1;
-      for (const l of doc.nodes[i].links || []) {
-        if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
-          focusKeep[l.target] = 1;
-        }
-      }
+      if (doc.nodes[i].locked) pinnedIndices.push(i);
     }
+    focusKeep = fillFocusKeepMask(doc, pinnedIndices);
   }
 
   if (view.showNodes) {
@@ -6038,7 +6033,7 @@ function exportPng(canvas, baseName, isTwilight = false, { doc = null, physics =
       doc,
       physics,
       { draggingIndex: -1, hoveredIndex: -1, animateIndex: -1, editorFocusIndex: -1, editorPairIndex: -1, visibleMask },
-      { isInteracting: false, targetCtx: ctx, targetView: framedView, targetWidth: cssW, targetHeight: cssH, targetDpr: dpr }
+      { targetCtx: ctx, targetView: framedView, targetWidth: cssW, targetHeight: cssH, targetDpr: dpr }
     );
   } else {
     ctx.drawImage(canvas, 0, 0);
@@ -6208,6 +6203,7 @@ class SpotlightBell {
 // - Classifies Mac trackpad 2-finger pan vs. pinch-to-zoom vs. discrete mouse wheel,
 //   guards all pointer gestures by pointerId, and supports 2-finger touch pinch-zoom.
 
+
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
 const SPOTLIGHT_STEP_MS = 230;
@@ -6262,7 +6258,7 @@ function classifyWheelEvent(e) {
 }
 
 class CanvasController {
-  constructor(canvas, renderer, store, spotlightBell, { getInsets, onOpenPopover, onDismissPopups, onWhisper } = {}) {
+  constructor(canvas, renderer, store, spotlightBell, { getInsets, onOpenPopover, onDismissPopups } = {}) {
     this.canvas = canvas;
     this.renderer = renderer;
     this.store = store;
@@ -6270,7 +6266,6 @@ class CanvasController {
     this.getInsets = getInsets || (() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
     this.onOpenPopover = onOpenPopover || (() => {});
     this.onDismissPopups = onDismissPopups || (() => {});
-    this.onWhisper = onWhisper || (() => {});
 
     this.shakeDetector = new ShakeDetector();
     this._gesture = null; // null | { mode: 'pan'|'drag'|'pinch', ... }
@@ -6328,10 +6323,6 @@ class CanvasController {
       this.canvas.classList.toggle('cursor-grab', next);
       if (next) this.canvas.classList.remove('cursor-pointer');
     }
-  }
-
-  cancelCameraTween() {
-    this._camTween = null;
   }
 
   fitToWindow({ animate = true } = {}) {
@@ -6842,15 +6833,10 @@ class CanvasController {
     }
 
     const mask = this.store.runtime.visibleMask;
-    let hasCommittedFocus = this.store.runtime.draggingIndex >= 0 || this.store.runtime.animateIndex >= 0;
-    if (!hasCommittedFocus) {
-      for (let i = 0; i < doc.nodes.length; i++) {
-        if (doc.nodes[i].locked && (!mask || mask[i])) {
-          hasCommittedFocus = true;
-          break;
-        }
-      }
-    }
+    const hasCommittedFocus =
+      this.store.runtime.draggingIndex >= 0 ||
+      this.store.runtime.animateIndex >= 0 ||
+      hasVisiblePinnedNode(doc, mask);
     const dimTarget = hasCommittedFocus ? 1 : 0;
     if (reducedMotion) {
       this._focusDimMix = dimTarget;
@@ -6860,10 +6846,8 @@ class CanvasController {
       this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
     }
 
-    // 5. Render frame (flag active interaction so high-N label halos skip during pan/zoom)
-    const isInteracting = this._gesture !== null || this._camTween !== null;
+    // 5. Render frame
     this.renderer.draw(doc, physics, this.store.runtime, {
-      isInteracting,
       hoverNodeIdx: this._hoverVisualIdx,
       hoverMix: this._hoverMix,
       focusDimMix: this._focusDimMix,
@@ -8444,16 +8428,365 @@ class SessionController {
   }
 }
 
-// === chrome.js ===
-// Top/bottom chrome, File & Export menus, dual-handle Link Strength scrubber with
-// live score histogram, inline node popover, whisper line, drag-and-drop/paste,
-// and keyboard shortcuts. Modal dialogs and async file/import orchestration live
-// in dialogs.js and session.js.
-
-
+// === widgets.js ===
+// Self-contained studio UI widgets for Nodal:
+// - LinkScrubber: dual-handle Link Strength slider + 16-bin score histogram + keyboard a11y.
+// - NodePopover: inline item rename (live preview + Escape revert), custom color swatches, and pin toggle.
 
 
 const SCRUBBER_HIST_BINS = 16;
+
+class LinkScrubber {
+  constructor(store) {
+    this.store = store;
+    this._scrub = null;
+    this._histBars = [];
+
+    this.els = {
+      lowVal: document.getElementById('scrubber-low-val'),
+      highVal: document.getElementById('scrubber-high-val'),
+      track: document.getElementById('scrubber-track'),
+      hist: document.getElementById('scrubber-hist'),
+      band: document.getElementById('scrubber-band'),
+      lowHandle: document.getElementById('scrubber-low-handle'),
+      highHandle: document.getElementById('scrubber-high-handle'),
+    };
+
+    this._initHistogram();
+    this._bind();
+  }
+
+  _initHistogram() {
+    const host = this.els.hist;
+    if (!host) return;
+    host.textContent = '';
+    this._histBars = [];
+    for (let i = 0; i < SCRUBBER_HIST_BINS; i++) {
+      const bar = document.createElement('span');
+      bar.className = 'scrubber-hist-bar';
+      bar.style.height = '0%';
+      host.appendChild(bar);
+      this._histBars.push(bar);
+    }
+  }
+
+  syncHistogram() {
+    const doc = this.store.doc;
+    if (!doc || this._histBars.length === 0) return;
+    const { counts, maxCount } = computeEdgeHistogram(doc, SCRUBBER_HIST_BINS, this.store.runtime.visibleMask);
+    for (let i = 0; i < this._histBars.length; i++) {
+      const pct = maxCount > 0 && counts[i] > 0
+        ? Math.max(12, Math.round((counts[i] / maxCount) * 100))
+        : 0;
+      this._histBars[i].style.height = `${pct}%`;
+    }
+  }
+
+  sync() {
+    const doc = this.store.doc;
+    if (!doc) return;
+    const e = this.els;
+    const lo = doc.view.edgeLower;
+    const hi = doc.view.edgeUpper;
+    e.lowVal.textContent = lo.toFixed(2);
+    e.highVal.textContent = hi.toFixed(2);
+    e.lowHandle.style.left = `${lo * 100}%`;
+    e.highHandle.style.left = `${hi * 100}%`;
+    e.lowHandle.setAttribute('aria-valuenow', lo.toFixed(2));
+    e.highHandle.setAttribute('aria-valuenow', hi.toFixed(2));
+    e.band.style.left = `${lo * 100}%`;
+    e.band.style.width = `${Math.max(0, (hi - lo) * 100)}%`;
+  }
+
+  _bind() {
+    const e = this.els;
+    const track = e.track;
+
+    const clientXToUnit = clientX => {
+      const rect = track.getBoundingClientRect();
+      return Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    };
+
+    const endScrub = commitDirty => {
+      if (!this._scrub) return;
+      this._scrub = null;
+      e.lowHandle.classList.remove('dragging');
+      e.highHandle.classList.remove('dragging');
+      if (this.store.doc) {
+        this.store.setEdgeRange(
+          this.store.doc.view.edgeLower,
+          this.store.doc.view.edgeUpper,
+          { markDirty: commitDirty, live: false }
+        );
+      }
+    };
+
+    e.lowHandle.addEventListener('pointerdown', ev => {
+      if (!this.store.doc) return;
+      ev.stopPropagation();
+      this._scrub = { mode: 'low', pointerId: ev.pointerId };
+      e.lowHandle.classList.add('dragging');
+      track.setPointerCapture?.(ev.pointerId);
+    });
+
+    e.highHandle.addEventListener('pointerdown', ev => {
+      if (!this.store.doc) return;
+      ev.stopPropagation();
+      this._scrub = { mode: 'high', pointerId: ev.pointerId };
+      e.highHandle.classList.add('dragging');
+      track.setPointerCapture?.(ev.pointerId);
+    });
+
+    e.band.addEventListener('pointerdown', ev => {
+      const doc = this.store.doc;
+      if (!doc) return;
+      ev.stopPropagation();
+      this._scrub = {
+        mode: 'band',
+        pointerId: ev.pointerId,
+        startVal: clientXToUnit(ev.clientX),
+        startLo: doc.view.edgeLower,
+        startHi: doc.view.edgeUpper,
+      };
+      track.setPointerCapture?.(ev.pointerId);
+    });
+
+    track.addEventListener('pointerdown', ev => {
+      const doc = this.store.doc;
+      if (!doc || this._scrub) return;
+      const u = clientXToUnit(ev.clientX);
+      const dLo = Math.abs(u - doc.view.edgeLower);
+      const dHi = Math.abs(u - doc.view.edgeUpper);
+      const mode = dLo <= dHi ? 'low' : 'high';
+      this._scrub = { mode, pointerId: ev.pointerId };
+      if (mode === 'low') {
+        this.store.setEdgeRange(Math.min(u, doc.view.edgeUpper - 0.02), doc.view.edgeUpper, { live: true });
+      } else {
+        this.store.setEdgeRange(doc.view.edgeLower, Math.max(u, doc.view.edgeLower + 0.02), { live: true });
+      }
+      track.setPointerCapture?.(ev.pointerId);
+    });
+
+    track.addEventListener('pointermove', ev => {
+      const doc = this.store.doc;
+      if (!doc || !this._scrub || ev.pointerId !== this._scrub.pointerId) return;
+      const u = clientXToUnit(ev.clientX);
+      if (this._scrub.mode === 'low') {
+        this.store.setEdgeRange(Math.max(0, Math.min(u, doc.view.edgeUpper - 0.02)), doc.view.edgeUpper, { live: true });
+      } else if (this._scrub.mode === 'high') {
+        this.store.setEdgeRange(doc.view.edgeLower, Math.min(1, Math.max(u, doc.view.edgeLower + 0.02)), { live: true });
+      } else if (this._scrub.mode === 'band') {
+        const span = this._scrub.startHi - this._scrub.startLo;
+        const delta = u - this._scrub.startVal;
+        const nextLo = Math.max(0, Math.min(1 - span, this._scrub.startLo + delta));
+        this.store.setEdgeRange(nextLo, nextLo + span, { live: true });
+      }
+    });
+
+    track.addEventListener('pointerup', ev => {
+      if (this._scrub && ev.pointerId === this._scrub.pointerId) endScrub(true);
+    });
+    track.addEventListener('pointercancel', () => endScrub(false));
+    track.addEventListener('lostpointercapture', () => endScrub(false));
+
+    const bindHandleKeys = (handle, which) => {
+      handle.tabIndex = 0;
+      handle.setAttribute('aria-valuemin', '0');
+      handle.setAttribute('aria-valuemax', '1');
+      handle.addEventListener('keydown', ev => {
+        const doc = this.store.doc;
+        if (!doc) return;
+        const step = ev.shiftKey ? 0.1 : 0.02;
+        let delta = 0;
+        if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') delta = step;
+        else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') delta = -step;
+        else if (ev.key === 'Home') delta = -1;
+        else if (ev.key === 'End') delta = 1;
+        else return;
+
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (which === 'low') {
+          const nextLo = Math.max(0, Math.min(doc.view.edgeLower + delta, doc.view.edgeUpper - 0.02));
+          this.store.setEdgeRange(nextLo, doc.view.edgeUpper, { markDirty: true });
+        } else {
+          const nextHi = Math.min(1, Math.max(doc.view.edgeUpper + delta, doc.view.edgeLower + 0.02));
+          this.store.setEdgeRange(doc.view.edgeLower, nextHi, { markDirty: true });
+        }
+      });
+    };
+    bindHandleKeys(e.lowHandle, 'low');
+    bindHandleKeys(e.highHandle, 'high');
+  }
+}
+
+class NodePopover {
+  constructor(store) {
+    this.store = store;
+    this._prevFocus = null;
+    this._originalLabel = '';
+    this._committed = false;
+
+    this.els = {
+      root: document.getElementById('node-popover'),
+      name: document.getElementById('popover-name'),
+      swatches: document.getElementById('popover-swatches'),
+      lock: document.getElementById('popover-lock'),
+      close: document.getElementById('popover-close'),
+    };
+
+    this.els.name.maxLength = 64;
+    this._initSwatches();
+    this._bind();
+  }
+
+  isOpen() {
+    return !this.els.root.classList.contains('hidden');
+  }
+
+  _initSwatches() {
+    const container = this.els.swatches;
+    container.textContent = '';
+    for (const color of NODE_COLOR_SWATCHES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch-btn';
+      b.dataset.color = color;
+      b.style.background = color;
+      b.title = color;
+      b.setAttribute('aria-label', `Color ${color}`);
+      container.appendChild(b);
+    }
+    const autoBtn = document.createElement('button');
+    autoBtn.type = 'button';
+    autoBtn.className = 'swatch-auto';
+    autoBtn.dataset.color = '';
+    autoBtn.textContent = 'Auto';
+    autoBtn.title = 'Reset to automatic importance color';
+    container.appendChild(autoBtn);
+  }
+
+  sync() {
+    const idx = this.store.runtime.popoverNodeIndex;
+    const doc = this.store.doc;
+    if (!doc || idx < 0 || idx >= doc.nodes.length) return;
+    const node = doc.nodes[idx];
+    if (document.activeElement !== this.els.name) {
+      this.els.name.value = node.label;
+    }
+    this.els.lock.textContent = node.locked ? 'Unpin Item' : 'Pin Item';
+    for (const btn of this.els.swatches.children) {
+      if (btn.classList.contains('swatch-btn')) {
+        btn.classList.toggle('selected', node.customColor === btn.dataset.color);
+      }
+    }
+  }
+
+  _commitOrRevertName(commit) {
+    const idx = this.store.runtime.popoverNodeIndex;
+    const doc = this.store.doc;
+    if (!doc || idx < 0 || idx >= doc.nodes.length || this._committed) return;
+    this._committed = true;
+    const candidate = this.els.name.value.trim().slice(0, 64);
+    if (commit && candidate && candidate !== this._originalLabel) {
+      this.store.renameItem(idx, candidate, { commit: true });
+    } else if (!commit && this._originalLabel) {
+      this.store.renameItem(idx, this._originalLabel, { commit: false });
+    }
+  }
+
+  open(idx, sx, sy) {
+    const doc = this.store.doc;
+    if (!doc || idx < 0 || idx >= doc.nodes.length) return;
+    if (this.store.runtime.popoverNodeIndex !== -1 && this.store.runtime.popoverNodeIndex !== idx) {
+      this._commitOrRevertName(true);
+    }
+    if (this.store.runtime.popoverNodeIndex === -1) {
+      this._prevFocus = document.activeElement;
+    }
+    this._originalLabel = doc.nodes[idx].label;
+    this._committed = false;
+    this.store.setRuntime({ popoverNodeIndex: idx });
+    this.sync();
+
+    const pop = this.els.root;
+    pop.classList.remove('hidden');
+    const popW = 224;
+    const popH = 165;
+    const left = Math.max(10, Math.min(window.innerWidth - popW - 10, sx + 14));
+    const top = Math.max(44, Math.min(window.innerHeight - popH - 48, sy - 20));
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+    this.els.name.focus();
+    this.els.name.select();
+  }
+
+  close({ commit = true } = {}) {
+    const wasOpen = this.isOpen();
+    if (wasOpen && this.store.runtime.popoverNodeIndex !== -1) {
+      this._commitOrRevertName(commit);
+    }
+    if (this.store.runtime.popoverNodeIndex !== -1) {
+      this.store.setRuntime({ popoverNodeIndex: -1 });
+    }
+    this.els.root.classList.add('hidden');
+    if (wasOpen && this._prevFocus && typeof this._prevFocus.focus === 'function') {
+      this._prevFocus.focus();
+    }
+    this._prevFocus = null;
+  }
+
+  _bind() {
+    const e = this.els;
+    e.swatches.addEventListener('click', ev => {
+      const btn = ev.target.closest('button[data-color]');
+      const idx = this.store.runtime.popoverNodeIndex;
+      if (!btn || idx < 0) return;
+      this.store.setItemColor(idx, btn.dataset.color || null);
+      this.sync();
+    });
+
+    e.name.addEventListener('input', () => {
+      const idx = this.store.runtime.popoverNodeIndex;
+      if (idx < 0) return;
+      const val = e.name.value.trim();
+      if (val) {
+        this._committed = false;
+        this.store.renameItem(idx, val, { commit: false });
+      }
+    });
+
+    e.name.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.close({ commit: true });
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.close({ commit: false });
+      }
+    });
+
+    e.lock.addEventListener('click', () => {
+      const idx = this.store.runtime.popoverNodeIndex;
+      if (idx < 0) return;
+      this.store.setItemPinned(idx);
+      this.sync();
+    });
+
+    e.close.addEventListener('click', () => this.close({ commit: true }));
+  }
+}
+
+// === chrome.js ===
+// Top/bottom chrome, File & Export menus, Help & Settings strip, whisper line,
+// inline filename rename, drag-and-drop/paste, and OS-aware keyboard shortcuts.
+// Self-contained widgets, modals, and async file orchestration live in widgets.js,
+// dialogs.js, and session.js.
+
+
+
 
 function isEditableElement(el) {
   if (!el) return false;
@@ -8490,24 +8823,21 @@ function dataTransferHasFiles(dt) {
 }
 
 class ChromeController {
-  constructor(store, renderer, canvasCtrl, inspector, dialogs, session, spotlightBell) {
+  constructor(store, renderer, canvasCtrl, dialogs, session, spotlightBell) {
     this.store = store;
     this.renderer = renderer;
     this.canvasCtrl = canvasCtrl;
-    this.inspector = inspector;
     this.dialogs = dialogs;
     this.session = session;
     this.spotlightBell = spotlightBell;
 
+    this.scrubber = new LinkScrubber(store);
+    this.popover = new NodePopover(store);
+
     this._whisperTimer = null;
     this._whisperKey = null;
     this._editingTopName = false;
-    this._popoverPrevFocus = null;
-    this._popoverOriginalLabel = '';
-    this._popoverCommitted = false;
-    this._scrub = null;
     this._dragDepth = 0;
-    this._histBars = [];
 
     this.els = {
       topBar: document.querySelector('.top-bar'),
@@ -8548,13 +8878,6 @@ class ChromeController {
       chkLabels: document.getElementById('chk-labels'),
       chkPinnedOnly: document.getElementById('chk-pinned-only'),
       lblPinnedOnly: document.getElementById('lbl-pinned-only'),
-      scrubberLowVal: document.getElementById('scrubber-low-val'),
-      scrubberHighVal: document.getElementById('scrubber-high-val'),
-      scrubberTrack: document.getElementById('scrubber-track'),
-      scrubberHist: document.getElementById('scrubber-hist'),
-      scrubberBand: document.getElementById('scrubber-band'),
-      scrubberLowHandle: document.getElementById('scrubber-low-handle'),
-      scrubberHighHandle: document.getElementById('scrubber-high-handle'),
       btnFit: document.getElementById('btn-fit'),
       btnMute: document.getElementById('btn-mute'),
       whisperLine: document.getElementById('whisper-line'),
@@ -8567,24 +8890,13 @@ class ChromeController {
       btnLoadSample: document.getElementById('btn-load-sample'),
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
       btnWelcomeTemplate: document.getElementById('btn-welcome-template'),
-      nodePopover: document.getElementById('node-popover'),
-      popoverName: document.getElementById('popover-name'),
-      popoverSwatches: document.getElementById('popover-swatches'),
-      popoverLock: document.getElementById('popover-lock'),
-      popoverClose: document.getElementById('popover-close'),
       dropOverlay: document.getElementById('drop-overlay'),
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
-    this.els.popoverName.maxLength = 64;
     this._syncPlatformLabels();
-    this._initScrubberHistogram();
-    this._initPopoverSwatches();
-
     this._bindToolbar();
     this._bindInlineTopRename();
-    this._bindScrubber();
-    this._bindPopover();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
 
@@ -8619,32 +8931,6 @@ class ChromeController {
     }
   }
 
-  _initScrubberHistogram() {
-    const host = this.els.scrubberHist;
-    if (!host) return;
-    host.textContent = '';
-    this._histBars = [];
-    for (let i = 0; i < SCRUBBER_HIST_BINS; i++) {
-      const bar = document.createElement('span');
-      bar.className = 'scrubber-hist-bar';
-      bar.style.height = '0%';
-      host.appendChild(bar);
-      this._histBars.push(bar);
-    }
-  }
-
-  _syncScrubberHistogram() {
-    const doc = this.store.doc;
-    if (!doc || this._histBars.length === 0) return;
-    const { counts, maxCount } = computeEdgeHistogram(doc, SCRUBBER_HIST_BINS, this.store.runtime.visibleMask);
-    for (let i = 0; i < this._histBars.length; i++) {
-      const pct = maxCount > 0 && counts[i] > 0
-        ? Math.max(12, Math.round((counts[i] / maxCount) * 100))
-        : 0;
-      this._histBars[i].style.height = `${pct}%`;
-    }
-  }
-
   getViewportInsets() {
     const e = this.els;
     const top = e.topBar ? Math.ceil(e.topBar.getBoundingClientRect().height) : 36;
@@ -8674,16 +8960,15 @@ class ChromeController {
     if (type === 'camera') return;
 
     if (type === 'scrubber') {
-      // Fast-path during live scrubber drag: update only scrubber readout & handles
-      this._syncScrubberUI();
+      this.scrubber.sync();
       return;
     }
 
     if (type === 'runtime') {
       this._updateTopInfoText();
       this._syncSpotlightControls();
-      if (this.store.runtime.popoverNodeIndex === -1 && !this.els.nodePopover.classList.contains('hidden')) {
-        this.closePopover({ commit: false });
+      if (this.store.runtime.popoverNodeIndex === -1 && this.popover.isOpen()) {
+        this.popover.close({ commit: false });
       }
       return;
     }
@@ -8697,18 +8982,18 @@ class ChromeController {
       this.els.welcomeOverlay.classList.add('hidden');
       this.hideWhisper();
       this._setDocumentActionsEnabled(true);
-      this.closePopover({ commit: false });
+      this.popover.close({ commit: false });
     }
 
     if (type === 'structure' && this.store.runtime.popoverNodeIndex === -1) {
-      this.closePopover({ commit: false });
+      this.popover.close({ commit: false });
     }
 
     this._syncDocChrome();
     if (type === 'load' || type === 'structure' || type === 'scores' || type === 'filter') {
-      this._syncScrubberHistogram();
+      this.scrubber.syncHistogram();
     }
-    this._syncPopoverState();
+    this.popover.sync();
   }
 
   _setDocumentActionsEnabled(enabled) {
@@ -8833,7 +9118,7 @@ class ChromeController {
       : 'Pin at least one item to show pinned only (I)';
 
     document.body.classList.toggle('twilight', v.twilight);
-    this._syncScrubberUI();
+    this.scrubber.sync();
     this._syncSettingsUI();
   }
 
@@ -8848,23 +9133,7 @@ class ChromeController {
     e.settingMinNodeReset?.classList.toggle('hidden', !doc || val === PHYSICS_DEFAULTS.minNodeSize);
   }
 
-  _syncScrubberUI() {
-    const doc = this.store.doc;
-    if (!doc) return;
-    const e = this.els;
-    const lo = doc.view.edgeLower;
-    const hi = doc.view.edgeUpper;
-    e.scrubberLowVal.textContent = lo.toFixed(2);
-    e.scrubberHighVal.textContent = hi.toFixed(2);
-    e.scrubberLowHandle.style.left = `${lo * 100}%`;
-    e.scrubberHighHandle.style.left = `${hi * 100}%`;
-    e.scrubberLowHandle.setAttribute('aria-valuenow', lo.toFixed(2));
-    e.scrubberHighHandle.setAttribute('aria-valuenow', hi.toFixed(2));
-    e.scrubberBand.style.left = `${lo * 100}%`;
-    e.scrubberBand.style.width = `${Math.max(0, (hi - lo) * 100)}%`;
-  }
-
-  // --- Dropdown Menu Management ---
+  // --- Dropdown Menus & Popups ---
   _closeMenus() {
     this.els.fileMenu.classList.add('hidden');
     this.els.exportMenu.classList.add('hidden');
@@ -8879,6 +9148,15 @@ class ChromeController {
       menuEl.classList.remove('hidden');
       btnEl.setAttribute('aria-expanded', 'true');
     }
+  }
+
+  openPopover(idx, sx, sy) {
+    this.popover.open(idx, sx, sy);
+  }
+
+  dismissPopups() {
+    this.popover.close({ commit: true });
+    this._closeMenus();
   }
 
   // --- Whisper Line ---
@@ -8899,11 +9177,6 @@ class ChromeController {
     clearTimeout(this._whisperTimer);
     this._whisperKey = null;
     this.els.whisperLine.classList.add('hidden');
-  }
-
-  dismissPopups() {
-    this.closePopover({ commit: true });
-    this._closeMenus();
   }
 
   // --- Inline Top-Bar Filename Rename ---
@@ -8957,264 +9230,6 @@ class ChromeController {
     });
     // Blur is not a valid transient user activation for showSaveFilePicker in Chromium
     inp.addEventListener('blur', () => finish(true, false));
-  }
-
-  // --- Inline Node Popover (matches sidebar rename: live preview + clean Escape revert) ---
-  _initPopoverSwatches() {
-    const container = this.els.popoverSwatches;
-    container.textContent = '';
-    for (const color of NODE_COLOR_SWATCHES) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'swatch-btn';
-      b.dataset.color = color;
-      b.style.background = color;
-      b.title = color;
-      b.setAttribute('aria-label', `Color ${color}`);
-      container.appendChild(b);
-    }
-    const autoBtn = document.createElement('button');
-    autoBtn.type = 'button';
-    autoBtn.className = 'swatch-auto';
-    autoBtn.dataset.color = '';
-    autoBtn.textContent = 'Auto';
-    autoBtn.title = 'Reset to automatic importance color';
-    container.appendChild(autoBtn);
-  }
-
-  _syncPopoverState() {
-    const idx = this.store.runtime.popoverNodeIndex;
-    const doc = this.store.doc;
-    if (!doc || idx < 0 || idx >= doc.nodes.length) return;
-    const node = doc.nodes[idx];
-    if (document.activeElement !== this.els.popoverName) {
-      this.els.popoverName.value = node.label;
-    }
-    this.els.popoverLock.textContent = node.locked ? 'Unpin Item' : 'Pin Item';
-    for (const btn of this.els.popoverSwatches.children) {
-      if (btn.classList.contains('swatch-btn')) {
-        btn.classList.toggle('selected', node.customColor === btn.dataset.color);
-      }
-    }
-  }
-
-  _commitOrRevertPopoverName(commit) {
-    const idx = this.store.runtime.popoverNodeIndex;
-    const doc = this.store.doc;
-    if (!doc || idx < 0 || idx >= doc.nodes.length || this._popoverCommitted) return;
-    this._popoverCommitted = true;
-    const candidate = this.els.popoverName.value.trim().slice(0, 64);
-    if (commit && candidate && candidate !== this._popoverOriginalLabel) {
-      // Restore original momentarily? No: renameItem(commit: true) records current label cleanly
-      this.store.renameItem(idx, candidate, { commit: true });
-    } else if (!commit && this._popoverOriginalLabel) {
-      this.store.renameItem(idx, this._popoverOriginalLabel, { commit: false });
-    }
-  }
-
-  openPopover(idx, sx, sy) {
-    const doc = this.store.doc;
-    if (!doc || idx < 0 || idx >= doc.nodes.length) return;
-    if (this.store.runtime.popoverNodeIndex !== -1 && this.store.runtime.popoverNodeIndex !== idx) {
-      this._commitOrRevertPopoverName(true);
-    }
-    if (this.store.runtime.popoverNodeIndex === -1) {
-      this._popoverPrevFocus = document.activeElement;
-    }
-    this._popoverOriginalLabel = doc.nodes[idx].label;
-    this._popoverCommitted = false;
-    this.store.setRuntime({ popoverNodeIndex: idx });
-    this._syncPopoverState();
-
-    const pop = this.els.nodePopover;
-    pop.classList.remove('hidden');
-    const popW = 224;
-    const popH = 165;
-    const left = Math.max(10, Math.min(window.innerWidth - popW - 10, sx + 14));
-    const top = Math.max(44, Math.min(window.innerHeight - popH - 48, sy - 20));
-    pop.style.left = `${left}px`;
-    pop.style.top = `${top}px`;
-    this.els.popoverName.focus();
-    this.els.popoverName.select();
-  }
-
-  closePopover({ commit = true } = {}) {
-    const wasOpen = !this.els.nodePopover.classList.contains('hidden');
-    if (wasOpen && this.store.runtime.popoverNodeIndex !== -1) {
-      this._commitOrRevertPopoverName(commit);
-    }
-    if (this.store.runtime.popoverNodeIndex !== -1) {
-      this.store.setRuntime({ popoverNodeIndex: -1 });
-    }
-    this.els.nodePopover.classList.add('hidden');
-    if (wasOpen && this._popoverPrevFocus && typeof this._popoverPrevFocus.focus === 'function') {
-      this._popoverPrevFocus.focus();
-    }
-    this._popoverPrevFocus = null;
-  }
-
-  _bindPopover() {
-    const e = this.els;
-    e.popoverSwatches.addEventListener('click', ev => {
-      const btn = ev.target.closest('button[data-color]');
-      const idx = this.store.runtime.popoverNodeIndex;
-      if (!btn || idx < 0) return;
-      this.store.setItemColor(idx, btn.dataset.color || null);
-      this._syncPopoverState();
-    });
-
-    e.popoverName.addEventListener('input', () => {
-      const idx = this.store.runtime.popoverNodeIndex;
-      if (idx < 0) return;
-      const val = e.popoverName.value.trim();
-      if (val) {
-        this._popoverCommitted = false;
-        this.store.renameItem(idx, val, { commit: false });
-      }
-    });
-
-    e.popoverName.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this.closePopover({ commit: true });
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this.closePopover({ commit: false });
-      }
-    });
-
-    e.popoverLock.addEventListener('click', () => {
-      const idx = this.store.runtime.popoverNodeIndex;
-      if (idx < 0) return;
-      this.store.setItemPinned(idx);
-      this._syncPopoverState();
-    });
-
-    e.popoverClose.addEventListener('click', () => this.closePopover({ commit: true }));
-  }
-
-  // --- Dual-Handle Link Strength Scrubber (fast-path live drag + keyboard accessible) ---
-  _bindScrubber() {
-    const e = this.els;
-    const track = e.scrubberTrack;
-
-    const clientXToUnit = clientX => {
-      const rect = track.getBoundingClientRect();
-      return Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-    };
-
-    const endScrub = commitDirty => {
-      if (!this._scrub) return;
-      this._scrub = null;
-      e.scrubberLowHandle.classList.remove('dragging');
-      e.scrubberHighHandle.classList.remove('dragging');
-      if (this.store.doc) {
-        this.store.setEdgeRange(
-          this.store.doc.view.edgeLower,
-          this.store.doc.view.edgeUpper,
-          { markDirty: commitDirty, live: false }
-        );
-      }
-    };
-
-    e.scrubberLowHandle.addEventListener('pointerdown', ev => {
-      if (!this.store.doc) return;
-      ev.stopPropagation();
-      this._scrub = { mode: 'low', pointerId: ev.pointerId };
-      e.scrubberLowHandle.classList.add('dragging');
-      track.setPointerCapture?.(ev.pointerId);
-    });
-
-    e.scrubberHighHandle.addEventListener('pointerdown', ev => {
-      if (!this.store.doc) return;
-      ev.stopPropagation();
-      this._scrub = { mode: 'high', pointerId: ev.pointerId };
-      e.scrubberHighHandle.classList.add('dragging');
-      track.setPointerCapture?.(ev.pointerId);
-    });
-
-    e.scrubberBand.addEventListener('pointerdown', ev => {
-      const doc = this.store.doc;
-      if (!doc) return;
-      ev.stopPropagation();
-      this._scrub = {
-        mode: 'band',
-        pointerId: ev.pointerId,
-        startVal: clientXToUnit(ev.clientX),
-        startLo: doc.view.edgeLower,
-        startHi: doc.view.edgeUpper,
-      };
-      track.setPointerCapture?.(ev.pointerId);
-    });
-
-    track.addEventListener('pointerdown', ev => {
-      const doc = this.store.doc;
-      if (!doc || this._scrub) return;
-      const u = clientXToUnit(ev.clientX);
-      const dLo = Math.abs(u - doc.view.edgeLower);
-      const dHi = Math.abs(u - doc.view.edgeUpper);
-      const mode = dLo <= dHi ? 'low' : 'high';
-      this._scrub = { mode, pointerId: ev.pointerId };
-      if (mode === 'low') {
-        this.store.setEdgeRange(Math.min(u, doc.view.edgeUpper - 0.02), doc.view.edgeUpper, { live: true });
-      } else {
-        this.store.setEdgeRange(doc.view.edgeLower, Math.max(u, doc.view.edgeLower + 0.02), { live: true });
-      }
-      track.setPointerCapture?.(ev.pointerId);
-    });
-
-    track.addEventListener('pointermove', ev => {
-      const doc = this.store.doc;
-      if (!doc || !this._scrub || ev.pointerId !== this._scrub.pointerId) return;
-      const u = clientXToUnit(ev.clientX);
-      if (this._scrub.mode === 'low') {
-        this.store.setEdgeRange(Math.max(0, Math.min(u, doc.view.edgeUpper - 0.02)), doc.view.edgeUpper, { live: true });
-      } else if (this._scrub.mode === 'high') {
-        this.store.setEdgeRange(doc.view.edgeLower, Math.min(1, Math.max(u, doc.view.edgeLower + 0.02)), { live: true });
-      } else if (this._scrub.mode === 'band') {
-        const span = this._scrub.startHi - this._scrub.startLo;
-        const delta = u - this._scrub.startVal;
-        const nextLo = Math.max(0, Math.min(1 - span, this._scrub.startLo + delta));
-        this.store.setEdgeRange(nextLo, nextLo + span, { live: true });
-      }
-    });
-
-    track.addEventListener('pointerup', ev => {
-      if (this._scrub && ev.pointerId === this._scrub.pointerId) endScrub(true);
-    });
-    track.addEventListener('pointercancel', () => endScrub(false));
-    track.addEventListener('lostpointercapture', () => endScrub(false));
-
-    const bindHandleKeys = (handle, which) => {
-      handle.tabIndex = 0;
-      handle.setAttribute('aria-valuemin', '0');
-      handle.setAttribute('aria-valuemax', '1');
-      handle.addEventListener('keydown', ev => {
-        const doc = this.store.doc;
-        if (!doc) return;
-        const step = ev.shiftKey ? 0.1 : 0.02;
-        let delta = 0;
-        if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') delta = step;
-        else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') delta = -step;
-        else if (ev.key === 'Home') delta = -1;
-        else if (ev.key === 'End') delta = 1;
-        else return;
-
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (which === 'low') {
-          const nextLo = Math.max(0, Math.min(doc.view.edgeLower + delta, doc.view.edgeUpper - 0.02));
-          this.store.setEdgeRange(nextLo, doc.view.edgeUpper, { markDirty: true });
-        } else {
-          const nextHi = Math.min(1, Math.max(doc.view.edgeUpper + delta, doc.view.edgeLower + 0.02));
-          this.store.setEdgeRange(doc.view.edgeLower, nextHi, { markDirty: true });
-        }
-      });
-    };
-    bindHandleKeys(e.scrubberLowHandle, 'low');
-    bindHandleKeys(e.scrubberHighHandle, 'high');
   }
 
   toggleScores() {
@@ -9343,13 +9358,11 @@ class ChromeController {
 
     e.settingMinNodeSize?.addEventListener('input', () => {
       if (!this.store.doc) return;
-      const val = Number(e.settingMinNodeSize.value);
-      this.store.setView({ minNodeSize: val }, { markDirty: false });
+      this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: false });
     });
     e.settingMinNodeSize?.addEventListener('change', () => {
       if (!this.store.doc) return;
-      const val = Number(e.settingMinNodeSize.value);
-      this.store.setView({ minNodeSize: val }, { markDirty: true });
+      this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: true });
     });
     e.settingMinNodeReset?.addEventListener('click', () => {
       if (!this.store.doc) return;
@@ -9399,7 +9412,7 @@ class ChromeController {
 
       if (ev.key === 'Escape') {
         if (this.dialogs.handleEscape()) return;
-        if (this.store.runtime.popoverNodeIndex !== -1) { this.closePopover({ commit: false }); return; }
+        if (this.store.runtime.popoverNodeIndex !== -1) { this.popover.close({ commit: false }); return; }
         if (!e.fileMenu.classList.contains('hidden') || !e.exportMenu.classList.contains('hidden')) {
           this._closeMenus();
           return;
@@ -9465,7 +9478,7 @@ class ChromeController {
       const doc = this.store.doc;
       if (!doc) return;
 
-      // Manual Spotlight walk with Left/Right arrows (works anytime a study is open)
+      // Silent manual Spotlight walk with Left/Right arrows (works anytime a study is open)
       if (k === 'arrowright' || k === 'arrowleft') {
         ev.preventDefault();
         this.canvasCtrl.stepSpotlight(k === 'arrowright' ? 1 : -1);
@@ -9588,7 +9601,6 @@ function bootApp() {
     getInsets: () => chrome ? chrome.getViewportInsets() : { top: 36, right: 0, bottom: 38, left: 0 },
     onOpenPopover: (idx, x, y) => chrome?.openPopover(idx, x, y),
     onDismissPopups: () => chrome?.dismissPopups(),
-    onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
   });
 
   const session = new SessionController(store, dialogs, {
@@ -9597,7 +9609,7 @@ function bootApp() {
     onAfterNew: () => inspector.focusFirstItem(),
   });
 
-  chrome = new ChromeController(store, renderer, canvasCtrl, inspector, dialogs, session, spotlightBell);
+  chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, spotlightBell);
 
   // Debounced sessionStorage reload-recovery persistence
   let recoveryTimer = null;

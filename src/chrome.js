@@ -1,10 +1,9 @@
-// Top/bottom chrome, File & Export menus, dual-handle Link Strength scrubber with
-// live score histogram, inline node popover, whisper line, drag-and-drop/paste,
-// and keyboard shortcuts. Modal dialogs and async file/import orchestration live
-// in dialogs.js and session.js.
+// Top/bottom chrome, File & Export menus, Help & Settings strip, whisper line,
+// inline filename rename, drag-and-drop/paste, and OS-aware keyboard shortcuts.
+// Self-contained widgets, modals, and async file orchestration live in widgets.js,
+// dialogs.js, and session.js.
 
-import { APP_CONFIG, NODE_COLOR_SWATCHES, PHYSICS_DEFAULTS } from './config.js';
-import { computeEdgeHistogram } from './document.js';
+import { APP_CONFIG, PHYSICS_DEFAULTS } from './config.js';
 import {
   supportsInPlaceSaving,
   sanitizeProjectFilename,
@@ -17,8 +16,7 @@ import {
   exportXlsx,
   exportBlankTemplateCsv,
 } from './exporter.js';
-
-const SCRUBBER_HIST_BINS = 16;
+import { LinkScrubber, NodePopover } from './widgets.js';
 
 function isEditableElement(el) {
   if (!el) return false;
@@ -55,24 +53,21 @@ function dataTransferHasFiles(dt) {
 }
 
 export class ChromeController {
-  constructor(store, renderer, canvasCtrl, inspector, dialogs, session, spotlightBell) {
+  constructor(store, renderer, canvasCtrl, dialogs, session, spotlightBell) {
     this.store = store;
     this.renderer = renderer;
     this.canvasCtrl = canvasCtrl;
-    this.inspector = inspector;
     this.dialogs = dialogs;
     this.session = session;
     this.spotlightBell = spotlightBell;
 
+    this.scrubber = new LinkScrubber(store);
+    this.popover = new NodePopover(store);
+
     this._whisperTimer = null;
     this._whisperKey = null;
     this._editingTopName = false;
-    this._popoverPrevFocus = null;
-    this._popoverOriginalLabel = '';
-    this._popoverCommitted = false;
-    this._scrub = null;
     this._dragDepth = 0;
-    this._histBars = [];
 
     this.els = {
       topBar: document.querySelector('.top-bar'),
@@ -113,13 +108,6 @@ export class ChromeController {
       chkLabels: document.getElementById('chk-labels'),
       chkPinnedOnly: document.getElementById('chk-pinned-only'),
       lblPinnedOnly: document.getElementById('lbl-pinned-only'),
-      scrubberLowVal: document.getElementById('scrubber-low-val'),
-      scrubberHighVal: document.getElementById('scrubber-high-val'),
-      scrubberTrack: document.getElementById('scrubber-track'),
-      scrubberHist: document.getElementById('scrubber-hist'),
-      scrubberBand: document.getElementById('scrubber-band'),
-      scrubberLowHandle: document.getElementById('scrubber-low-handle'),
-      scrubberHighHandle: document.getElementById('scrubber-high-handle'),
       btnFit: document.getElementById('btn-fit'),
       btnMute: document.getElementById('btn-mute'),
       whisperLine: document.getElementById('whisper-line'),
@@ -132,24 +120,13 @@ export class ChromeController {
       btnLoadSample: document.getElementById('btn-load-sample'),
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
       btnWelcomeTemplate: document.getElementById('btn-welcome-template'),
-      nodePopover: document.getElementById('node-popover'),
-      popoverName: document.getElementById('popover-name'),
-      popoverSwatches: document.getElementById('popover-swatches'),
-      popoverLock: document.getElementById('popover-lock'),
-      popoverClose: document.getElementById('popover-close'),
       dropOverlay: document.getElementById('drop-overlay'),
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
-    this.els.popoverName.maxLength = 64;
     this._syncPlatformLabels();
-    this._initScrubberHistogram();
-    this._initPopoverSwatches();
-
     this._bindToolbar();
     this._bindInlineTopRename();
-    this._bindScrubber();
-    this._bindPopover();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
 
@@ -184,32 +161,6 @@ export class ChromeController {
     }
   }
 
-  _initScrubberHistogram() {
-    const host = this.els.scrubberHist;
-    if (!host) return;
-    host.textContent = '';
-    this._histBars = [];
-    for (let i = 0; i < SCRUBBER_HIST_BINS; i++) {
-      const bar = document.createElement('span');
-      bar.className = 'scrubber-hist-bar';
-      bar.style.height = '0%';
-      host.appendChild(bar);
-      this._histBars.push(bar);
-    }
-  }
-
-  _syncScrubberHistogram() {
-    const doc = this.store.doc;
-    if (!doc || this._histBars.length === 0) return;
-    const { counts, maxCount } = computeEdgeHistogram(doc, SCRUBBER_HIST_BINS, this.store.runtime.visibleMask);
-    for (let i = 0; i < this._histBars.length; i++) {
-      const pct = maxCount > 0 && counts[i] > 0
-        ? Math.max(12, Math.round((counts[i] / maxCount) * 100))
-        : 0;
-      this._histBars[i].style.height = `${pct}%`;
-    }
-  }
-
   getViewportInsets() {
     const e = this.els;
     const top = e.topBar ? Math.ceil(e.topBar.getBoundingClientRect().height) : 36;
@@ -239,16 +190,15 @@ export class ChromeController {
     if (type === 'camera') return;
 
     if (type === 'scrubber') {
-      // Fast-path during live scrubber drag: update only scrubber readout & handles
-      this._syncScrubberUI();
+      this.scrubber.sync();
       return;
     }
 
     if (type === 'runtime') {
       this._updateTopInfoText();
       this._syncSpotlightControls();
-      if (this.store.runtime.popoverNodeIndex === -1 && !this.els.nodePopover.classList.contains('hidden')) {
-        this.closePopover({ commit: false });
+      if (this.store.runtime.popoverNodeIndex === -1 && this.popover.isOpen()) {
+        this.popover.close({ commit: false });
       }
       return;
     }
@@ -262,18 +212,18 @@ export class ChromeController {
       this.els.welcomeOverlay.classList.add('hidden');
       this.hideWhisper();
       this._setDocumentActionsEnabled(true);
-      this.closePopover({ commit: false });
+      this.popover.close({ commit: false });
     }
 
     if (type === 'structure' && this.store.runtime.popoverNodeIndex === -1) {
-      this.closePopover({ commit: false });
+      this.popover.close({ commit: false });
     }
 
     this._syncDocChrome();
     if (type === 'load' || type === 'structure' || type === 'scores' || type === 'filter') {
-      this._syncScrubberHistogram();
+      this.scrubber.syncHistogram();
     }
-    this._syncPopoverState();
+    this.popover.sync();
   }
 
   _setDocumentActionsEnabled(enabled) {
@@ -398,7 +348,7 @@ export class ChromeController {
       : 'Pin at least one item to show pinned only (I)';
 
     document.body.classList.toggle('twilight', v.twilight);
-    this._syncScrubberUI();
+    this.scrubber.sync();
     this._syncSettingsUI();
   }
 
@@ -413,23 +363,7 @@ export class ChromeController {
     e.settingMinNodeReset?.classList.toggle('hidden', !doc || val === PHYSICS_DEFAULTS.minNodeSize);
   }
 
-  _syncScrubberUI() {
-    const doc = this.store.doc;
-    if (!doc) return;
-    const e = this.els;
-    const lo = doc.view.edgeLower;
-    const hi = doc.view.edgeUpper;
-    e.scrubberLowVal.textContent = lo.toFixed(2);
-    e.scrubberHighVal.textContent = hi.toFixed(2);
-    e.scrubberLowHandle.style.left = `${lo * 100}%`;
-    e.scrubberHighHandle.style.left = `${hi * 100}%`;
-    e.scrubberLowHandle.setAttribute('aria-valuenow', lo.toFixed(2));
-    e.scrubberHighHandle.setAttribute('aria-valuenow', hi.toFixed(2));
-    e.scrubberBand.style.left = `${lo * 100}%`;
-    e.scrubberBand.style.width = `${Math.max(0, (hi - lo) * 100)}%`;
-  }
-
-  // --- Dropdown Menu Management ---
+  // --- Dropdown Menus & Popups ---
   _closeMenus() {
     this.els.fileMenu.classList.add('hidden');
     this.els.exportMenu.classList.add('hidden');
@@ -444,6 +378,15 @@ export class ChromeController {
       menuEl.classList.remove('hidden');
       btnEl.setAttribute('aria-expanded', 'true');
     }
+  }
+
+  openPopover(idx, sx, sy) {
+    this.popover.open(idx, sx, sy);
+  }
+
+  dismissPopups() {
+    this.popover.close({ commit: true });
+    this._closeMenus();
   }
 
   // --- Whisper Line ---
@@ -464,11 +407,6 @@ export class ChromeController {
     clearTimeout(this._whisperTimer);
     this._whisperKey = null;
     this.els.whisperLine.classList.add('hidden');
-  }
-
-  dismissPopups() {
-    this.closePopover({ commit: true });
-    this._closeMenus();
   }
 
   // --- Inline Top-Bar Filename Rename ---
@@ -522,264 +460,6 @@ export class ChromeController {
     });
     // Blur is not a valid transient user activation for showSaveFilePicker in Chromium
     inp.addEventListener('blur', () => finish(true, false));
-  }
-
-  // --- Inline Node Popover (matches sidebar rename: live preview + clean Escape revert) ---
-  _initPopoverSwatches() {
-    const container = this.els.popoverSwatches;
-    container.textContent = '';
-    for (const color of NODE_COLOR_SWATCHES) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'swatch-btn';
-      b.dataset.color = color;
-      b.style.background = color;
-      b.title = color;
-      b.setAttribute('aria-label', `Color ${color}`);
-      container.appendChild(b);
-    }
-    const autoBtn = document.createElement('button');
-    autoBtn.type = 'button';
-    autoBtn.className = 'swatch-auto';
-    autoBtn.dataset.color = '';
-    autoBtn.textContent = 'Auto';
-    autoBtn.title = 'Reset to automatic importance color';
-    container.appendChild(autoBtn);
-  }
-
-  _syncPopoverState() {
-    const idx = this.store.runtime.popoverNodeIndex;
-    const doc = this.store.doc;
-    if (!doc || idx < 0 || idx >= doc.nodes.length) return;
-    const node = doc.nodes[idx];
-    if (document.activeElement !== this.els.popoverName) {
-      this.els.popoverName.value = node.label;
-    }
-    this.els.popoverLock.textContent = node.locked ? 'Unpin Item' : 'Pin Item';
-    for (const btn of this.els.popoverSwatches.children) {
-      if (btn.classList.contains('swatch-btn')) {
-        btn.classList.toggle('selected', node.customColor === btn.dataset.color);
-      }
-    }
-  }
-
-  _commitOrRevertPopoverName(commit) {
-    const idx = this.store.runtime.popoverNodeIndex;
-    const doc = this.store.doc;
-    if (!doc || idx < 0 || idx >= doc.nodes.length || this._popoverCommitted) return;
-    this._popoverCommitted = true;
-    const candidate = this.els.popoverName.value.trim().slice(0, 64);
-    if (commit && candidate && candidate !== this._popoverOriginalLabel) {
-      // Restore original momentarily? No: renameItem(commit: true) records current label cleanly
-      this.store.renameItem(idx, candidate, { commit: true });
-    } else if (!commit && this._popoverOriginalLabel) {
-      this.store.renameItem(idx, this._popoverOriginalLabel, { commit: false });
-    }
-  }
-
-  openPopover(idx, sx, sy) {
-    const doc = this.store.doc;
-    if (!doc || idx < 0 || idx >= doc.nodes.length) return;
-    if (this.store.runtime.popoverNodeIndex !== -1 && this.store.runtime.popoverNodeIndex !== idx) {
-      this._commitOrRevertPopoverName(true);
-    }
-    if (this.store.runtime.popoverNodeIndex === -1) {
-      this._popoverPrevFocus = document.activeElement;
-    }
-    this._popoverOriginalLabel = doc.nodes[idx].label;
-    this._popoverCommitted = false;
-    this.store.setRuntime({ popoverNodeIndex: idx });
-    this._syncPopoverState();
-
-    const pop = this.els.nodePopover;
-    pop.classList.remove('hidden');
-    const popW = 224;
-    const popH = 165;
-    const left = Math.max(10, Math.min(window.innerWidth - popW - 10, sx + 14));
-    const top = Math.max(44, Math.min(window.innerHeight - popH - 48, sy - 20));
-    pop.style.left = `${left}px`;
-    pop.style.top = `${top}px`;
-    this.els.popoverName.focus();
-    this.els.popoverName.select();
-  }
-
-  closePopover({ commit = true } = {}) {
-    const wasOpen = !this.els.nodePopover.classList.contains('hidden');
-    if (wasOpen && this.store.runtime.popoverNodeIndex !== -1) {
-      this._commitOrRevertPopoverName(commit);
-    }
-    if (this.store.runtime.popoverNodeIndex !== -1) {
-      this.store.setRuntime({ popoverNodeIndex: -1 });
-    }
-    this.els.nodePopover.classList.add('hidden');
-    if (wasOpen && this._popoverPrevFocus && typeof this._popoverPrevFocus.focus === 'function') {
-      this._popoverPrevFocus.focus();
-    }
-    this._popoverPrevFocus = null;
-  }
-
-  _bindPopover() {
-    const e = this.els;
-    e.popoverSwatches.addEventListener('click', ev => {
-      const btn = ev.target.closest('button[data-color]');
-      const idx = this.store.runtime.popoverNodeIndex;
-      if (!btn || idx < 0) return;
-      this.store.setItemColor(idx, btn.dataset.color || null);
-      this._syncPopoverState();
-    });
-
-    e.popoverName.addEventListener('input', () => {
-      const idx = this.store.runtime.popoverNodeIndex;
-      if (idx < 0) return;
-      const val = e.popoverName.value.trim();
-      if (val) {
-        this._popoverCommitted = false;
-        this.store.renameItem(idx, val, { commit: false });
-      }
-    });
-
-    e.popoverName.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this.closePopover({ commit: true });
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this.closePopover({ commit: false });
-      }
-    });
-
-    e.popoverLock.addEventListener('click', () => {
-      const idx = this.store.runtime.popoverNodeIndex;
-      if (idx < 0) return;
-      this.store.setItemPinned(idx);
-      this._syncPopoverState();
-    });
-
-    e.popoverClose.addEventListener('click', () => this.closePopover({ commit: true }));
-  }
-
-  // --- Dual-Handle Link Strength Scrubber (fast-path live drag + keyboard accessible) ---
-  _bindScrubber() {
-    const e = this.els;
-    const track = e.scrubberTrack;
-
-    const clientXToUnit = clientX => {
-      const rect = track.getBoundingClientRect();
-      return Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-    };
-
-    const endScrub = commitDirty => {
-      if (!this._scrub) return;
-      this._scrub = null;
-      e.scrubberLowHandle.classList.remove('dragging');
-      e.scrubberHighHandle.classList.remove('dragging');
-      if (this.store.doc) {
-        this.store.setEdgeRange(
-          this.store.doc.view.edgeLower,
-          this.store.doc.view.edgeUpper,
-          { markDirty: commitDirty, live: false }
-        );
-      }
-    };
-
-    e.scrubberLowHandle.addEventListener('pointerdown', ev => {
-      if (!this.store.doc) return;
-      ev.stopPropagation();
-      this._scrub = { mode: 'low', pointerId: ev.pointerId };
-      e.scrubberLowHandle.classList.add('dragging');
-      track.setPointerCapture?.(ev.pointerId);
-    });
-
-    e.scrubberHighHandle.addEventListener('pointerdown', ev => {
-      if (!this.store.doc) return;
-      ev.stopPropagation();
-      this._scrub = { mode: 'high', pointerId: ev.pointerId };
-      e.scrubberHighHandle.classList.add('dragging');
-      track.setPointerCapture?.(ev.pointerId);
-    });
-
-    e.scrubberBand.addEventListener('pointerdown', ev => {
-      const doc = this.store.doc;
-      if (!doc) return;
-      ev.stopPropagation();
-      this._scrub = {
-        mode: 'band',
-        pointerId: ev.pointerId,
-        startVal: clientXToUnit(ev.clientX),
-        startLo: doc.view.edgeLower,
-        startHi: doc.view.edgeUpper,
-      };
-      track.setPointerCapture?.(ev.pointerId);
-    });
-
-    track.addEventListener('pointerdown', ev => {
-      const doc = this.store.doc;
-      if (!doc || this._scrub) return;
-      const u = clientXToUnit(ev.clientX);
-      const dLo = Math.abs(u - doc.view.edgeLower);
-      const dHi = Math.abs(u - doc.view.edgeUpper);
-      const mode = dLo <= dHi ? 'low' : 'high';
-      this._scrub = { mode, pointerId: ev.pointerId };
-      if (mode === 'low') {
-        this.store.setEdgeRange(Math.min(u, doc.view.edgeUpper - 0.02), doc.view.edgeUpper, { live: true });
-      } else {
-        this.store.setEdgeRange(doc.view.edgeLower, Math.max(u, doc.view.edgeLower + 0.02), { live: true });
-      }
-      track.setPointerCapture?.(ev.pointerId);
-    });
-
-    track.addEventListener('pointermove', ev => {
-      const doc = this.store.doc;
-      if (!doc || !this._scrub || ev.pointerId !== this._scrub.pointerId) return;
-      const u = clientXToUnit(ev.clientX);
-      if (this._scrub.mode === 'low') {
-        this.store.setEdgeRange(Math.max(0, Math.min(u, doc.view.edgeUpper - 0.02)), doc.view.edgeUpper, { live: true });
-      } else if (this._scrub.mode === 'high') {
-        this.store.setEdgeRange(doc.view.edgeLower, Math.min(1, Math.max(u, doc.view.edgeLower + 0.02)), { live: true });
-      } else if (this._scrub.mode === 'band') {
-        const span = this._scrub.startHi - this._scrub.startLo;
-        const delta = u - this._scrub.startVal;
-        const nextLo = Math.max(0, Math.min(1 - span, this._scrub.startLo + delta));
-        this.store.setEdgeRange(nextLo, nextLo + span, { live: true });
-      }
-    });
-
-    track.addEventListener('pointerup', ev => {
-      if (this._scrub && ev.pointerId === this._scrub.pointerId) endScrub(true);
-    });
-    track.addEventListener('pointercancel', () => endScrub(false));
-    track.addEventListener('lostpointercapture', () => endScrub(false));
-
-    const bindHandleKeys = (handle, which) => {
-      handle.tabIndex = 0;
-      handle.setAttribute('aria-valuemin', '0');
-      handle.setAttribute('aria-valuemax', '1');
-      handle.addEventListener('keydown', ev => {
-        const doc = this.store.doc;
-        if (!doc) return;
-        const step = ev.shiftKey ? 0.1 : 0.02;
-        let delta = 0;
-        if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') delta = step;
-        else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') delta = -step;
-        else if (ev.key === 'Home') delta = -1;
-        else if (ev.key === 'End') delta = 1;
-        else return;
-
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (which === 'low') {
-          const nextLo = Math.max(0, Math.min(doc.view.edgeLower + delta, doc.view.edgeUpper - 0.02));
-          this.store.setEdgeRange(nextLo, doc.view.edgeUpper, { markDirty: true });
-        } else {
-          const nextHi = Math.min(1, Math.max(doc.view.edgeUpper + delta, doc.view.edgeLower + 0.02));
-          this.store.setEdgeRange(doc.view.edgeLower, nextHi, { markDirty: true });
-        }
-      });
-    };
-    bindHandleKeys(e.scrubberLowHandle, 'low');
-    bindHandleKeys(e.scrubberHighHandle, 'high');
   }
 
   toggleScores() {
@@ -908,13 +588,11 @@ export class ChromeController {
 
     e.settingMinNodeSize?.addEventListener('input', () => {
       if (!this.store.doc) return;
-      const val = Number(e.settingMinNodeSize.value);
-      this.store.setView({ minNodeSize: val }, { markDirty: false });
+      this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: false });
     });
     e.settingMinNodeSize?.addEventListener('change', () => {
       if (!this.store.doc) return;
-      const val = Number(e.settingMinNodeSize.value);
-      this.store.setView({ minNodeSize: val }, { markDirty: true });
+      this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: true });
     });
     e.settingMinNodeReset?.addEventListener('click', () => {
       if (!this.store.doc) return;
@@ -964,7 +642,7 @@ export class ChromeController {
 
       if (ev.key === 'Escape') {
         if (this.dialogs.handleEscape()) return;
-        if (this.store.runtime.popoverNodeIndex !== -1) { this.closePopover({ commit: false }); return; }
+        if (this.store.runtime.popoverNodeIndex !== -1) { this.popover.close({ commit: false }); return; }
         if (!e.fileMenu.classList.contains('hidden') || !e.exportMenu.classList.contains('hidden')) {
           this._closeMenus();
           return;
@@ -1030,7 +708,7 @@ export class ChromeController {
       const doc = this.store.doc;
       if (!doc) return;
 
-      // Manual Spotlight walk with Left/Right arrows (works anytime a study is open)
+      // Silent manual Spotlight walk with Left/Right arrows (works anytime a study is open)
       if (k === 'arrowright' || k === 'arrowleft') {
         ev.preventDefault();
         this.canvasCtrl.stepSpotlight(k === 'arrowright' ? 1 : -1);

@@ -13,14 +13,8 @@ export const APP_CONFIG = {
   maxInlineEditorItems: 30,
 };
 
-// Warm studio UI palette carried forward from Network_Explorer_1_0.java
+// Canvas & export background/neutral colors (UI chrome colors live in styles.css)
 export const PALETTE = {
-  satinLinen: '#E8E3D8',
-  westar: '#D4CFC5',
-  grayNickel: '#BCB8AF',
-  darkGray: '#565655',
-  bokraaGray: '#292726',
-  tiara: '#BAC1BE',
   lightBg: '#FFFFFF',
   twilightStops: [
     [0.0, '#161A24'],  // calm deep twilight sky

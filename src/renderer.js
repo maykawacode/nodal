@@ -8,6 +8,8 @@ import {
   getNodeDiameter,
   getNodeRgb,
   getThemeVisuals,
+  hasVisiblePinnedNode,
+  fillFocusKeepMask,
   scoreToEdgeWeight,
 } from './visuals.js';
 
@@ -153,6 +155,7 @@ export class CanvasRenderer {
     this._neutralBuckets = Array.from({ length: EDGE_WIDTH_BUCKETS }, () => []);
     this._hiEdges = [];
     this._hoverEdges = [];
+    this._focusIndices = [];
     this._focusKeep = new Uint8Array(0);
     this._placedLabels = [];
   }
@@ -239,7 +242,6 @@ export class CanvasRenderer {
     physics,
     runtime,
     {
-      isInteracting = false,
       hoverNodeIdx = null,
       hoverMix = 1,
       focusDimMix = null,
@@ -289,42 +291,27 @@ export class CanvasRenderer {
     // Committed focus (Spotlight tour/walk, pinned items, or active mousedown/drag) dims unrelated nodes ~30%
     // while leaving neutral gray links untouched. During Spotlight, the spotlight beam takes exclusive stage
     // so cycling through pinned nodes visibly highlights them just like every other node.
-    let hasCommittedFocus = isSpotlightActive || (draggingIdx >= 0 && draggingIdx < n);
-    if (!hasCommittedFocus) {
-      for (let i = 0; i < n; i++) {
-        if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) {
-          hasCommittedFocus = true;
-          break;
-        }
-      }
-    }
+    const hasCommittedFocus =
+      isSpotlightActive ||
+      (draggingIdx >= 0 && draggingIdx < n) ||
+      hasVisiblePinnedNode(doc, visibleMask);
     const effDimMix = focusDimMix !== null
       ? Math.max(0, Math.min(1, focusDimMix))
       : (hasCommittedFocus ? 1 : 0);
 
     // Build O(degree) keep mask for nodes that stay at 100% clarity
     if (effDimMix > 0.005) {
-      if (this._focusKeep.length < n) this._focusKeep = new Uint8Array(n);
-      this._focusKeep.fill(0, 0, n);
-      const markNeighborhood = idx => {
-        if (idx < 0 || idx >= n) return;
-        this._focusKeep[idx] = 1;
-        const links = doc.nodes[idx].links || [];
-        for (let i = 0; i < links.length; i++) {
-          const l = links[i];
-          if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
-            this._focusKeep[l.target] = 1;
-          }
-        }
-      };
+      const focusList = this._focusIndices;
+      focusList.length = 0;
       if (isSpotlightActive) {
-        markNeighborhood(animateIdx);
+        focusList.push(animateIdx);
       } else {
         for (let i = 0; i < n; i++) {
-          if (doc.nodes[i].locked) markNeighborhood(i);
+          if (doc.nodes[i].locked) focusList.push(i);
         }
-        if (draggingIdx >= 0 && draggingIdx < n) markNeighborhood(draggingIdx);
+        if (draggingIdx >= 0 && draggingIdx < n) focusList.push(draggingIdx);
       }
+      this._focusKeep = fillFocusKeepMask(doc, focusList, this._focusKeep);
       if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
       if (editorFocusIdx >= 0 && editorFocusIdx < n) this._focusKeep[editorFocusIdx] = 1;
       if (editorPairIdx >= 0 && editorPairIdx < n) this._focusKeep[editorPairIdx] = 1;

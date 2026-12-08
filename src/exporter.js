@@ -7,6 +7,8 @@ import {
   getNodeDiameter,
   getNodeHex,
   getThemeVisuals,
+  hasVisiblePinnedNode,
+  fillFocusKeepMask,
   lerpHex,
   scoreToEdgeWeight,
 } from './visuals.js';
@@ -121,19 +123,15 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
     );
   }
 
-  // Nodes (matches Canvas2D: 2x selected border on pinned items, ~30% calm dim on unrelated nodes when pinned, no radial glow)
-  const hasPinned = doc.nodes.some((nd, idx) => nd.locked && (!visibleMask || visibleMask[idx]));
-  const focusKeep = new Uint8Array(doc.nodes.length);
+  // Nodes (matches Canvas2D via shared visuals.js helpers)
+  const hasPinned = hasVisiblePinnedNode(doc, visibleMask);
+  let focusKeep = null;
   if (hasPinned) {
+    const pinnedIndices = [];
     for (let i = 0; i < doc.nodes.length; i++) {
-      if (!doc.nodes[i].locked) continue;
-      focusKeep[i] = 1;
-      for (const l of doc.nodes[i].links || []) {
-        if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
-          focusKeep[l.target] = 1;
-        }
-      }
+      if (doc.nodes[i].locked) pinnedIndices.push(i);
     }
+    focusKeep = fillFocusKeepMask(doc, pinnedIndices);
   }
 
   if (view.showNodes) {
@@ -207,7 +205,7 @@ export function exportPng(canvas, baseName, isTwilight = false, { doc = null, ph
       doc,
       physics,
       { draggingIndex: -1, hoveredIndex: -1, animateIndex: -1, editorFocusIndex: -1, editorPairIndex: -1, visibleMask },
-      { isInteracting: false, targetCtx: ctx, targetView: framedView, targetWidth: cssW, targetHeight: cssH, targetDpr: dpr }
+      { targetCtx: ctx, targetView: framedView, targetWidth: cssW, targetHeight: cssH, targetDpr: dpr }
     );
   } else {
     ctx.drawImage(canvas, 0, 0);

@@ -22,15 +22,15 @@ const COPY_HINT = 'Use File › Download a Copy to keep your work.';
 
 // --- Pure Filename Helpers (Zero DOM, Unit-Testable) ---
 
-export function isProjectFilename(name) {
+function isProjectFilename(name) {
   return /\.(nodal|json)$/i.test(String(name || '').trim());
 }
 
-export function isExcelFilename(name) {
+function isExcelFilename(name) {
   return /\.xlsx$/i.test(String(name || '').trim());
 }
 
-export function isLegacyXlsFilename(name) {
+function isLegacyXlsFilename(name) {
   return /\.xls$/i.test(String(name || '').trim());
 }
 
@@ -82,7 +82,7 @@ export function suggestProjectFilename(baseName) {
 
 // --- Capability Detection & Memory-Only Handle State ---
 
-export function detectInPlaceSaving() {
+function detectInPlaceSaving() {
   return (
     typeof window !== 'undefined' &&
     typeof window.showOpenFilePicker === 'function' &&
@@ -102,19 +102,11 @@ export function clearActiveHandle() {
   activeSaveHandle = null;
 }
 
-export function hasActiveHandle() {
-  return activeSaveHandle !== null;
-}
-
-export function getActiveHandleName() {
-  return activeSaveHandle ? activeSaveHandle.name : null;
-}
-
 export function suggestSaveName(name) {
   pendingSuggestedSaveName = name || null;
 }
 
-export function takeSuggestedSaveName(fallback) {
+function takeSuggestedSaveName(fallback) {
   const chosen = pendingSuggestedSaveName || fallback;
   pendingSuggestedSaveName = null;
   return chosen;
@@ -218,7 +210,7 @@ export function downloadBlob(filename, content, mimeType = 'application/octet-st
  * Open the native OS Save File dialog (secure contexts with File System Access API).
  * Returns the chosen writable handle, or null if the user cancelled.
  */
-export async function chooseSaveTarget(suggestedName) {
+async function chooseSaveTarget(suggestedName) {
   try {
     return await window.showSaveFilePicker({
       suggestedName,
@@ -239,7 +231,7 @@ export async function chooseSaveTarget(suggestedName) {
  * Write UTF-8 text to a writable file handle and resolve ONLY after writable.close()
  * commits the data to disk. Any failure rejects so the caller never marks the doc saved.
  */
-export async function writeToHandle(handle, jsonText) {
+async function writeToHandle(handle, jsonText) {
   try {
     if (handle.queryPermission && (await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
       if ((await handle.requestPermission?.({ mode: 'readwrite' })) !== 'granted') {
@@ -333,13 +325,5 @@ export function readRecoverySnapshot() {
     return env;
   } catch {
     return null;
-  }
-}
-
-export function clearRecoverySnapshot() {
-  try {
-    window.sessionStorage.removeItem(RECOVERY_KEY);
-  } catch {
-    // Ignore storage errors
   }
 }
