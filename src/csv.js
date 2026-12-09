@@ -5,7 +5,7 @@
 /**
  * Detect whether delimited text is tab-separated (e.g., pasted from Excel) or comma-separated.
  */
-export function detectDelimiter(text) {
+function detectDelimiter(text) {
   const firstLineEnd = text.search(/\r\n|\r|\n/);
   const firstLine = firstLineEnd === -1 ? text : text.slice(0, firstLineEnd);
   let tabs = 0;

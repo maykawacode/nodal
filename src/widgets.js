@@ -230,7 +230,7 @@ export class NodePopover {
     }
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
-    autoBtn.className = 'swatch-auto';
+    autoBtn.className = 'btn btn-sm';
     autoBtn.dataset.color = '';
     autoBtn.textContent = 'Auto';
     autoBtn.title = 'Reset to automatic importance color';

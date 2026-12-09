@@ -117,7 +117,7 @@ export class InspectorPanel {
     };
 
     this._bindEvents();
-    this._unsubscribe = this.store.subscribe(ev => this._onStoreEvent(ev));
+    this.store.subscribe(ev => this._onStoreEvent(ev));
   }
 
   _onStoreEvent(ev) {
@@ -474,7 +474,7 @@ export class InspectorPanel {
     const inp = document.createElement('input');
     inp.type = 'text';
     inp.maxLength = 64;
-    inp.className = 'sidebar-rename-input';
+    inp.className = 'field sidebar-rename-input';
     inp.value = original;
     inp.setAttribute('aria-label', `Rename ${original}`);
 
@@ -675,13 +675,13 @@ export class InspectorPanel {
 
     const unpinBtn = document.createElement('button');
     unpinBtn.type = 'button';
-    unpinBtn.className = 'inspector-mini-btn sidebar-unpin-btn' + (model.showUnpinAll ? '' : ' hidden');
+    unpinBtn.className = 'btn-link sidebar-unpin-btn' + (model.showUnpinAll ? '' : ' hidden');
     unpinBtn.textContent = 'Unpin all';
     this._unlockAllBtnEl = unpinBtn;
 
     const scoresBtn = document.createElement('button');
     scoresBtn.type = 'button';
-    scoresBtn.className = 'sidebar-scores-btn' + (this.store.ui.scoresOpen ? ' active' : '');
+    scoresBtn.className = 'btn btn-sm sidebar-scores-btn' + (this.store.ui.scoresOpen ? ' active' : '');
     scoresBtn.textContent = this.store.ui.scoresOpen ? '◂ Scores' : 'Scores ▸';
     scoresBtn.title = 'Show or hide score columns (T)';
     this._scoresBtnEl = scoresBtn;
@@ -830,7 +830,7 @@ export class InspectorPanel {
 
       const addBtn = document.createElement('button');
       addBtn.type = 'button';
-      addBtn.className = 'pill-btn sidebar-add-btn';
+      addBtn.className = 'btn sidebar-add-btn';
       addBtn.textContent = '+';
       addBtn.title = 'Add item';
 

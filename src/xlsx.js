@@ -167,7 +167,7 @@ async function writeZipEntries(entries) {
 
   for (const entry of entries) {
     const nameBytes = XLSX_ENCODER.encode(entry.name);
-    const rawBytes = entry.bytes || XLSX_ENCODER.encode(entry.text);
+    const rawBytes = XLSX_ENCODER.encode(entry.text);
     const crc = zipCrc32(rawBytes);
 
     let method = 0;
@@ -296,14 +296,14 @@ function extractTextRuns(xmlFragment) {
 }
 
 function colRefToIndex(ref) {
-  const m = /^([A-Za-z]+)(\d+)$/.exec(ref || '');
+  const m = /^([A-Za-z]+)\d+$/.exec(ref || '');
   if (!m) return null;
   const letters = m[1].toUpperCase();
   let col = 0;
   for (let i = 0; i < letters.length; i++) {
     col = col * 26 + (letters.charCodeAt(i) - 64);
   }
-  return { col: col - 1, row: Number(m[2]) - 1 };
+  return col - 1;
 }
 
 function colIndexToLetters(colIndex) {
@@ -366,8 +366,8 @@ function parseWorksheetXml(xml, sharedStrings) {
     let cm;
     while ((cm = cellRe.exec(rowBody)) !== null) {
       const attrs = parseXmlAttributes(cm[1] || '');
-      const parsedRef = attrs.r ? colRefToIndex(attrs.r) : null;
-      const colIdx = parsedRef ? parsedRef.col : nextColIdx;
+      const parsedCol = attrs.r ? colRefToIndex(attrs.r) : null;
+      const colIdx = parsedCol !== null ? parsedCol : nextColIdx;
       nextColIdx = colIdx + 1;
       const cellBody = cm[2] || '';
       const cellType = attrs.t || '';

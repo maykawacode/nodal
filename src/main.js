@@ -16,7 +16,7 @@ import { StudioDialogs } from './dialogs.js';
 import { SessionController } from './session.js';
 import { ChromeController } from './chrome.js';
 
-export function bootApp() {
+function bootApp() {
   document.title = APP_CONFIG.name;
 
   const canvas = document.getElementById('graph-canvas');
@@ -31,12 +31,7 @@ export function bootApp() {
   const inspector = new InspectorPanel(store, {
     onEditItem: (idx, clientX, clientY) => {
       if (!store.doc || !chrome) return;
-      if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
-        chrome.openPopover(idx, Math.max(242, clientX), clientY);
-      } else {
-        const pos = renderer.worldToScreen(physics.x[idx], physics.y[idx], store.doc.view);
-        chrome.openPopover(idx, Math.max(250, pos.x), Math.max(50, pos.y));
-      }
+      chrome.openPopover(idx, Math.max(242, clientX), clientY);
     },
     onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
     onClearWhisper: key => chrome?.hideWhisper(key),

@@ -239,7 +239,7 @@ export class StudioDialogs {
     sheets.forEach((sheet, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'sheet-choice-btn';
+      btn.className = 'btn sheet-choice-btn';
       const nameSpan = document.createElement('span');
       nameSpan.textContent = sheet.name;
       const metaSpan = document.createElement('span');

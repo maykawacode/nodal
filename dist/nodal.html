@@ -6,49 +6,95 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none';" />
   <title>Nodal</title>
   <style>
-/* Nodal — Warm Studio UI Styles (Zero Dependencies) */
+/* Nodal — Cool-Neutral Studio UI Styles (Zero Dependencies) */
 
 :root {
-  --linen: #E8E3D8;
-  --westar: #D4CFC5;
-  --nickel: #BCB8AF;
-  --dark-gray: #565655;
-  --bokraa: #292726;
-  --surface-canvas: #FFFFFF;
-  --topbar-bg: #2D3444;
-  --topbar-text: #EBEBEB;
-  --drawer-bg: #E2E2E2;
-  --drawer-border: #C4C4C4;
-  --drawer-heading: #555555;
-  --drawer-text: #262626;
-  --drawer-muted: #666666;
-  --surface-welcome: #FFFFFF;
-  --surface-modal: #E8E3D8;
-  --surface-input: #FFFFFF;
-  --border-modal: #BCB8AF;
-  --border-modal-subtle: #D4CFC5;
-  --modal-text: #292726;
-  --modal-muted: #565655;
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace;
+
+  /* Surfaces (Cool Neutral) */
+  --bg-canvas: #FFFFFF;
+  --bg-chrome: #E2E2E2;
+  --bg-surface: #F4F4F4;
+  --bg-input: #FFFFFF;
+  --bg-cell: #EFEFEF;
+  --bg-diag: #E6E6E6;
+
+  /* Fixed dark top bar */
+  --bg-topbar: #2D3444;
+  --fg-topbar: #EBEBEB;
+
+  /* Text */
+  --fg: #262626;
+  --fg-muted: #595959;
+  --fg-subtle: #9A9A9A;
+
+  /* Borders */
+  --border: #CFCFCF;
+  --border-strong: #B4B4B4;
+
+  /* Interactive states */
+  --hover: rgba(0, 0, 0, 0.07);
+  --active-bg: #4A4A4A;
+  --active-fg: #FFFFFF;
+
+  /* Inverted status whisper */
+  --bg-whisper: #2D3444;
+  --fg-whisper: #EBEBEB;
+  --border-whisper: #434B5E;
+
+  /* Semantic accents */
+  --accent-pin: #4E93B8;
+  --accent-pin-bg: rgba(78, 147, 184, 0.16);
+  --accent-pin-hdr: #D4E4EE;
+  --accent-related: rgba(232, 124, 62, 0.78);
+  --accent-related-bg: rgba(232, 124, 62, 0.12);
+  --accent-related-hdr: #EBE0D8;
+  --danger: #B93D3D;
+  --danger-bg: rgba(185, 61, 61, 0.14);
+  --danger-fg: #FFFFFF;
+
+  /* Elevation & Scrollbar */
+  --shadow-float: 0 8px 22px rgba(0, 0, 0, 0.16);
+  --scroll-thumb: #8A8A8A;
+  --scroll-thumb-hover: #626262;
 }
 
 body.twilight {
-  --surface-canvas: linear-gradient(180deg, #161A24 0%, #1E2330 58%, #312D38 82%, #463735 100%);
-  --topbar-bg: #2D3444;
-  --topbar-text: #E8E3D8;
-  --drawer-bg: #2D3444;
-  --drawer-border: #434B5E;
-  --drawer-heading: #E8E3D8;
-  --drawer-text: #E8E3D8;
-  --drawer-muted: #B6B1A8;
-  --surface-welcome: #2D3444;
-  --surface-modal: #2D3444;
-  --surface-input: #3D4557;
-  --border-modal: #434B5E;
-  --border-modal-subtle: #434B5E;
-  --modal-text: #E8E3D8;
-  --modal-muted: #B6B1A8;
+  --bg-canvas: linear-gradient(180deg, #161A24 0%, #1E2330 58%, #312D38 82%, #463735 100%);
+  --bg-chrome: #2D3444;
+  --bg-surface: #2D3444;
+  --bg-input: #3D4557;
+  --bg-cell: #222836;
+  --bg-diag: #272D3B;
+
+  --fg: #E8E3D8;
+  --fg-muted: #B6B1A8;
+  --fg-subtle: #666F85;
+
+  --border: #3A4254;
+  --border-strong: #525B70;
+
+  --hover: rgba(255, 255, 255, 0.10);
+  --active-bg: #E8E3D8;
+  --active-fg: #262626;
+
+  --bg-whisper: #E2E2E2;
+  --fg-whisper: #262626;
+  --border-whisper: #C4C4C4;
+
+  --accent-pin: #78B7DB;
+  --accent-pin-bg: rgba(120, 183, 219, 0.22);
+  --accent-pin-hdr: #35475E;
+  --accent-related: rgba(232, 124, 62, 0.85);
+  --accent-related-bg: rgba(232, 124, 62, 0.16);
+  --accent-related-hdr: #423738;
+  --danger: #D95353;
+  --danger-bg: rgba(217, 83, 83, 0.22);
+  --danger-fg: #FFFFFF;
+
+  --shadow-float: 0 10px 26px rgba(0, 0, 0, 0.34);
+  --scroll-thumb: #5E677D;
+  --scroll-thumb-hover: #7A859F;
 }
 
 *, *::before, *::after {
@@ -61,8 +107,8 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--surface-canvas);
-  color: var(--bokraa);
+  background: var(--bg-canvas);
+  color: var(--fg);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 11.5px;
@@ -79,7 +125,86 @@ button, input, select, textarea {
   display: none !important;
 }
 
-/* Canvas viewport */
+/* --- Shared UI Primitives --- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.btn:hover:not(:disabled) { background: var(--hover); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn.active {
+  background: var(--active-bg);
+  color: var(--active-fg);
+  border-color: var(--active-bg);
+}
+
+.btn-primary {
+  background: var(--active-bg);
+  color: var(--active-fg);
+  border-color: var(--active-bg);
+  font-weight: 500;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--bg-input);
+}
+
+.btn-sm {
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  color: var(--fg-muted);
+  font-size: 10.5px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.btn-link:hover { color: var(--fg); }
+
+.surface-card {
+  background: var(--bg-surface);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow-float);
+}
+
+.field {
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--fg);
+  font-size: 11px;
+  outline: none;
+  user-select: text;
+}
+.field:focus {
+  border-color: var(--fg-muted);
+}
+
+/* --- Canvas Viewport --- */
+
 #graph-canvas {
   position: fixed;
   inset: 0;
@@ -88,20 +213,20 @@ button, input, select, textarea {
   display: block;
   cursor: default;
 }
-
 #graph-canvas.cursor-grab { cursor: grab; }
 #graph-canvas.cursor-grabbing { cursor: grabbing; }
 #graph-canvas.cursor-pointer { cursor: pointer; }
 
-/* Top status bar */
+/* --- Top Status & File Bar --- */
+
 .top-bar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   height: 36px;
-  background: var(--topbar-bg);
-  color: var(--topbar-text);
+  background: var(--bg-topbar);
+  color: var(--fg-topbar);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -127,17 +252,16 @@ button, input, select, textarea {
   display: inline-block;
   padding: 2px 6px;
   border-radius: 3px;
-  background: #B93D3D;
-  color: #FFFFFF;
+  background: var(--danger);
+  color: var(--danger-fg);
   font: inherit;
-  letter-spacing: inherit;
   line-height: 1.2;
   flex-shrink: 0;
 }
 
 .info-filename {
   font-weight: 600;
-  color: var(--topbar-text);
+  color: var(--fg-topbar);
   cursor: text;
   padding: 1px 4px;
   margin-left: -4px;
@@ -147,16 +271,14 @@ button, input, select, textarea {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.info-filename:hover {
-  background: rgba(255, 255, 255, 0.12);
-}
+.info-filename:hover { background: rgba(255, 255, 255, 0.12); }
 
 .info-filename-input {
   width: 190px;
   max-width: 260px;
   height: 22px;
   padding: 0 6px;
-  border: 1px solid rgba(232, 227, 216, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.45);
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.14);
   color: #FFFFFF;
@@ -175,14 +297,14 @@ button, input, select, textarea {
 
 .symmetry-select {
   background: rgba(255, 255, 255, 0.12);
-  color: var(--topbar-text);
+  color: var(--fg-topbar);
   border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 4px;
   font-size: 11px;
   padding: 2px 6px;
   cursor: pointer;
 }
-.symmetry-select option { color: #222; background: #fff; }
+.symmetry-select option { color: #262626; background: #FFFFFF; }
 
 .top-actions {
   display: flex;
@@ -192,20 +314,17 @@ button, input, select, textarea {
 }
 
 .bar-btn {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--topbar-text);
+  background: rgba(255, 255, 255, 0.10);
+  color: var(--fg-topbar);
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 4px;
   padding: 4px 8px;
   font-size: 10.5px;
-  font-family: inherit;
   cursor: pointer;
   line-height: 1.2;
   transition: background 0.12s ease;
 }
-
-.bar-btn:hover { background: rgba(255, 255, 255, 0.2); }
-.bar-btn.active { background: #D4D4D4; color: #222222; border-color: #EBEBEB; }
+.bar-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.20); }
 .bar-btn:disabled { opacity: 0.42; cursor: default; }
 
 .icon-btn {
@@ -216,41 +335,32 @@ button, input, select, textarea {
   align-items: center;
   justify-content: center;
   background: transparent;
-  color: var(--topbar-text);
+  color: var(--fg-topbar);
   border: none;
   border-radius: 4px;
   cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease;
 }
-
-.icon-btn svg {
-  display: block;
-}
-
-.icon-btn:hover { background: rgba(255, 255, 255, 0.14); }
-.icon-btn.active { background: #D4D4D4; color: #222222; }
+.icon-btn svg { display: block; }
+.icon-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+.icon-btn.active { background: #D4D4D4; color: #262626; }
 .icon-btn:disabled { opacity: 0.42; cursor: default; }
-.icon-btn:disabled:hover { background: transparent; }
 
 .sep {
   width: 1px;
   height: 16px;
-  background: rgba(232, 227, 216, 0.22);
+  background: rgba(255, 255, 255, 0.20);
   margin: 0 2px;
 }
 
-/* Export dropdown */
+/* --- Dropdown Menus (File & Export) --- */
+
 .dropdown { position: relative; }
 .dropdown-menu {
   position: absolute;
   top: 30px;
   right: 0;
   min-width: 192px;
-  background: var(--surface-modal);
-  color: var(--modal-text);
-  border: 1px solid var(--border-modal-subtle);
-  border-radius: 6px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
   padding: 4px;
   z-index: 60;
 }
@@ -265,35 +375,35 @@ button, input, select, textarea {
   border: none;
   padding: 6px 10px;
   font-size: 11px;
-  font-family: inherit;
-  color: var(--modal-text);
+  color: var(--fg);
   border-radius: 4px;
   cursor: pointer;
 }
-.dropdown-menu button:hover:not(:disabled) { background: var(--westar); }
+.dropdown-menu button:hover:not(:disabled) { background: var(--hover); }
 .dropdown-menu button:disabled { opacity: 0.42; cursor: default; }
-body.twilight .dropdown-menu button:hover:not(:disabled) { background: #3D4557; }
+
 .menu-key {
   font-size: 10px;
-  color: var(--modal-muted);
+  color: var(--fg-muted);
   flex-shrink: 0;
 }
 .menu-sep {
   height: 1px;
-  background: var(--border-modal-subtle);
+  background: var(--border);
   margin: 4px 6px;
 }
 
-/* Bottom control bar */
+/* --- Bottom Control Bar --- */
+
 .bottom-bar {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   height: 38px;
-  background: var(--drawer-bg);
-  border-top: 1px solid var(--drawer-border);
-  color: var(--drawer-text);
+  background: var(--bg-chrome);
+  border-top: 1px solid var(--border);
+  color: var(--fg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -303,16 +413,15 @@ body.twilight .dropdown-menu button:hover:not(:disabled) { background: #3D4557; 
   transform: translateY(0);
   transition: transform 0.18s ease;
 }
+.bottom-bar.collapsed { transform: translateY(42px); }
 
-.bottom-bar.collapsed {
-  transform: translateY(42px);
-}
-
+.pill-group,
 .toggle-group {
   display: flex;
   align-items: center;
-  gap: 12px;
 }
+.pill-group { gap: 6px; }
+.toggle-group { gap: 12px; }
 
 .check-toggle {
   display: inline-flex;
@@ -320,42 +429,32 @@ body.twilight .dropdown-menu button:hover:not(:disabled) { background: #3D4557; 
   gap: 5px;
   cursor: pointer;
   font-size: 11px;
-  color: var(--drawer-text);
+  color: var(--fg);
 }
-
 .check-toggle input {
-  accent-color: var(--dark-gray);
+  accent-color: var(--active-bg);
   margin: 0;
   cursor: pointer;
 }
+.check-toggle.disabled { opacity: 0.4; cursor: default; }
+.check-toggle input:disabled { cursor: default; }
 
-.check-toggle.disabled {
-  opacity: 0.4;
-  cursor: default;
-}
+/* --- Dual-Handle Link Strength Scrubber --- */
 
-.check-toggle input:disabled {
-  cursor: default;
-}
-
-/* Custom Dual-Handle Edge Strength Scrubber */
 .scrubber-wrap {
   display: flex;
   align-items: center;
   gap: 7px;
 }
-
 .scrubber-caption {
   font-size: 10.5px;
-  color: var(--drawer-muted);
+  color: var(--fg-muted);
   margin-right: 2px;
 }
-
 .scrubber-val {
-  font-family: var(--font-mono);
   font-size: 10.5px;
   width: 30px;
-  color: var(--drawer-text);
+  color: var(--fg);
 }
 .scrubber-val.low { text-align: right; }
 .scrubber-val.high { text-align: left; }
@@ -367,7 +466,6 @@ body.twilight .dropdown-menu button:hover:not(:disabled) { background: #3D4557; 
   cursor: pointer;
   touch-action: none;
 }
-
 .scrubber-hist {
   position: absolute;
   inset: 2px 1px;
@@ -376,27 +474,22 @@ body.twilight .dropdown-menu button:hover:not(:disabled) { background: #3D4557; 
   gap: 2px;
   pointer-events: none;
 }
-
 .scrubber-hist-bar {
   flex: 1;
-  background: rgba(86, 86, 85, 0.22);
+  background: var(--fg-muted);
+  opacity: 0.28;
   border-radius: 1px 1px 0 0;
   transition: height 0.16s ease;
 }
-body.twilight .scrubber-hist-bar {
-  background: rgba(232, 227, 216, 0.22);
-}
-
 .scrubber-rail {
   position: absolute;
   left: 0;
   right: 0;
   top: 50%;
   height: 1px;
-  background: var(--drawer-text);
+  background: var(--fg);
   transform: translateY(-50%);
 }
-
 .scrubber-ticks {
   position: absolute;
   left: 0;
@@ -407,82 +500,42 @@ body.twilight .scrubber-hist-bar {
   justify-content: space-between;
   pointer-events: none;
 }
-
 .scrubber-ticks span {
   width: 2px;
   height: 2px;
   border-radius: 50%;
-  background: var(--drawer-text);
+  background: var(--fg);
 }
-
 .scrubber-band {
   position: absolute;
   top: 2px;
   bottom: 2px;
-  background: rgba(86, 86, 85, 0.45);
+  background: var(--fg-muted);
+  opacity: 0.42;
   cursor: grab;
 }
-
 .scrubber-handle {
   position: absolute;
   top: 1px;
   bottom: 1px;
   width: 9px;
   margin-left: -4.5px;
-  background: var(--nickel);
-  border: 1px solid var(--bokraa);
+  background: var(--border-strong);
+  border: 1px solid var(--fg);
   border-radius: 1px;
   cursor: ew-resize;
 }
-
 .scrubber-handle.dragging,
 .scrubber-handle:hover {
-  background: var(--dark-gray);
+  background: var(--active-bg);
 }
 .scrubber-handle:focus-visible {
-  outline: 2px solid #4E93B8;
+  outline: 2px solid var(--accent-pin);
   outline-offset: 2px;
 }
 
-body.twilight .check-toggle input { accent-color: var(--linen); }
-body.twilight .scrubber-band { background: rgba(232, 227, 216, 0.34); }
-body.twilight .scrubber-handle { background: var(--linen); border-color: var(--bokraa); }
-body.twilight .scrubber-handle.dragging,
-body.twilight .scrubber-handle:hover { background: #FFFFFF; }
-body.twilight .bottom-bar .pill-btn {
-  color: var(--linen);
-  border-color: rgba(232, 227, 216, 0.28);
-}
-body.twilight .bottom-bar .pill-btn:hover { background: rgba(255, 255, 255, 0.12); }
-body.twilight .bottom-bar .pill-btn:disabled:hover { background: transparent; }
-body.twilight .bottom-bar .pill-btn.active {
-  background: var(--linen);
-  color: var(--bokraa);
-  border-color: var(--linen);
-}
+/* --- Left Expandable Sidebar & Score Table --- */
 
-.pill-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.pill-btn {
-  background: transparent;
-  color: var(--bokraa);
-  border: 1px solid var(--nickel);
-  border-radius: 4px;
-  padding: 3px 8px;
-  font-size: 10.5px;
-  font-family: inherit;
-  cursor: pointer;
-}
-.pill-btn:hover { background: var(--westar); }
-.pill-btn:disabled { opacity: 0.4; cursor: default; }
-.pill-btn:disabled:hover { background: transparent; }
-.pill-btn.active { background: var(--dark-gray); color: var(--linen); border-color: var(--dark-gray); }
-
-/* Left Expandable Sidebar & Editable Score Table */
 .inspector {
   --item-col-w: 208px;
   position: fixed;
@@ -490,9 +543,9 @@ body.twilight .bottom-bar .pill-btn.active {
   bottom: 38px;
   left: 0;
   width: 236px;
-  background: var(--drawer-bg);
-  border-right: 1px solid var(--drawer-border);
-  color: var(--drawer-text);
+  background: var(--bg-chrome);
+  border-right: 1px solid var(--border);
+  color: var(--fg);
   display: flex;
   flex-direction: column;
   padding: 10px 10px 8px;
@@ -502,148 +555,60 @@ body.twilight .bottom-bar .pill-btn.active {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
 }
-
-.inspector.open {
-  transform: translateX(0);
-}
-
-.inspector.scores-open {
-  box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
-}
-
-.inspector.bar-hidden {
-  bottom: 0;
-}
+.inspector.open { transform: translateX(0); }
+.inspector.scores-open { box-shadow: var(--shadow-float); }
+.inspector.bar-hidden { bottom: 0; }
 
 .sidebar-head {
   display: flex;
   align-items: center;
   flex-shrink: 0;
 }
-
 .inspector-search {
   width: var(--item-col-w);
   flex: 0 0 var(--item-col-w);
-  padding: 5px 7px;
-  border: 1px solid var(--drawer-border);
-  border-radius: 4px;
-  background: #F7F7F7;
-  color: var(--bokraa);
-  font-size: 11px;
-  font-family: inherit;
-  outline: none;
-  user-select: text;
-}
-body.twilight .inspector-search {
-  background: #3D4557;
-  color: var(--linen);
+  border-color: var(--border);
 }
 
 .sidebar-scores-btn {
   flex-shrink: 0;
-  padding: 2px 6px;
-  border: 1px solid var(--drawer-border);
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.55);
-  color: var(--drawer-text);
-  font-size: 10px;
-  font-weight: 500;
-  text-transform: none;
-  letter-spacing: 0;
-  font-family: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.12s ease;
+  background: var(--bg-surface);
+  border-color: var(--border);
 }
-.sidebar-scores-btn:hover { background: rgba(255, 255, 255, 0.9); }
-.sidebar-scores-btn.active {
-  background: var(--dark-gray);
-  color: #F4F4F4;
-  border-color: var(--dark-gray);
-}
-body.twilight .sidebar-scores-btn {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--drawer-text);
-  border-color: var(--drawer-border);
-}
-body.twilight .sidebar-scores-btn:hover { background: rgba(255, 255, 255, 0.16); }
-body.twilight .sidebar-scores-btn.active {
-  background: var(--linen);
-  color: var(--bokraa);
-  border-color: var(--linen);
-}
-
-.inspector-mini-btn {
-  background: none;
-  border: none;
-  color: var(--drawer-muted);
-  font-size: 10px;
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
-  cursor: pointer;
-  padding: 0 2px;
-  text-decoration: underline;
-}
-.inspector-mini-btn:hover { color: var(--drawer-text); }
 
 .sidebar-table-wrap {
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  background: var(--drawer-bg);
+  background: var(--bg-chrome);
 }
-.inspector.scores-open .sidebar-table-wrap {
-  overflow: auto;
-}
+.inspector.scores-open .sidebar-table-wrap { overflow: auto; }
 
 .sidebar-table-wrap::-webkit-scrollbar {
   -webkit-appearance: none;
   width: 7px;
   height: 7px;
-  background: #E2E2E2;
+  background: var(--bg-chrome);
 }
 .sidebar-table-wrap::-webkit-scrollbar-track,
-.sidebar-table-wrap::-webkit-scrollbar-track-piece {
-  background: #E2E2E2;
-  border: none;
-  box-shadow: none;
-}
+.sidebar-table-wrap::-webkit-scrollbar-track-piece,
 .sidebar-table-wrap::-webkit-scrollbar-corner {
-  background: #E2E2E2;
+  background: var(--bg-chrome);
   border: none;
 }
 .sidebar-table-wrap::-webkit-scrollbar-thumb {
-  background: #787878;
+  background: var(--scroll-thumb);
   border-radius: 999px;
-  border: none;
 }
 .sidebar-table-wrap::-webkit-scrollbar-thumb:hover {
-  background: #525252;
+  background: var(--scroll-thumb-hover);
 }
-.sidebar-table-wrap::-webkit-scrollbar-button {
-  display: none;
-}
-body.twilight .sidebar-table-wrap::-webkit-scrollbar,
-body.twilight .sidebar-table-wrap::-webkit-scrollbar-track,
-body.twilight .sidebar-table-wrap::-webkit-scrollbar-track-piece,
-body.twilight .sidebar-table-wrap::-webkit-scrollbar-corner {
-  background: #2D3444;
-}
-body.twilight .sidebar-table-wrap::-webkit-scrollbar-thumb {
-  background: #5E677D;
-}
-body.twilight .sidebar-table-wrap::-webkit-scrollbar-thumb:hover {
-  background: #7A859F;
-}
+.sidebar-table-wrap::-webkit-scrollbar-button { display: none; }
 @supports (-moz-appearance: none) {
   .sidebar-table-wrap {
     scrollbar-width: thin;
-    scrollbar-color: #787878 transparent;
-  }
-  body.twilight .sidebar-table-wrap {
-    scrollbar-color: #5E677D transparent;
+    scrollbar-color: var(--scroll-thumb) transparent;
   }
 }
 
@@ -657,7 +622,6 @@ body.twilight .sidebar-table-wrap::-webkit-scrollbar-thumb:hover {
   width: max-content;
   min-width: 100%;
 }
-
 .sidebar-table th,
 .sidebar-table td {
   border-right: 1px solid transparent;
@@ -665,48 +629,28 @@ body.twilight .sidebar-table-wrap::-webkit-scrollbar-thumb:hover {
   padding: 0;
   text-align: center;
 }
-
 .sidebar-table.with-scores th,
 .sidebar-table.with-scores td {
-  border-right-color: #D2D0CB;
-  border-bottom-color: #D2D0CB;
+  border-right-color: var(--border);
+  border-bottom-color: var(--border);
 }
 .sidebar-table.with-scores th:last-child,
-.sidebar-table.with-scores td:last-child {
-  border-right-color: transparent;
-}
+.sidebar-table.with-scores td:last-child { border-right-color: transparent; }
 .sidebar-table.with-scores tbody tr:last-child th,
-.sidebar-table.with-scores tbody tr:last-child td {
-  border-bottom-color: transparent;
-}
-body.twilight .sidebar-table.with-scores th,
-body.twilight .sidebar-table.with-scores td {
-  border-right-color: #3A4254;
-  border-bottom-color: #3A4254;
-}
-body.twilight .sidebar-table.with-scores th:last-child,
-body.twilight .sidebar-table.with-scores td:last-child {
-  border-right-color: transparent;
-}
-body.twilight .sidebar-table.with-scores tbody tr:last-child th,
-body.twilight .sidebar-table.with-scores tbody tr:last-child td {
-  border-bottom-color: transparent;
-}
+.sidebar-table.with-scores tbody tr:last-child td { border-bottom-color: transparent; }
 
 .sidebar-row-hdr {
   position: sticky;
   left: 0;
   z-index: 2;
-  background: var(--drawer-bg);
+  background: var(--bg-chrome);
   width: var(--item-col-w);
   min-width: var(--item-col-w);
   max-width: var(--item-col-w);
-  padding: 0;
   text-align: left !important;
   font-weight: 400;
   cursor: pointer;
 }
-
 .sidebar-row-inner {
   display: flex;
   align-items: center;
@@ -715,32 +659,16 @@ body.twilight .sidebar-table.with-scores tbody tr:last-child td {
   padding: 0 5px 0 6px;
   border-left: 3px solid transparent;
 }
+.sidebar-row-hdr:hover .sidebar-row-inner { background: var(--hover); }
 
-.sidebar-row-hdr:hover .sidebar-row-inner {
-  background: rgba(0, 0, 0, 0.07);
-}
-body.twilight .sidebar-row-hdr:hover .sidebar-row-inner {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-/* In-place Pinned & Related row highlights (no row movement) */
 .sidebar-row.is-pinned .sidebar-row-inner {
-  border-left-color: #4E93B8;
-  background: rgba(78, 147, 184, 0.18);
+  border-left-color: var(--accent-pin);
+  background: var(--accent-pin-bg);
   font-weight: 600;
 }
-body.twilight .sidebar-row.is-pinned .sidebar-row-inner {
-  border-left-color: #78B7DB;
-  background: rgba(120, 183, 219, 0.22);
-}
-
 .sidebar-row.is-related .sidebar-row-inner {
-  border-left-color: rgba(232, 124, 62, 0.72);
-  background: rgba(232, 124, 62, 0.12);
-}
-body.twilight .sidebar-row.is-related .sidebar-row-inner {
-  border-left-color: rgba(232, 124, 62, 0.8);
-  background: rgba(232, 124, 62, 0.16);
+  border-left-color: var(--accent-related);
+  background: var(--accent-related-bg);
 }
 
 .swatch-dot {
@@ -750,7 +678,6 @@ body.twilight .sidebar-row.is-related .sidebar-row-inner {
   flex-shrink: 0;
   border: 1px solid rgba(255, 255, 255, 0.7);
 }
-
 .sidebar-label {
   flex: 1;
   min-width: 0;
@@ -758,31 +685,18 @@ body.twilight .sidebar-row.is-related .sidebar-row-inner {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .sidebar-rename-input {
   flex: 1;
   min-width: 0;
   height: 20px;
-  border: 1px solid var(--dark-gray);
-  border-radius: 2px;
-  background: #FFFFFF;
-  color: var(--bokraa);
-  font-family: inherit;
-  font-size: 11px;
   padding: 0 4px;
-  outline: none;
-  user-select: text;
-}
-body.twilight .sidebar-rename-input {
-  background: #232936;
-  color: var(--linen);
-  border-color: var(--linen);
+  border-radius: 2px;
 }
 
 .sidebar-del-btn {
   background: none;
   border: none;
-  color: var(--drawer-muted);
+  color: var(--fg-muted);
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
@@ -793,17 +707,20 @@ body.twilight .sidebar-rename-input {
 }
 .sidebar-row-hdr:hover .sidebar-del-btn,
 .sidebar-row-hdr:focus-within .sidebar-del-btn { opacity: 0.72; }
-.sidebar-del-btn:hover { opacity: 1 !important; background: rgba(217, 79, 79, 0.16); color: #A53535; }
-body.twilight .sidebar-del-btn:hover { color: #F4A6A6; background: #532D2D; }
+.sidebar-del-btn:hover {
+  opacity: 1 !important;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
 
-/* Expanded Score Table headers & cells */
+/* Score table headers & cells */
 .matrix-corner {
   position: sticky;
   top: 0;
   left: 0;
   z-index: 4;
-  background: var(--drawer-bg);
-  color: var(--drawer-heading);
+  background: var(--bg-chrome);
+  color: var(--fg-muted);
   width: var(--item-col-w);
   min-width: var(--item-col-w);
   max-width: var(--item-col-w);
@@ -812,7 +729,6 @@ body.twilight .sidebar-del-btn:hover { color: #F4A6A6; background: #532D2D; }
   text-align: left !important;
   border-top: 2px solid transparent;
 }
-
 .matrix-corner-inner {
   display: flex;
   align-items: center;
@@ -820,14 +736,12 @@ body.twilight .sidebar-del-btn:hover { color: #F4A6A6; background: #532D2D; }
   gap: 6px;
   height: 100%;
 }
-
 .matrix-corner-label {
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
-
 .matrix-corner-actions {
   display: inline-flex;
   align-items: center;
@@ -838,32 +752,23 @@ body.twilight .sidebar-del-btn:hover { color: #F4A6A6; background: #532D2D; }
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--drawer-bg);
+  background: var(--bg-chrome);
   min-width: 52px;
   max-width: 72px;
   height: 28px;
   padding: 0 4px !important;
   font-weight: 600;
-  color: var(--drawer-text);
+  color: var(--fg);
   border-top: 2px solid transparent;
 }
 .matrix-col-hdr.is-pinned {
-  border-top-color: #4E93B8;
-  background: #D0DFEA;
+  border-top-color: var(--accent-pin);
+  background: var(--accent-pin-hdr);
 }
 .matrix-col-hdr.is-related {
-  border-top-color: rgba(232, 124, 62, 0.75);
-  background: #E8DBD2;
+  border-top-color: var(--accent-related);
+  background: var(--accent-related-hdr);
 }
-body.twilight .matrix-col-hdr.is-pinned {
-  border-top-color: #78B7DB;
-  background: #35475E;
-}
-body.twilight .matrix-col-hdr.is-related {
-  border-top-color: rgba(232, 124, 62, 0.85);
-  background: #423738;
-}
-
 .matrix-col-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -875,50 +780,29 @@ body.twilight .matrix-col-hdr.is-related {
 .matrix-cell {
   width: 52px;
   height: 25px;
-  background: #F4F4F4;
-  font-family: var(--font-mono);
+  background: var(--bg-cell);
   font-size: 11px;
 }
-body.twilight .matrix-cell {
-  background: #222836;
-}
-
 .matrix-diag {
-  background: #E8E7E4;
-  color: var(--nickel);
+  background: var(--bg-diag);
+  color: var(--fg-subtle);
   font-size: 10.5px;
 }
-body.twilight .matrix-diag {
-  background: #272D3B;
-  color: #5C6478;
-}
-
-.matrix-lower .matrix-input {
-  opacity: 0.74;
-}
+.matrix-lower .matrix-input { opacity: 0.74; }
 .matrix-lower .matrix-input:focus,
-.matrix-cell.is-cell-related .matrix-input {
-  opacity: 1;
-}
-
+.matrix-cell.is-cell-related .matrix-input { opacity: 1; }
 .matrix-cell.is-cell-related {
-  box-shadow: inset 0 0 0 1.5px rgba(232, 124, 62, 0.82);
+  box-shadow: inset 0 0 0 1.5px var(--accent-related);
 }
-
-.matrix-cell.is-out-of-range .matrix-input {
-  opacity: 0.32;
-}
-.matrix-cell.is-out-of-range .matrix-input:focus {
-  opacity: 1;
-}
+.matrix-cell.is-out-of-range .matrix-input { opacity: 0.32; }
+.matrix-cell.is-out-of-range .matrix-input:focus { opacity: 1; }
 
 .matrix-input {
   width: 100%;
   height: 100%;
   border: none;
   background: transparent;
-  color: var(--bokraa);
-  font-family: var(--font-mono);
+  color: var(--fg);
   font-size: 11px;
   text-align: center;
   padding: 0 3px;
@@ -926,57 +810,43 @@ body.twilight .matrix-diag {
   user-select: text;
   transition: box-shadow 0.1s ease;
 }
-.matrix-input::placeholder { color: #B8B5AE; }
+.matrix-input::placeholder { color: var(--fg-subtle); }
 .matrix-input:focus {
-  background: #FFFFFF;
-  box-shadow: inset 0 0 0 1.5px var(--dark-gray);
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1.5px var(--active-bg);
 }
 .matrix-input.invalid-flash {
-  box-shadow: inset 0 0 0 1.5px #D94F4F;
-}
-body.twilight .matrix-input { color: var(--linen); }
-body.twilight .matrix-input::placeholder { color: #525A6E; }
-body.twilight .matrix-input:focus {
-  background: #2A3142;
-  box-shadow: inset 0 0 0 1.5px var(--linen);
+  box-shadow: inset 0 0 0 1.5px var(--danger);
 }
 
 .matrix-add-hdr {
   position: sticky;
   left: 0;
   z-index: 2;
-  background: var(--drawer-bg);
+  background: var(--bg-chrome);
   width: var(--item-col-w);
   min-width: var(--item-col-w);
   max-width: var(--item-col-w);
-  padding: 0 !important;
   text-align: left !important;
 }
-
 .sidebar-add-input {
   flex: 1;
   min-width: 0;
   height: 24px;
   border: none;
   background: transparent;
-  color: var(--drawer-text);
-  font-family: inherit;
+  color: var(--fg);
   font-size: 11px;
   padding: 0 3px;
   outline: none;
   user-select: text;
 }
-.sidebar-add-input::placeholder { color: var(--drawer-muted); }
+.sidebar-add-input::placeholder { color: var(--fg-muted); }
 .sidebar-add-input:focus {
-  background: #FFFFFF;
-  box-shadow: inset 0 0 0 1px var(--dark-gray);
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px var(--active-bg);
   border-radius: 2px;
 }
-body.twilight .sidebar-add-input:focus {
-  background: #232936;
-  box-shadow: inset 0 0 0 1px var(--linen);
-}
-
 .sidebar-add-btn {
   padding: 1px 6px;
   font-size: 11.5px;
@@ -984,33 +854,27 @@ body.twilight .sidebar-add-input:focus {
   line-height: 1.2;
   flex-shrink: 0;
 }
-body.twilight .sidebar-add-btn {
-  color: var(--linen);
-  border-color: var(--drawer-border);
-}
-
-.matrix-add-blank {
-  background: var(--drawer-bg);
-}
+.matrix-add-blank { background: var(--bg-chrome); }
 
 .inspector-empty {
   font-size: 11px;
-  color: var(--drawer-muted);
+  color: var(--fg-muted);
   padding: 8px 6px !important;
   text-align: left !important;
   font-style: italic;
 }
 
-/* Quick-Start & Shortcuts Help Overlay */
+/* --- Quick-Start, Shortcuts, Settings & Examples Bar --- */
+
 .help-overlay {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 38px;
-  background: var(--drawer-bg);
-  border-top: 1px solid var(--drawer-border);
-  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.1);
-  color: var(--drawer-text);
+  background: var(--bg-chrome);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.10);
+  color: var(--fg);
   padding: 14px 24px 16px;
   z-index: 24;
   display: flex;
@@ -1022,25 +886,22 @@ body.twilight .sidebar-add-btn {
   width: 100%;
   max-width: 840px;
 }
-
 .help-section-title {
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: var(--dark-gray);
+  color: var(--fg-muted);
   margin-bottom: 7px;
 }
-
 .help-beats {
   display: grid;
   grid-template-columns: repeat(4, minmax(150px, 1fr));
   gap: 10px 16px;
   padding-bottom: 11px;
   margin-bottom: 11px;
-  border-bottom: 1px solid var(--westar);
+  border-bottom: 1px solid var(--border);
 }
-
 .help-beat {
   display: flex;
   flex-direction: column;
@@ -1048,13 +909,8 @@ body.twilight .sidebar-add-btn {
   font-size: 11px;
   line-height: 1.4;
 }
-.help-beat strong {
-  font-size: 11.5px;
-  font-weight: 600;
-}
-.help-beat span {
-  color: var(--dark-gray);
-}
+.help-beat strong { font-size: 11.5px; font-weight: 600; }
+.help-beat span { color: var(--fg-muted); }
 
 .help-grid {
   display: grid;
@@ -1063,40 +919,40 @@ body.twilight .sidebar-add-btn {
   font-size: 10.5px;
 }
 
-.help-settings {
+.help-footer {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px 16px;
+  gap: 10px 20px;
   margin-top: 11px;
   padding-top: 10px;
-  border-top: 1px solid var(--westar);
+  border-top: 1px solid var(--border);
   font-size: 10.5px;
 }
-.help-settings-title {
-  margin-bottom: 0;
+.help-footer-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
+.help-footer-group .help-section-title { margin-bottom: 0; }
+
 .help-setting-item {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--drawer-text);
+  color: var(--fg);
 }
 .help-range {
   width: 110px;
-  accent-color: var(--dark-gray);
+  accent-color: var(--active-bg);
   cursor: pointer;
   margin: 0;
 }
-body.twilight .help-range {
-  accent-color: var(--linen);
-}
-body.twilight .help-settings {
-  border-top-color: var(--drawer-border);
-}
 .help-setting-val {
   min-width: 30px;
-  color: var(--drawer-muted);
+  color: var(--fg-muted);
 }
 
 .help-overlay kbd {
@@ -1104,30 +960,16 @@ body.twilight .help-settings {
   min-width: 18px;
   padding: 1px 4px;
   margin-right: 3px;
-  font-family: var(--font-mono);
   font-size: 10px;
-  background: #F5F5F5;
-  border: 1px solid var(--nickel);
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
   border-radius: 3px;
   text-align: center;
-  color: var(--bokraa);
+  color: var(--fg);
 }
 
-body.twilight .help-overlay {
-  background: var(--drawer-bg);
-  color: var(--drawer-text);
-  border-top-color: var(--drawer-border);
-}
-body.twilight .help-section-title,
-body.twilight .help-beat span { color: var(--nickel); }
-body.twilight .help-beats { border-bottom-color: var(--drawer-border); }
-body.twilight .help-overlay kbd {
-  background: #3D4557;
-  border-color: #545D73;
-  color: var(--linen);
-}
+/* --- Whisper Line (Status, Notices & Errors) --- */
 
-/* Whisper Line (Status, Notices & Errors — inverted contrast against canvas) */
 .whisper-line {
   position: fixed;
   top: 46px;
@@ -1138,31 +980,19 @@ body.twilight .help-overlay kbd {
   align-items: center;
   gap: 10px;
   padding: 5px 10px 5px 12px;
-  background: #2D3444;
-  color: #EBEBEB;
-  border: 1px solid #434B5E;
+  background: var(--bg-whisper);
+  color: var(--fg-whisper);
+  border: 1px solid var(--border-whisper);
   border-radius: 999px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-float);
   font-size: 11px;
   z-index: 26;
 }
 .whisper-line.is-error {
-  background: #9E2E2E;
-  border-color: #B93D3D;
-  color: #FFFFFF;
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--danger-fg);
 }
-body.twilight .whisper-line {
-  background: #E2E2E2;
-  color: #262626;
-  border-color: #C4C4C4;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
-}
-body.twilight .whisper-line.is-error {
-  background: #FBE6E6;
-  border-color: #D94F4F;
-  color: #8A1F1F;
-}
-
 .whisper-close {
   background: none;
   border: none;
@@ -1175,7 +1005,8 @@ body.twilight .whisper-line.is-error {
 }
 .whisper-close:hover { opacity: 1; }
 
-/* Welcome Empty State (keeps warm sans-serif landing card typography) */
+/* --- Opening Window (Remapped to Shared Card & Button Primitives) --- */
+
 .welcome-overlay {
   position: fixed;
   inset: 36px 0 38px 0;
@@ -1183,49 +1014,25 @@ body.twilight .whisper-line.is-error {
   align-items: center;
   justify-content: center;
   z-index: 15;
-  pointer-events: auto;
-  font-family: var(--font-sans);
-  font-size: 12px;
-  letter-spacing: 0;
 }
-
 .welcome-card {
-  max-width: 490px;
-  padding: 28px 32px;
-  background: var(--surface-welcome);
-  color: var(--modal-text);
-  border: 1px solid var(--border-modal-subtle);
-  border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  padding: 20px 22px;
   text-align: center;
 }
-body.twilight .welcome-card {
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
-}
-
-.welcome-eyebrow {
-  margin: 0 0 6px 0;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--modal-muted);
-}
-
 .welcome-card h1 {
-  margin: 0 0 8px 0;
-  font-size: 24px;
+  margin: 0 0 6px 0;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
-
-.welcome-subtitle {
-  margin: 0 0 18px 0;
-  font-size: 12.5px;
+.welcome-copy {
+  margin: 0 0 16px 0;
+  font-size: 11px;
   line-height: 1.5;
-  color: var(--modal-muted);
+  color: var(--fg-muted);
 }
-
 .welcome-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1233,127 +1040,51 @@ body.twilight .welcome-card {
   justify-content: center;
   margin-bottom: 12px;
 }
-
-.welcome-secondary-row {
+.welcome-actions .btn {
+  padding: 6px 12px;
+  font-size: 11px;
+}
+.welcome-links {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 14px;
-  font-size: 11.5px;
+  gap: 8px 14px;
+  margin-bottom: 12px;
 }
-
-.welcome-link-btn {
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--modal-muted);
-  font-family: inherit;
-  font-size: 11.5px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-.welcome-link-btn:hover { color: var(--modal-text); }
-
-.welcome-dot { color: var(--nickel); }
-
-.welcome-privacy {
-  margin: 0 0 10px 0;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--modal-text);
-}
-
-.primary-btn, .secondary-btn {
-  padding: 8px 14px;
-  border-radius: 6px;
-  font-size: 12.5px;
-  font-family: inherit;
-  cursor: pointer;
-  font-weight: 500;
-}
-
-.primary-btn {
-  background: var(--dark-gray);
-  color: var(--linen);
-  border: 1px solid var(--dark-gray);
-}
-.primary-btn:hover { background: var(--bokraa); }
-body.twilight .primary-btn {
-  background: var(--linen);
-  color: var(--bokraa);
-  border-color: var(--linen);
-}
-body.twilight .primary-btn:hover { background: #FFFFFF; }
-
-.secondary-btn {
-  background: var(--linen);
-  color: var(--bokraa);
-  border: 1px solid var(--nickel);
-}
-.secondary-btn:hover { background: var(--westar); }
-body.twilight .secondary-btn {
-  background: #3D4557;
-  color: var(--linen);
-  border-color: #545D73;
-}
-body.twilight .secondary-btn:hover { background: #4A5469; }
-
-.welcome-hints {
-  font-size: 11px;
-  color: var(--modal-muted);
+.welcome-hint {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 10px;
   line-height: 1.5;
+  color: var(--fg-muted);
 }
 
-/* Node Inline Edit Popover (Rename + Custom Color) */
+/* --- Inline Node Popover --- */
+
 .node-popover {
   position: fixed;
   width: 224px;
-  background: var(--surface-modal);
-  color: var(--modal-text);
-  border: 1px solid var(--border-modal);
-  border-radius: 8px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
   padding: 10px 12px;
   z-index: 55;
 }
-
-.popover-row {
-  margin-bottom: 8px;
-}
-.popover-row:last-child { margin-bottom: 0; }
-
+.popover-row { margin-bottom: 8px; }
 .popover-label {
   display: block;
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--modal-muted);
+  color: var(--fg-muted);
   margin-bottom: 4px;
 }
-
-.popover-input {
-  width: 100%;
-  padding: 5px 7px;
-  border: 1px solid var(--border-modal);
-  border-radius: 4px;
-  font-size: 12px;
-  font-family: inherit;
-  background: var(--surface-input);
-  color: var(--modal-text);
-  user-select: text;
-}
-
 .swatch-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
   align-items: center;
 }
-
 .swatch-btn {
   width: 18px;
   height: 18px;
@@ -1362,17 +1093,7 @@ body.twilight .secondary-btn:hover { background: #4A5469; }
   cursor: pointer;
   padding: 0;
 }
-.swatch-btn.selected { border-color: var(--modal-text); transform: scale(1.12); }
-
-.swatch-auto {
-  padding: 2px 6px;
-  font-size: 10px;
-  border-radius: 4px;
-  border: 1px solid var(--border-modal);
-  background: var(--surface-input);
-  color: var(--modal-text);
-  cursor: pointer;
-}
+.swatch-btn.selected { border-color: var(--fg); transform: scale(1.12); }
 
 .popover-footer {
   display: flex;
@@ -1380,20 +1101,11 @@ body.twilight .secondary-btn:hover { background: #4A5469; }
   align-items: center;
   gap: 8px;
   padding-top: 6px;
-  border-top: 1px solid var(--border-modal-subtle);
+  border-top: 1px solid var(--border);
 }
 
-body.twilight .node-popover .pill-btn,
-body.twilight .confirm-card .pill-btn {
-  color: var(--linen);
-  border-color: #545D73;
-}
-body.twilight .node-popover .pill-btn:hover,
-body.twilight .confirm-card .pill-btn:hover {
-  background: #3D4557;
-}
+/* --- Modal Dialogs (Confirm, Name, Sheet Picker) --- */
 
-/* Studio Confirm Dialog */
 .confirm-overlay {
   position: fixed;
   inset: 0;
@@ -1403,44 +1115,23 @@ body.twilight .confirm-card .pill-btn:hover {
   justify-content: center;
   z-index: 75;
 }
-
 .confirm-card {
   width: 320px;
   max-width: calc(100vw - 32px);
-  background: var(--surface-modal);
-  color: var(--modal-text);
-  border: 1px solid var(--border-modal);
-  border-radius: 8px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
   padding: 14px 16px;
 }
-
 .confirm-title {
   margin: 0 0 6px 0;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
 }
-
 .confirm-message {
   margin: 0 0 12px 0;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.45;
-  color: var(--modal-muted);
+  color: var(--fg-muted);
 }
-
-.confirm-footer {
-  justify-content: flex-end;
-}
-
-.confirm-ok-btn {
-  padding: 4px 11px;
-  font-size: 11.5px;
-  border-radius: 4px;
-}
-.confirm-ok-btn:disabled {
-  opacity: 0.42;
-  cursor: default;
-}
+.confirm-footer { justify-content: flex-end; }
 
 .name-field {
   display: flex;
@@ -1448,14 +1139,10 @@ body.twilight .confirm-card .pill-btn:hover {
   gap: 6px;
   margin-bottom: 12px;
 }
-.name-input {
-  flex: 1;
-  min-width: 0;
-}
+.name-input { flex: 1; min-width: 0; }
 .name-ext {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--modal-muted);
+  font-size: 11px;
+  color: var(--fg-muted);
   flex-shrink: 0;
 }
 
@@ -1468,36 +1155,27 @@ body.twilight .confirm-card .pill-btn:hover {
   margin-bottom: 12px;
 }
 .sheet-choice-btn {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 10px;
   width: 100%;
   padding: 7px 10px;
-  border: 1px solid var(--border-modal);
-  border-radius: 5px;
-  background: var(--surface-input);
-  color: var(--modal-text);
-  font-size: 11.5px;
-  font-family: inherit;
+  background: var(--bg-input);
+  font-size: 11px;
   text-align: left;
-  cursor: pointer;
 }
-.sheet-choice-btn:hover {
-  border-color: #4E93B8;
-}
+.sheet-choice-btn:hover { border-color: var(--accent-pin); }
 .sheet-choice-meta {
   font-size: 10px;
-  color: var(--modal-muted);
+  color: var(--fg-muted);
   flex-shrink: 0;
 }
 
-/* Drop target highlight */
+/* --- Drag & Drop Overlay --- */
+
 .drop-overlay {
   position: fixed;
   inset: 0;
   background: rgba(45, 52, 68, 0.32);
-  border: 3px dashed var(--linen);
+  border: 3px dashed var(--fg-topbar);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1505,15 +1183,16 @@ body.twilight .confirm-card .pill-btn:hover {
   pointer-events: none;
 }
 .drop-overlay span {
-  background: var(--topbar-bg);
-  color: var(--linen);
+  background: var(--bg-topbar);
+  color: var(--fg-topbar);
   padding: 10px 18px;
-  border-radius: 8px;
-  font-size: 14px;
+  border-radius: 6px;
+  font-size: 13px;
   font-weight: 500;
 }
 
-/* Clean full-bleed vector-friendly print / PDF output */
+/* --- Print / PDF --- */
+
 @media print {
   html, body {
     -webkit-print-color-adjust: exact;
@@ -1551,7 +1230,7 @@ body.twilight .confirm-card .pill-btn:hover {
     <div class="top-actions">
       <div class="dropdown">
         <button id="btn-file" class="bar-btn" aria-haspopup="menu" aria-expanded="false" title="New, Open, Save, Save As, Rename">File ▾</button>
-        <div id="file-menu" class="dropdown-menu hidden" role="menu" aria-label="File">
+        <div id="file-menu" class="dropdown-menu surface-card hidden" role="menu" aria-label="File">
           <button id="file-new" role="menuitem"><span>New</span></button>
           <button id="file-open" role="menuitem"><span>Open…</span><span class="menu-key" data-key="O">⌘O</span></button>
           <div class="menu-sep" role="separator"></div>
@@ -1564,7 +1243,7 @@ body.twilight .confirm-card .pill-btn:hover {
       <button id="btn-save" class="bar-btn" disabled title="Save Nodal file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
         <button id="btn-export" class="bar-btn" disabled aria-haspopup="menu" aria-expanded="false" title="Export spreadsheet, vector SVG, image, or PDF">Export ▾</button>
-        <div id="export-menu" class="dropdown-menu hidden" role="menu" aria-label="Export">
+        <div id="export-menu" class="dropdown-menu surface-card hidden" role="menu" aria-label="Export">
           <button id="exp-xlsx" role="menuitem"><span>Export Excel (.xlsx)</span></button>
           <button id="exp-csv" role="menuitem"><span>Export CSV Table</span></button>
           <div class="menu-sep" role="separator"></div>
@@ -1586,7 +1265,7 @@ body.twilight .confirm-card .pill-btn:hover {
   <!-- Left Expandable Sidebar & Editable Score Table -->
   <aside id="inspector" class="inspector" aria-label="Items and Score Table">
     <div class="sidebar-head">
-      <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
+      <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
     </div>
     <div id="sidebar-table-wrap" class="sidebar-table-wrap"></div>
   </aside>
@@ -1638,14 +1317,21 @@ body.twilight .confirm-card .pill-btn:hover {
         <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
       </div>
 
-      <div class="help-settings">
-        <span class="help-section-title help-settings-title">Settings</span>
-        <label class="help-setting-item" for="setting-min-node-size">
-          <span>Min node size</span>
-          <input id="setting-min-node-size" class="help-range" type="range" min="6" max="48" step="1" value="12" />
-          <span id="setting-min-node-val" class="help-setting-val">12px</span>
-        </label>
-        <button id="setting-min-node-reset" class="inspector-mini-btn hidden" type="button">Reset</button>
+      <div class="help-footer">
+        <div class="help-footer-group">
+          <span class="help-section-title">Settings</span>
+          <label class="help-setting-item" for="setting-min-node-size">
+            <span>Min node size</span>
+            <input id="setting-min-node-size" class="help-range" type="range" min="6" max="48" step="1" value="12" />
+            <span id="setting-min-node-val" class="help-setting-val">12px</span>
+          </label>
+          <button id="setting-min-node-reset" class="btn-link hidden" type="button">Reset</button>
+        </div>
+        <div class="help-footer-group">
+          <span class="help-section-title">Examples</span>
+          <button id="btn-help-starter" class="btn-link" type="button">Kitchen Staples (30)</button>
+          <button id="btn-help-sample" class="btn-link" type="button">Shop (32)</button>
+        </div>
       </div>
     </div>
   </section>
@@ -1653,8 +1339,8 @@ body.twilight .confirm-card .pill-btn:hover {
   <!-- Bottom Control Bar -->
   <footer id="bottom-bar" class="bottom-bar">
     <div class="pill-group">
-      <button id="btn-fit" class="pill-btn" title="Fit displayed items comfortably in view (=)">Fit</button>
-      <button id="btn-mute" class="pill-btn hidden" title="Mute or unmute Spotlight bell">Bell: On</button>
+      <button id="btn-fit" class="btn" title="Fit displayed items comfortably in view (=)">Fit</button>
+      <button id="btn-mute" class="btn hidden" title="Mute or unmute Spotlight bell">Bell: On</button>
     </div>
 
     <div class="toggle-group">
@@ -1688,83 +1374,76 @@ body.twilight .confirm-card .pill-btn:hover {
     <button id="whisper-dismiss" class="whisper-close" type="button" aria-label="Dismiss message">×</button>
   </div>
 
-  <!-- Welcome / Empty Screen -->
+  <!-- Opening Window -->
   <div id="welcome-overlay" class="welcome-overlay">
-    <div class="welcome-card">
-      <p class="welcome-eyebrow">For ideas, groups, and hidden clusters</p>
+    <div class="surface-card welcome-card">
       <h1 id="welcome-title">Nodal</h1>
-      <p class="welcome-subtitle">Explore how a set of items relates. Score how closely pairs connect — or paste a table from a spreadsheet — and pull the map apart by hand.</p>
+      <p class="welcome-copy">Explore how items relate. Score pairs from 0 to 1, or open a table.</p>
       <div class="welcome-actions">
-        <button id="btn-load-starter" class="primary-btn">Try Starter Example (30 items)</button>
-        <button id="btn-welcome-new" class="secondary-btn">Start Blank Matrix</button>
+        <button id="btn-welcome-new" class="btn btn-primary" type="button">New Blank Map</button>
+        <button id="btn-welcome-open" class="btn" type="button">Open File…</button>
       </div>
-      <div class="welcome-secondary-row">
-        <button id="btn-load-sample" class="welcome-link-btn" type="button">Explore Shop (32 items)</button>
-        <span class="welcome-dot">·</span>
-        <button id="btn-welcome-open" class="welcome-link-btn" type="button">Open Nodal / Excel / CSV</button>
-        <span class="welcome-dot">·</span>
-        <button id="btn-welcome-template" class="welcome-link-btn" type="button">Blank CSV template</button>
+      <div class="welcome-links">
+        <button id="btn-load-starter" class="btn-link" type="button">Kitchen Staples (30)</button>
+        <button id="btn-welcome-template" class="btn-link" type="button">Blank CSV Template</button>
       </div>
-      <p class="welcome-privacy">Runs locally in your browser. No account needed. Your work never leaves your computer.</p>
-      <div class="welcome-hints">
-        Drop any <strong>.nodal</strong>, <strong>.xlsx</strong>, <strong>.csv</strong>, or <strong>.tsv</strong> file onto this window, or press <strong>Cmd/Ctrl+V</strong> to paste from Excel or Sheets.
-      </div>
+      <p class="welcome-hint">Drop .nodal, .xlsx, .csv, or .tsv · Paste from spreadsheet · Runs locally</p>
     </div>
   </div>
 
   <!-- Inline Node Edit Popover -->
-  <div id="node-popover" class="node-popover hidden">
+  <div id="node-popover" class="surface-card node-popover hidden">
     <div class="popover-row">
       <label class="popover-label" for="popover-name">Label</label>
-      <input id="popover-name" class="popover-input" type="text" />
+      <input id="popover-name" class="field" type="text" />
     </div>
     <div class="popover-row">
       <span class="popover-label">Color</span>
       <div id="popover-swatches" class="swatch-grid"></div>
     </div>
     <div class="popover-footer">
-      <button id="popover-lock" class="pill-btn">Pin Item</button>
-      <button id="popover-close" class="pill-btn">Done</button>
+      <button id="popover-lock" class="btn">Pin Item</button>
+      <button id="popover-close" class="btn">Done</button>
     </div>
   </div>
 
   <!-- Studio Confirm Dialog (Unsaved Changes Guard) -->
   <div id="confirm-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-    <div class="confirm-card">
+    <div class="surface-card confirm-card">
       <h2 id="confirm-title" class="confirm-title">Start a new network?</h2>
       <p id="confirm-message" class="confirm-message"></p>
       <div class="popover-footer confirm-footer">
-        <button id="confirm-cancel" class="pill-btn" type="button">Cancel</button>
-        <button id="confirm-alt" class="pill-btn hidden" type="button">Discard</button>
-        <button id="confirm-ok" class="primary-btn confirm-ok-btn" type="button">Start New</button>
+        <button id="confirm-cancel" class="btn" type="button">Cancel</button>
+        <button id="confirm-alt" class="btn hidden" type="button">Discard</button>
+        <button id="confirm-ok" class="btn btn-primary" type="button">Start New</button>
       </div>
     </div>
   </div>
 
   <!-- Studio Name / Save As Dialog -->
   <div id="name-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="name-title">
-    <div class="confirm-card">
+    <div class="surface-card confirm-card">
       <h2 id="name-title" class="confirm-title">Save As</h2>
       <p id="name-message" class="confirm-message"></p>
       <div class="name-field">
-        <input id="name-input" class="popover-input name-input" type="text" maxlength="120" placeholder="Untitled" aria-label="File name" />
+        <input id="name-input" class="field name-input" type="text" maxlength="120" placeholder="Untitled" aria-label="File name" />
         <span id="name-ext" class="name-ext">.nodal</span>
       </div>
       <div class="popover-footer confirm-footer">
-        <button id="name-cancel" class="pill-btn" type="button">Cancel</button>
-        <button id="name-ok" class="primary-btn confirm-ok-btn" type="button">Save</button>
+        <button id="name-cancel" class="btn" type="button">Cancel</button>
+        <button id="name-ok" class="btn btn-primary" type="button">Save</button>
       </div>
     </div>
   </div>
 
   <!-- Excel Multi-Sheet Picker Dialog -->
   <div id="sheet-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-    <div class="confirm-card">
+    <div class="surface-card confirm-card">
       <h2 id="sheet-title" class="confirm-title">Choose a sheet</h2>
       <p id="sheet-message" class="confirm-message"></p>
       <div id="sheet-list" class="sheet-list"></div>
       <div class="popover-footer confirm-footer">
-        <button id="sheet-cancel" class="pill-btn" type="button">Cancel</button>
+        <button id="sheet-cancel" class="btn" type="button">Cancel</button>
       </div>
     </div>
   </div>
@@ -1956,33 +1635,61 @@ const NODE_LABEL_FONT_FAMILY =
   '"SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace';
 
 const LIGHT_THEME_VISUALS = {
+  // Edges
   neutralEdgeHex: '#A8A59E',
   neutralEdgeRgb: '168,165,158',
   neutralEdgeAlpha: 0.28,
   hoverEdgeAlpha: 0.48,
   highlightEdgeAlpha: 0.80,
+
+  // Nodes (3 explicit fill alphas: focused / base / muted during focus)
+  nodeFocusAlpha: 0.92,
   nodeBaseAlpha: 0.76,
-  nodeHoverAlpha: 0.88,
-  nodeActiveAlpha: 0.92,
-  defaultBorderStroke: 'rgba(255,255,255,0.92)',
-  selectedBorderStroke: 'rgba(20,20,20,0.92)',
+  nodeMutedAlpha: 0.54,
+
+  // Node borders
+  defaultBorderWidth: 0.9,
+  defaultBorderHex: '#FFFFFF',
+  defaultBorderRgb: '255,255,255',
+  defaultBorderAlpha: 0.92,
+  mutedBorderAlpha: 0.65,
+  selectedBorderWidth: 0.9,
   selectedBorderHex: '#141414',
+  selectedBorderRgb: '20,20,20',
+  selectedBorderAlpha: 0.92,
+
+  // Labels
   labelFill: '#141414',
+  mutedLabelAlpha: 0.70,
 };
 
 const TWILIGHT_THEME_VISUALS = {
+  // Edges
   neutralEdgeHex: '#96928A',
   neutralEdgeRgb: '150,146,138',
   neutralEdgeAlpha: 0.24,
   hoverEdgeAlpha: 0.44,
   highlightEdgeAlpha: 0.78,
-  nodeBaseAlpha: 0.62,
-  nodeHoverAlpha: 0.72,
-  nodeActiveAlpha: 0.76,
-  defaultBorderStroke: 'rgba(255,255,255,0.92)',
-  selectedBorderStroke: 'rgba(242,239,232,0.95)',
-  selectedBorderHex: '#F2EFE8',
+
+  // Nodes (3 explicit fill alphas: focused / base / muted during focus)
+  nodeFocusAlpha: 0.98,
+  nodeBaseAlpha: 0.94,
+  nodeMutedAlpha: 0.76,
+
+  // Node borders
+  defaultBorderWidth: 0.9,
+  defaultBorderHex: '#FFFFFF',
+  defaultBorderRgb: '255,255,255',
+  defaultBorderAlpha: 0.92,
+  mutedBorderAlpha: 0.65,
+  selectedBorderWidth: 2.0,
+  selectedBorderHex: '#FFFFFF',
+  selectedBorderRgb: '255,255,255',
+  selectedBorderAlpha: 0.98,
+
+  // Labels
   labelFill: '#F4F1EA',
+  mutedLabelAlpha: 0.72,
 };
 
 function getThemeVisuals(isTwilight) {
@@ -2670,7 +2377,7 @@ async function writeZipEntries(entries) {
 
   for (const entry of entries) {
     const nameBytes = XLSX_ENCODER.encode(entry.name);
-    const rawBytes = entry.bytes || XLSX_ENCODER.encode(entry.text);
+    const rawBytes = XLSX_ENCODER.encode(entry.text);
     const crc = zipCrc32(rawBytes);
 
     let method = 0;
@@ -2799,14 +2506,14 @@ function extractTextRuns(xmlFragment) {
 }
 
 function colRefToIndex(ref) {
-  const m = /^([A-Za-z]+)(\d+)$/.exec(ref || '');
+  const m = /^([A-Za-z]+)\d+$/.exec(ref || '');
   if (!m) return null;
   const letters = m[1].toUpperCase();
   let col = 0;
   for (let i = 0; i < letters.length; i++) {
     col = col * 26 + (letters.charCodeAt(i) - 64);
   }
-  return { col: col - 1, row: Number(m[2]) - 1 };
+  return col - 1;
 }
 
 function colIndexToLetters(colIndex) {
@@ -2869,8 +2576,8 @@ function parseWorksheetXml(xml, sharedStrings) {
     let cm;
     while ((cm = cellRe.exec(rowBody)) !== null) {
       const attrs = parseXmlAttributes(cm[1] || '');
-      const parsedRef = attrs.r ? colRefToIndex(attrs.r) : null;
-      const colIdx = parsedRef ? parsedRef.col : nextColIdx;
+      const parsedCol = attrs.r ? colRefToIndex(attrs.r) : null;
+      const colIdx = parsedCol !== null ? parsedCol : nextColIdx;
       nextColIdx = colIdx + 1;
       const cellBody = cm[2] || '';
       const cellType = attrs.t || '';
@@ -3290,7 +2997,7 @@ function upperTriangleIndex(n, i, j) {
 
 /**
  * Compute node degree, weighted strength, importance (degree * strength),
- * auto diameter, auto color (cerulean -> cobalt -> plum -> tangerine),
+ * auto diameter, auto color (cerulean -> indigo -> plum -> tangerine),
  * cached RGB channels, compact activeEdges (score > 0), and sorted adjacency lists.
  */
 function computeGraphMetrics(doc) {
@@ -3454,10 +3161,10 @@ function serializeDocument(doc, { pretty = true, includeTimestamp = true } = {})
 }
 
 /**
- * Deserialize a saved .nodal.json file back into a live document (rebuilding 0-score
- * all-pairs edges so physics behaves identically after reload).
+ * Deserialize a saved .nodal (or legacy .nodal.json / .json) file back into a live
+ * document (rebuilding 0-score all-pairs edges so physics behaves identically after reload).
  */
-function deserializeDocument(jsonText, fallbackFileName = 'Project.json') {
+function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal') {
   let parsed;
   try {
     parsed = JSON.parse(jsonText);
@@ -5289,7 +4996,7 @@ function readRecoverySnapshot() {
 // === renderer.js ===
 // HiDPI HTML5 2D Canvas renderer for Nodal.
 // Renders compact activeEdges with bucketed neutral-edge batching, cached RGB colors,
-// translucent nodes with glowing locked halos, zoom-compensated labels, and exact hit-testing.
+// translucent nodes with crisp selection borders, zoom-compensated labels, and exact hit-testing.
 
 
 const EDGE_WIDTH_BUCKETS = 16;
@@ -5567,18 +5274,19 @@ class CanvasRenderer {
     const hasPairFocus = editorFocusIdx >= 0 && editorPairIdx >= 0 && editorFocusIdx !== editorPairIdx;
     const isSpotlightActive = animateIdx >= 0 && animateIdx < n;
 
-    // Committed focus (Spotlight tour/walk, pinned items, or active mousedown/drag) dims unrelated nodes ~30%
+    // Committed focus (Spotlight tour/walk, pinned items, or active hold/drag) mutes unrelated nodes
     // while leaving neutral gray links untouched. During Spotlight, the spotlight beam takes exclusive stage
     // so cycling through pinned nodes visibly highlights them just like every other node.
+    const isActiveDrag = dragVisualActive && draggingIdx >= 0 && draggingIdx < n;
     const hasCommittedFocus =
       isSpotlightActive ||
-      (draggingIdx >= 0 && draggingIdx < n) ||
+      isActiveDrag ||
       hasVisiblePinnedNode(doc, visibleMask);
     const effDimMix = focusDimMix !== null
       ? Math.max(0, Math.min(1, focusDimMix))
       : (hasCommittedFocus ? 1 : 0);
 
-    // Build O(degree) keep mask for nodes that stay at 100% clarity
+    // Build O(degree) keep mask for nodes that stay at full clarity
     if (effDimMix > 0.005) {
       const focusList = this._focusIndices;
       focusList.length = 0;
@@ -5588,7 +5296,7 @@ class CanvasRenderer {
         for (let i = 0; i < n; i++) {
           if (doc.nodes[i].locked) focusList.push(i);
         }
-        if (draggingIdx >= 0 && draggingIdx < n) focusList.push(draggingIdx);
+        if (isActiveDrag) focusList.push(draggingIdx);
       }
       this._focusKeep = fillFocusKeepMask(doc, focusList, this._focusKeep);
       if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
@@ -5601,7 +5309,7 @@ class CanvasRenderer {
     const isCommittedLinks = idx =>
       isSpotlightActive
         ? idx === animateIdx
-        : (doc.nodes[idx].locked || (dragVisualActive && idx === draggingIdx));
+        : (doc.nodes[idx].locked || (isActiveDrag && idx === draggingIdx));
 
     const isPairEdge = (a, b) =>
       hasPairFocus && (
@@ -5609,19 +5317,21 @@ class CanvasRenderer {
         (a === editorPairIdx && b === editorFocusIdx)
       );
 
-    // 1x black border selection ring: Spotlight focus, pinned, active hold/drag, or drawer/table selection
+    // Selection border: Spotlight focus, pinned, active hold/drag, or drawer/table selection
     const hasSelectedBorder = idx =>
       isSpotlightActive
         ? (idx === animateIdx || idx === editorFocusIdx || idx === editorPairIdx)
         : (
           doc.nodes[idx].locked ||
-          (dragVisualActive && idx === draggingIdx) ||
+          (isActiveDrag && idx === draggingIdx) ||
           idx === editorFocusIdx ||
           idx === editorPairIdx
         );
 
-    const nodeDimScale = idx =>
-      effDimMix > 0.005 && !this._focusKeep[idx] ? 1 - 0.30 * effDimMix : 1;
+    const isMutedNode = idx => effDimMix > 0.005 && !this._focusKeep[idx];
+    const mutedNodeFillAlpha = theme.nodeBaseAlpha + (theme.nodeMutedAlpha - theme.nodeBaseAlpha) * effDimMix;
+    const mutedBorderAlpha = theme.defaultBorderAlpha + (theme.mutedBorderAlpha - theme.defaultBorderAlpha) * effDimMix;
+    const mutedLabelAlpha = 1 + (theme.mutedLabelAlpha - 1) * effDimMix;
 
     // 1. Classify visible active edges in a single O(E_active) pass
     const edges = doc.activeEdges || doc.edges;
@@ -5716,7 +5426,8 @@ class CanvasRenderer {
     let visibleCount = 0;
     if (view.showNodes) {
       const zoomClamped35 = Math.max(view.zoom, 0.35);
-      const borderWidth = 0.9 / zoomClamped35;
+      const defaultBorderWidth = theme.defaultBorderWidth / zoomClamped35;
+      const selectedBorderWidth = theme.selectedBorderWidth / zoomClamped35;
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
@@ -5728,13 +5439,12 @@ class CanvasRenderer {
         const radius = getNodeDiameter(node, view) * 0.5;
         const selected = hasSelectedBorder(idx);
         const isHovered = idx === rawHoveredIdx;
-        const dim = nodeDimScale(idx);
+        const muted = isMutedNode(idx);
         const rgb = getNodeRgb(node, view);
 
-        const baseAlpha = selected
-          ? theme.nodeActiveAlpha
-          : (isHovered ? theme.nodeHoverAlpha : theme.nodeBaseAlpha);
-        const fillAlpha = baseAlpha * dim;
+        const fillAlpha = (selected || isHovered)
+          ? theme.nodeFocusAlpha
+          : (muted ? mutedNodeFillAlpha : theme.nodeBaseAlpha);
 
         ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha.toFixed(3)})`;
         ctx.beginPath();
@@ -5742,11 +5452,13 @@ class CanvasRenderer {
         ctx.fill();
 
         if (selected) {
-          ctx.strokeStyle = theme.selectedBorderStroke;
+          ctx.strokeStyle = `rgba(${theme.selectedBorderRgb},${theme.selectedBorderAlpha})`;
+          ctx.lineWidth = selectedBorderWidth;
         } else {
-          ctx.strokeStyle = dim < 0.99 ? `rgba(255,255,255,${(0.92 * dim).toFixed(3)})` : theme.defaultBorderStroke;
+          const borderAlpha = muted ? mutedBorderAlpha : theme.defaultBorderAlpha;
+          ctx.strokeStyle = `rgba(${theme.defaultBorderRgb},${borderAlpha.toFixed(3)})`;
+          ctx.lineWidth = defaultBorderWidth;
         }
-        ctx.lineWidth = borderWidth;
         ctx.stroke();
       }
     } else {
@@ -5774,7 +5486,7 @@ class CanvasRenderer {
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
-        const dim = nodeDimScale(idx);
+        const labelAlpha = isMutedNode(idx) ? mutedLabelAlpha : 1;
 
         if (useDecollision && !priority) {
           const sx = nx * view.zoom + width * 0.5 + view.xpan;
@@ -5804,24 +5516,24 @@ class CanvasRenderer {
           ctx.font = nextFont;
           activeFont = nextFont;
         }
-        if (dim < 0.99) ctx.globalAlpha = dim;
+        if (labelAlpha < 0.99) ctx.globalAlpha = labelAlpha;
         ctx.fillText(node.label, nx, ny);
-        if (dim < 0.99) ctx.globalAlpha = 1;
+        if (labelAlpha < 0.99) ctx.globalAlpha = 1;
       };
 
       // Priority pass: pinned, dragged, hovered, drawer-focused, and connected focus neighbors render first
       if (useDecollision) {
+        const isPriorityLabel = idx =>
+          hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
         for (let k = 0; k < doc.drawOrder.length; k++) {
           const idx = doc.drawOrder[k];
           if (visibleMask && !visibleMask[idx]) continue;
-          const priority = hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
-          if (priority) drawOneLabel(idx, true);
+          if (isPriorityLabel(idx)) drawOneLabel(idx, true);
         }
         for (let k = 0; k < doc.drawOrder.length; k++) {
           const idx = doc.drawOrder[k];
           if (visibleMask && !visibleMask[idx]) continue;
-          const priority = hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
-          if (!priority) drawOneLabel(idx, false);
+          if (!isPriorityLabel(idx)) drawOneLabel(idx, false);
         }
       } else {
         for (let k = 0; k < doc.drawOrder.length; k++) {
@@ -5837,7 +5549,7 @@ class CanvasRenderer {
 }
 
 // === exporter.js ===
-// Pure-JS 1:1 vector SVG exporter, PNG capture, CSV export, and blank template export.
+// Pure-JS 1:1 vector SVG exporter, PNG capture, Excel (.xlsx), CSV, and blank template export.
 // Shares visual encoding with CanvasRenderer via visuals.js so exports match the screen.
 
 
@@ -5963,18 +5675,22 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
   }
 
   if (view.showNodes) {
-    const strokeW = 0.9 / Math.max(z, 0.35);
+    const zClamped = Math.max(z, 0.35);
+    const defaultStrokeW = theme.defaultBorderWidth / zClamped;
+    const selectedStrokeW = theme.selectedBorderWidth / zClamped;
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       const r = getNodeDiameter(node, view) * 0.5;
       const fill = getNodeHex(node, view);
-      const dim = hasPinned && !focusKeep[idx] ? 0.7 : 1;
-      const fillOp = ((node.locked ? theme.nodeActiveAlpha : theme.nodeBaseAlpha) * dim).toFixed(3);
-      const strokeCol = node.locked ? theme.selectedBorderHex : '#FFFFFF';
+      const muted = hasPinned && !focusKeep[idx];
+      const fillOp = (node.locked ? theme.nodeFocusAlpha : (muted ? theme.nodeMutedAlpha : theme.nodeBaseAlpha)).toFixed(3);
+      const strokeCol = node.locked ? theme.selectedBorderHex : theme.defaultBorderHex;
+      const strokeOp = (node.locked ? theme.selectedBorderAlpha : (muted ? theme.mutedBorderAlpha : theme.defaultBorderAlpha)).toFixed(3);
+      const strokeW = node.locked ? selectedStrokeW : defaultStrokeW;
       lines.push(
         `    <circle cx="${physics.x[idx].toFixed(2)}" cy="${physics.y[idx].toFixed(2)}" r="${r.toFixed(2)}" ` +
-        `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-width="${strokeW.toFixed(2)}"/>`
+        `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-opacity="${strokeOp}" stroke-width="${strokeW.toFixed(2)}"/>`
       );
     }
   }
@@ -5988,7 +5704,7 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       const weight = node.locked ? 600 : 400;
-      const opAttr = hasPinned && !focusKeep[idx] ? ' opacity="0.7"' : '';
+      const opAttr = hasPinned && !focusKeep[idx] ? ` opacity="${theme.mutedLabelAlpha.toFixed(2)}"` : '';
       lines.push(
         `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
         `font-family="${svgFontFamily}" ` +
@@ -6286,7 +6002,7 @@ class CanvasController {
     this._pressVisualTimer = null;
     this._dragVisualActive = false;
 
-    this._unsubscribe = this.store.subscribe(ev => {
+    this.store.subscribe(ev => {
       if (ev.type === 'load' || ev.type === 'structure') {
         this._camTween = null;
         this._clearHoverIntent();
@@ -6537,8 +6253,6 @@ class CanvasController {
     this._gesture = {
       mode: 'pinch',
       startDist: Math.max(10, Math.hypot(p1.x - p0.x, p1.y - p0.y)),
-      startMidX: midCanvas.x,
-      startMidY: midCanvas.y,
       startWorld: this.renderer.screenToWorld(midCanvas.x, midCanvas.y, doc.view),
       startZoom: doc.view.zoom,
     };
@@ -6766,7 +6480,6 @@ class CanvasController {
 
     // 1. Fixed-timestep physics (consistent speed on 60Hz, 120Hz, 144Hz monitors)
     if (!physics.isSleeping()) {
-      const wasAwake = true;
       this._physAccumMs += dt;
       let steps = 0;
       while (this._physAccumMs >= FIXED_PHYSICS_STEP_MS && steps < MAX_SUBSTEPS_PER_FRAME && !physics.isSleeping()) {
@@ -6774,7 +6487,7 @@ class CanvasController {
         this._physAccumMs -= FIXED_PHYSICS_STEP_MS;
         steps++;
       }
-      if (wasAwake && physics.isSleeping()) {
+      if (physics.isSleeping()) {
         this._physAccumMs = 0;
         this.store.onPhysicsSettled();
       }
@@ -6834,7 +6547,7 @@ class CanvasController {
 
     const mask = this.store.runtime.visibleMask;
     const hasCommittedFocus =
-      this.store.runtime.draggingIndex >= 0 ||
+      (this._dragVisualActive && this.store.runtime.draggingIndex >= 0) ||
       this.store.runtime.animateIndex >= 0 ||
       hasVisiblePinnedNode(doc, mask);
     const dimTarget = hasCommittedFocus ? 1 : 0;
@@ -6990,7 +6703,7 @@ class InspectorPanel {
     };
 
     this._bindEvents();
-    this._unsubscribe = this.store.subscribe(ev => this._onStoreEvent(ev));
+    this.store.subscribe(ev => this._onStoreEvent(ev));
   }
 
   _onStoreEvent(ev) {
@@ -7347,7 +7060,7 @@ class InspectorPanel {
     const inp = document.createElement('input');
     inp.type = 'text';
     inp.maxLength = 64;
-    inp.className = 'sidebar-rename-input';
+    inp.className = 'field sidebar-rename-input';
     inp.value = original;
     inp.setAttribute('aria-label', `Rename ${original}`);
 
@@ -7548,13 +7261,13 @@ class InspectorPanel {
 
     const unpinBtn = document.createElement('button');
     unpinBtn.type = 'button';
-    unpinBtn.className = 'inspector-mini-btn sidebar-unpin-btn' + (model.showUnpinAll ? '' : ' hidden');
+    unpinBtn.className = 'btn-link sidebar-unpin-btn' + (model.showUnpinAll ? '' : ' hidden');
     unpinBtn.textContent = 'Unpin all';
     this._unlockAllBtnEl = unpinBtn;
 
     const scoresBtn = document.createElement('button');
     scoresBtn.type = 'button';
-    scoresBtn.className = 'sidebar-scores-btn' + (this.store.ui.scoresOpen ? ' active' : '');
+    scoresBtn.className = 'btn btn-sm sidebar-scores-btn' + (this.store.ui.scoresOpen ? ' active' : '');
     scoresBtn.textContent = this.store.ui.scoresOpen ? '◂ Scores' : 'Scores ▸';
     scoresBtn.title = 'Show or hide score columns (T)';
     this._scoresBtnEl = scoresBtn;
@@ -7703,7 +7416,7 @@ class InspectorPanel {
 
       const addBtn = document.createElement('button');
       addBtn.type = 'button';
-      addBtn.className = 'pill-btn sidebar-add-btn';
+      addBtn.className = 'btn sidebar-add-btn';
       addBtn.textContent = '+';
       addBtn.title = 'Add item';
 
@@ -8000,7 +7713,7 @@ class StudioDialogs {
     sheets.forEach((sheet, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'sheet-choice-btn';
+      btn.className = 'btn sheet-choice-btn';
       const nameSpan = document.createElement('span');
       nameSpan.textContent = sheet.name;
       const metaSpan = document.createElement('span');
@@ -8378,11 +8091,7 @@ class SessionController {
     const ok = await this.confirmUnsavedChanges('load the starter example');
     if (!ok) return;
     clearActiveHandle();
-    const starterDoc = createDocumentFromMatrixGrid(
-      parseDelimited(STARTER_DATASET_CSV),
-      STARTER_DATASET_NAME,
-      'average'
-    );
+    const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
     this.store.loadDocument(starterDoc, STARTER_DATASET_NAME, {
       warmStart: true,
       isDirty: false,
@@ -8395,11 +8104,7 @@ class SessionController {
     const ok = await this.confirmUnsavedChanges('load the Shop example');
     if (!ok) return;
     clearActiveHandle();
-    const sampleDoc = createDocumentFromMatrixGrid(
-      parseDelimited(SAMPLE_DATASET_CSV),
-      SAMPLE_DATASET_NAME,
-      'average'
-    );
+    const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
     this.store.loadDocument(sampleDoc, SAMPLE_DATASET_NAME, {
       warmStart: true,
       isDirty: false,
@@ -8659,7 +8364,7 @@ class NodePopover {
     }
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
-    autoBtn.className = 'swatch-auto';
+    autoBtn.className = 'btn btn-sm';
     autoBtn.dataset.color = '';
     autoBtn.textContent = 'Auto';
     autoBtn.title = 'Reset to automatic importance color';
@@ -8872,6 +8577,8 @@ class ChromeController {
       settingMinNodeSize: document.getElementById('setting-min-node-size'),
       settingMinNodeVal: document.getElementById('setting-min-node-val'),
       settingMinNodeReset: document.getElementById('setting-min-node-reset'),
+      btnHelpStarter: document.getElementById('btn-help-starter'),
+      btnHelpSample: document.getElementById('btn-help-sample'),
       bottomBar: document.getElementById('bottom-bar'),
       chkNodes: document.getElementById('chk-nodes'),
       chkEdges: document.getElementById('chk-edges'),
@@ -8887,7 +8594,6 @@ class ChromeController {
       welcomeTitle: document.getElementById('welcome-title'),
       btnLoadStarter: document.getElementById('btn-load-starter'),
       btnWelcomeNew: document.getElementById('btn-welcome-new'),
-      btnLoadSample: document.getElementById('btn-load-sample'),
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
       btnWelcomeTemplate: document.getElementById('btn-welcome-template'),
       dropOverlay: document.getElementById('drop-overlay'),
@@ -8900,7 +8606,7 @@ class ChromeController {
     this._bindFileDropAndPaste();
     this._bindKeyboard();
 
-    this._unsubscribe = this.store.subscribe(ev => this._onStoreEvent(ev));
+    this.store.subscribe(ev => this._onStoreEvent(ev));
     this._syncUIChrome();
     this._syncSettingsUI();
   }
@@ -9257,11 +8963,20 @@ class ChromeController {
     e.btnSave.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
     e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadStarter());
-    e.btnLoadSample.addEventListener('click', () => this.session.handleLoadSample());
     e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
     e.btnWelcomeTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
+    });
+    e.btnHelpStarter?.addEventListener('click', async () => {
+      const gen = this.store.docGeneration;
+      await this.session.handleLoadStarter();
+      if (this.store.docGeneration !== gen) this.store.setUI({ helpOpen: false });
+    });
+    e.btnHelpSample?.addEventListener('click', async () => {
+      const gen = this.store.docGeneration;
+      await this.session.handleLoadSample();
+      if (this.store.docGeneration !== gen) this.store.setUI({ helpOpen: false });
     });
 
     e.btnExport.addEventListener('click', ev => {
@@ -9586,12 +9301,7 @@ function bootApp() {
   const inspector = new InspectorPanel(store, {
     onEditItem: (idx, clientX, clientY) => {
       if (!store.doc || !chrome) return;
-      if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
-        chrome.openPopover(idx, Math.max(242, clientX), clientY);
-      } else {
-        const pos = renderer.worldToScreen(physics.x[idx], physics.y[idx], store.doc.view);
-        chrome.openPopover(idx, Math.max(250, pos.x), Math.max(50, pos.y));
-      }
+      chrome.openPopover(idx, Math.max(242, clientX), clientY);
     },
     onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
     onClearWhisper: key => chrome?.hideWhisper(key),

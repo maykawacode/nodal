@@ -5,7 +5,7 @@ import { APP_CONFIG, NODE_COLOR_RAMP, PHYSICS_DEFAULTS } from './config.js';
 import { buildMatrixFromGrid, parseMatrixText, resolveSymmetricEdges } from './csv.js';
 import { hexToRgb, sampleColorRamp } from './visuals.js';
 
-export function defaultViewState() {
+function defaultViewState() {
   return {
     edgeLower: 0.0,
     edgeUpper: 1.0,
@@ -77,10 +77,10 @@ export function upperTriangleIndex(n, i, j) {
 
 /**
  * Compute node degree, weighted strength, importance (degree * strength),
- * auto diameter, auto color (cerulean -> cobalt -> plum -> tangerine),
+ * auto diameter, auto color (cerulean -> indigo -> plum -> tangerine),
  * cached RGB channels, compact activeEdges (score > 0), and sorted adjacency lists.
  */
-export function computeGraphMetrics(doc) {
+function computeGraphMetrics(doc) {
   const n = doc.nodes.length;
   const adj = Array.from({ length: n }, () => []);
   const degree = new Int32Array(n);
@@ -241,10 +241,10 @@ export function serializeDocument(doc, { pretty = true, includeTimestamp = true 
 }
 
 /**
- * Deserialize a saved .nodal.json file back into a live document (rebuilding 0-score
- * all-pairs edges so physics behaves identically after reload).
+ * Deserialize a saved .nodal (or legacy .nodal.json / .json) file back into a live
+ * document (rebuilding 0-score all-pairs edges so physics behaves identically after reload).
  */
-export function deserializeDocument(jsonText, fallbackFileName = 'Project.json') {
+export function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal') {
   let parsed;
   try {
     parsed = JSON.parse(jsonText);

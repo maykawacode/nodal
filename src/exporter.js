@@ -1,4 +1,4 @@
-// Pure-JS 1:1 vector SVG exporter, PNG capture, CSV export, and blank template export.
+// Pure-JS 1:1 vector SVG exporter, PNG capture, Excel (.xlsx), CSV, and blank template export.
 // Shares visual encoding with CanvasRenderer via visuals.js so exports match the screen.
 
 import { PALETTE } from './config.js';
@@ -135,18 +135,22 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
   }
 
   if (view.showNodes) {
-    const strokeW = 0.9 / Math.max(z, 0.35);
+    const zClamped = Math.max(z, 0.35);
+    const defaultStrokeW = theme.defaultBorderWidth / zClamped;
+    const selectedStrokeW = theme.selectedBorderWidth / zClamped;
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       const r = getNodeDiameter(node, view) * 0.5;
       const fill = getNodeHex(node, view);
-      const dim = hasPinned && !focusKeep[idx] ? 0.7 : 1;
-      const fillOp = ((node.locked ? theme.nodeActiveAlpha : theme.nodeBaseAlpha) * dim).toFixed(3);
-      const strokeCol = node.locked ? theme.selectedBorderHex : '#FFFFFF';
+      const muted = hasPinned && !focusKeep[idx];
+      const fillOp = (node.locked ? theme.nodeFocusAlpha : (muted ? theme.nodeMutedAlpha : theme.nodeBaseAlpha)).toFixed(3);
+      const strokeCol = node.locked ? theme.selectedBorderHex : theme.defaultBorderHex;
+      const strokeOp = (node.locked ? theme.selectedBorderAlpha : (muted ? theme.mutedBorderAlpha : theme.defaultBorderAlpha)).toFixed(3);
+      const strokeW = node.locked ? selectedStrokeW : defaultStrokeW;
       lines.push(
         `    <circle cx="${physics.x[idx].toFixed(2)}" cy="${physics.y[idx].toFixed(2)}" r="${r.toFixed(2)}" ` +
-        `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-width="${strokeW.toFixed(2)}"/>`
+        `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-opacity="${strokeOp}" stroke-width="${strokeW.toFixed(2)}"/>`
       );
     }
   }
@@ -160,7 +164,7 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
       if (visibleMask && !visibleMask[idx]) continue;
       const node = doc.nodes[idx];
       const weight = node.locked ? 600 : 400;
-      const opAttr = hasPinned && !focusKeep[idx] ? ' opacity="0.7"' : '';
+      const opAttr = hasPinned && !focusKeep[idx] ? ` opacity="${theme.mutedLabelAlpha.toFixed(2)}"` : '';
       lines.push(
         `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
         `font-family="${svgFontFamily}" ` +

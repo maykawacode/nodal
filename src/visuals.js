@@ -19,7 +19,7 @@ export function hexToRgb(hex) {
 /**
  * Convert { r, g, b } channels (0..255) to a #RRGGBB hex string.
  */
-export function rgbToHex(r, g, b) {
+function rgbToHex(r, g, b) {
   const ch = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
   return `#${ch(r)}${ch(g)}${ch(b)}`;
 }
@@ -109,33 +109,61 @@ export const NODE_LABEL_FONT_FAMILY =
   '"SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace';
 
 const LIGHT_THEME_VISUALS = {
+  // Edges
   neutralEdgeHex: '#A8A59E',
   neutralEdgeRgb: '168,165,158',
   neutralEdgeAlpha: 0.28,
   hoverEdgeAlpha: 0.48,
   highlightEdgeAlpha: 0.80,
+
+  // Nodes (3 explicit fill alphas: focused / base / muted during focus)
+  nodeFocusAlpha: 0.92,
   nodeBaseAlpha: 0.76,
-  nodeHoverAlpha: 0.88,
-  nodeActiveAlpha: 0.92,
-  defaultBorderStroke: 'rgba(255,255,255,0.92)',
-  selectedBorderStroke: 'rgba(20,20,20,0.92)',
+  nodeMutedAlpha: 0.54,
+
+  // Node borders
+  defaultBorderWidth: 0.9,
+  defaultBorderHex: '#FFFFFF',
+  defaultBorderRgb: '255,255,255',
+  defaultBorderAlpha: 0.92,
+  mutedBorderAlpha: 0.65,
+  selectedBorderWidth: 0.9,
   selectedBorderHex: '#141414',
+  selectedBorderRgb: '20,20,20',
+  selectedBorderAlpha: 0.92,
+
+  // Labels
   labelFill: '#141414',
+  mutedLabelAlpha: 0.70,
 };
 
 const TWILIGHT_THEME_VISUALS = {
+  // Edges
   neutralEdgeHex: '#96928A',
   neutralEdgeRgb: '150,146,138',
   neutralEdgeAlpha: 0.24,
   hoverEdgeAlpha: 0.44,
   highlightEdgeAlpha: 0.78,
-  nodeBaseAlpha: 0.62,
-  nodeHoverAlpha: 0.72,
-  nodeActiveAlpha: 0.76,
-  defaultBorderStroke: 'rgba(255,255,255,0.92)',
-  selectedBorderStroke: 'rgba(242,239,232,0.95)',
-  selectedBorderHex: '#F2EFE8',
+
+  // Nodes (3 explicit fill alphas: focused / base / muted during focus)
+  nodeFocusAlpha: 0.98,
+  nodeBaseAlpha: 0.94,
+  nodeMutedAlpha: 0.76,
+
+  // Node borders
+  defaultBorderWidth: 0.9,
+  defaultBorderHex: '#FFFFFF',
+  defaultBorderRgb: '255,255,255',
+  defaultBorderAlpha: 0.92,
+  mutedBorderAlpha: 0.65,
+  selectedBorderWidth: 2.0,
+  selectedBorderHex: '#FFFFFF',
+  selectedBorderRgb: '255,255,255',
+  selectedBorderAlpha: 0.98,
+
+  // Labels
   labelFill: '#F4F1EA',
+  mutedLabelAlpha: 0.72,
 };
 
 export function getThemeVisuals(isTwilight) {

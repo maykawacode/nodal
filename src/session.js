@@ -4,6 +4,7 @@
 
 import { parseDelimited, buildMatrixFromGrid } from './csv.js';
 import {
+  createDocumentFromMatrixText,
   createDocumentFromMatrixGrid,
   createBlankDocument,
   deserializeDocument,
@@ -355,11 +356,7 @@ export class SessionController {
     const ok = await this.confirmUnsavedChanges('load the starter example');
     if (!ok) return;
     clearActiveHandle();
-    const starterDoc = createDocumentFromMatrixGrid(
-      parseDelimited(STARTER_DATASET_CSV),
-      STARTER_DATASET_NAME,
-      'average'
-    );
+    const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
     this.store.loadDocument(starterDoc, STARTER_DATASET_NAME, {
       warmStart: true,
       isDirty: false,
@@ -372,11 +369,7 @@ export class SessionController {
     const ok = await this.confirmUnsavedChanges('load the Shop example');
     if (!ok) return;
     clearActiveHandle();
-    const sampleDoc = createDocumentFromMatrixGrid(
-      parseDelimited(SAMPLE_DATASET_CSV),
-      SAMPLE_DATASET_NAME,
-      'average'
-    );
+    const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
     this.store.loadDocument(sampleDoc, SAMPLE_DATASET_NAME, {
       warmStart: true,
       isDirty: false,

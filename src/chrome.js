@@ -102,6 +102,8 @@ export class ChromeController {
       settingMinNodeSize: document.getElementById('setting-min-node-size'),
       settingMinNodeVal: document.getElementById('setting-min-node-val'),
       settingMinNodeReset: document.getElementById('setting-min-node-reset'),
+      btnHelpStarter: document.getElementById('btn-help-starter'),
+      btnHelpSample: document.getElementById('btn-help-sample'),
       bottomBar: document.getElementById('bottom-bar'),
       chkNodes: document.getElementById('chk-nodes'),
       chkEdges: document.getElementById('chk-edges'),
@@ -117,7 +119,6 @@ export class ChromeController {
       welcomeTitle: document.getElementById('welcome-title'),
       btnLoadStarter: document.getElementById('btn-load-starter'),
       btnWelcomeNew: document.getElementById('btn-welcome-new'),
-      btnLoadSample: document.getElementById('btn-load-sample'),
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
       btnWelcomeTemplate: document.getElementById('btn-welcome-template'),
       dropOverlay: document.getElementById('drop-overlay'),
@@ -130,7 +131,7 @@ export class ChromeController {
     this._bindFileDropAndPaste();
     this._bindKeyboard();
 
-    this._unsubscribe = this.store.subscribe(ev => this._onStoreEvent(ev));
+    this.store.subscribe(ev => this._onStoreEvent(ev));
     this._syncUIChrome();
     this._syncSettingsUI();
   }
@@ -487,11 +488,20 @@ export class ChromeController {
     e.btnSave.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
     e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadStarter());
-    e.btnLoadSample.addEventListener('click', () => this.session.handleLoadSample());
     e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
     e.btnWelcomeTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
+    });
+    e.btnHelpStarter?.addEventListener('click', async () => {
+      const gen = this.store.docGeneration;
+      await this.session.handleLoadStarter();
+      if (this.store.docGeneration !== gen) this.store.setUI({ helpOpen: false });
+    });
+    e.btnHelpSample?.addEventListener('click', async () => {
+      const gen = this.store.docGeneration;
+      await this.session.handleLoadSample();
+      if (this.store.docGeneration !== gen) this.store.setUI({ helpOpen: false });
     });
 
     e.btnExport.addEventListener('click', ev => {

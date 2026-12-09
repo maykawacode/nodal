@@ -1,6 +1,6 @@
 // HiDPI HTML5 2D Canvas renderer for Nodal.
 // Renders compact activeEdges with bucketed neutral-edge batching, cached RGB colors,
-// translucent nodes with glowing locked halos, zoom-compensated labels, and exact hit-testing.
+// translucent nodes with crisp selection borders, zoom-compensated labels, and exact hit-testing.
 
 import { PHYSICS_DEFAULTS } from './config.js';
 import {
@@ -288,18 +288,19 @@ export class CanvasRenderer {
     const hasPairFocus = editorFocusIdx >= 0 && editorPairIdx >= 0 && editorFocusIdx !== editorPairIdx;
     const isSpotlightActive = animateIdx >= 0 && animateIdx < n;
 
-    // Committed focus (Spotlight tour/walk, pinned items, or active mousedown/drag) dims unrelated nodes ~30%
+    // Committed focus (Spotlight tour/walk, pinned items, or active hold/drag) mutes unrelated nodes
     // while leaving neutral gray links untouched. During Spotlight, the spotlight beam takes exclusive stage
     // so cycling through pinned nodes visibly highlights them just like every other node.
+    const isActiveDrag = dragVisualActive && draggingIdx >= 0 && draggingIdx < n;
     const hasCommittedFocus =
       isSpotlightActive ||
-      (draggingIdx >= 0 && draggingIdx < n) ||
+      isActiveDrag ||
       hasVisiblePinnedNode(doc, visibleMask);
     const effDimMix = focusDimMix !== null
       ? Math.max(0, Math.min(1, focusDimMix))
       : (hasCommittedFocus ? 1 : 0);
 
-    // Build O(degree) keep mask for nodes that stay at 100% clarity
+    // Build O(degree) keep mask for nodes that stay at full clarity
     if (effDimMix > 0.005) {
       const focusList = this._focusIndices;
       focusList.length = 0;
@@ -309,7 +310,7 @@ export class CanvasRenderer {
         for (let i = 0; i < n; i++) {
           if (doc.nodes[i].locked) focusList.push(i);
         }
-        if (draggingIdx >= 0 && draggingIdx < n) focusList.push(draggingIdx);
+        if (isActiveDrag) focusList.push(draggingIdx);
       }
       this._focusKeep = fillFocusKeepMask(doc, focusList, this._focusKeep);
       if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
@@ -322,7 +323,7 @@ export class CanvasRenderer {
     const isCommittedLinks = idx =>
       isSpotlightActive
         ? idx === animateIdx
-        : (doc.nodes[idx].locked || (dragVisualActive && idx === draggingIdx));
+        : (doc.nodes[idx].locked || (isActiveDrag && idx === draggingIdx));
 
     const isPairEdge = (a, b) =>
       hasPairFocus && (
@@ -330,19 +331,21 @@ export class CanvasRenderer {
         (a === editorPairIdx && b === editorFocusIdx)
       );
 
-    // 1x black border selection ring: Spotlight focus, pinned, active hold/drag, or drawer/table selection
+    // Selection border: Spotlight focus, pinned, active hold/drag, or drawer/table selection
     const hasSelectedBorder = idx =>
       isSpotlightActive
         ? (idx === animateIdx || idx === editorFocusIdx || idx === editorPairIdx)
         : (
           doc.nodes[idx].locked ||
-          (dragVisualActive && idx === draggingIdx) ||
+          (isActiveDrag && idx === draggingIdx) ||
           idx === editorFocusIdx ||
           idx === editorPairIdx
         );
 
-    const nodeDimScale = idx =>
-      effDimMix > 0.005 && !this._focusKeep[idx] ? 1 - 0.30 * effDimMix : 1;
+    const isMutedNode = idx => effDimMix > 0.005 && !this._focusKeep[idx];
+    const mutedNodeFillAlpha = theme.nodeBaseAlpha + (theme.nodeMutedAlpha - theme.nodeBaseAlpha) * effDimMix;
+    const mutedBorderAlpha = theme.defaultBorderAlpha + (theme.mutedBorderAlpha - theme.defaultBorderAlpha) * effDimMix;
+    const mutedLabelAlpha = 1 + (theme.mutedLabelAlpha - 1) * effDimMix;
 
     // 1. Classify visible active edges in a single O(E_active) pass
     const edges = doc.activeEdges || doc.edges;
@@ -437,7 +440,8 @@ export class CanvasRenderer {
     let visibleCount = 0;
     if (view.showNodes) {
       const zoomClamped35 = Math.max(view.zoom, 0.35);
-      const borderWidth = 0.9 / zoomClamped35;
+      const defaultBorderWidth = theme.defaultBorderWidth / zoomClamped35;
+      const selectedBorderWidth = theme.selectedBorderWidth / zoomClamped35;
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
@@ -449,13 +453,12 @@ export class CanvasRenderer {
         const radius = getNodeDiameter(node, view) * 0.5;
         const selected = hasSelectedBorder(idx);
         const isHovered = idx === rawHoveredIdx;
-        const dim = nodeDimScale(idx);
+        const muted = isMutedNode(idx);
         const rgb = getNodeRgb(node, view);
 
-        const baseAlpha = selected
-          ? theme.nodeActiveAlpha
-          : (isHovered ? theme.nodeHoverAlpha : theme.nodeBaseAlpha);
-        const fillAlpha = baseAlpha * dim;
+        const fillAlpha = (selected || isHovered)
+          ? theme.nodeFocusAlpha
+          : (muted ? mutedNodeFillAlpha : theme.nodeBaseAlpha);
 
         ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha.toFixed(3)})`;
         ctx.beginPath();
@@ -463,11 +466,13 @@ export class CanvasRenderer {
         ctx.fill();
 
         if (selected) {
-          ctx.strokeStyle = theme.selectedBorderStroke;
+          ctx.strokeStyle = `rgba(${theme.selectedBorderRgb},${theme.selectedBorderAlpha})`;
+          ctx.lineWidth = selectedBorderWidth;
         } else {
-          ctx.strokeStyle = dim < 0.99 ? `rgba(255,255,255,${(0.92 * dim).toFixed(3)})` : theme.defaultBorderStroke;
+          const borderAlpha = muted ? mutedBorderAlpha : theme.defaultBorderAlpha;
+          ctx.strokeStyle = `rgba(${theme.defaultBorderRgb},${borderAlpha.toFixed(3)})`;
+          ctx.lineWidth = defaultBorderWidth;
         }
-        ctx.lineWidth = borderWidth;
         ctx.stroke();
       }
     } else {
@@ -495,7 +500,7 @@ export class CanvasRenderer {
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
-        const dim = nodeDimScale(idx);
+        const labelAlpha = isMutedNode(idx) ? mutedLabelAlpha : 1;
 
         if (useDecollision && !priority) {
           const sx = nx * view.zoom + width * 0.5 + view.xpan;
@@ -525,24 +530,24 @@ export class CanvasRenderer {
           ctx.font = nextFont;
           activeFont = nextFont;
         }
-        if (dim < 0.99) ctx.globalAlpha = dim;
+        if (labelAlpha < 0.99) ctx.globalAlpha = labelAlpha;
         ctx.fillText(node.label, nx, ny);
-        if (dim < 0.99) ctx.globalAlpha = 1;
+        if (labelAlpha < 0.99) ctx.globalAlpha = 1;
       };
 
       // Priority pass: pinned, dragged, hovered, drawer-focused, and connected focus neighbors render first
       if (useDecollision) {
+        const isPriorityLabel = idx =>
+          hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
         for (let k = 0; k < doc.drawOrder.length; k++) {
           const idx = doc.drawOrder[k];
           if (visibleMask && !visibleMask[idx]) continue;
-          const priority = hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
-          if (priority) drawOneLabel(idx, true);
+          if (isPriorityLabel(idx)) drawOneLabel(idx, true);
         }
         for (let k = 0; k < doc.drawOrder.length; k++) {
           const idx = doc.drawOrder[k];
           if (visibleMask && !visibleMask[idx]) continue;
-          const priority = hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
-          if (!priority) drawOneLabel(idx, false);
+          if (!isPriorityLabel(idx)) drawOneLabel(idx, false);
         }
       } else {
         for (let k = 0; k < doc.drawOrder.length; k++) {

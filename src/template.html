@@ -26,7 +26,7 @@
     <div class="top-actions">
       <div class="dropdown">
         <button id="btn-file" class="bar-btn" aria-haspopup="menu" aria-expanded="false" title="New, Open, Save, Save As, Rename">File ▾</button>
-        <div id="file-menu" class="dropdown-menu hidden" role="menu" aria-label="File">
+        <div id="file-menu" class="dropdown-menu surface-card hidden" role="menu" aria-label="File">
           <button id="file-new" role="menuitem"><span>New</span></button>
           <button id="file-open" role="menuitem"><span>Open…</span><span class="menu-key" data-key="O">⌘O</span></button>
           <div class="menu-sep" role="separator"></div>
@@ -39,7 +39,7 @@
       <button id="btn-save" class="bar-btn" disabled title="Save Nodal file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
         <button id="btn-export" class="bar-btn" disabled aria-haspopup="menu" aria-expanded="false" title="Export spreadsheet, vector SVG, image, or PDF">Export ▾</button>
-        <div id="export-menu" class="dropdown-menu hidden" role="menu" aria-label="Export">
+        <div id="export-menu" class="dropdown-menu surface-card hidden" role="menu" aria-label="Export">
           <button id="exp-xlsx" role="menuitem"><span>Export Excel (.xlsx)</span></button>
           <button id="exp-csv" role="menuitem"><span>Export CSV Table</span></button>
           <div class="menu-sep" role="separator"></div>
@@ -61,7 +61,7 @@
   <!-- Left Expandable Sidebar & Editable Score Table -->
   <aside id="inspector" class="inspector" aria-label="Items and Score Table">
     <div class="sidebar-head">
-      <input id="inspector-search" class="inspector-search" type="search" placeholder="Filter items…" />
+      <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
     </div>
     <div id="sidebar-table-wrap" class="sidebar-table-wrap"></div>
   </aside>
@@ -113,14 +113,21 @@
         <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
       </div>
 
-      <div class="help-settings">
-        <span class="help-section-title help-settings-title">Settings</span>
-        <label class="help-setting-item" for="setting-min-node-size">
-          <span>Min node size</span>
-          <input id="setting-min-node-size" class="help-range" type="range" min="6" max="48" step="1" value="12" />
-          <span id="setting-min-node-val" class="help-setting-val">12px</span>
-        </label>
-        <button id="setting-min-node-reset" class="inspector-mini-btn hidden" type="button">Reset</button>
+      <div class="help-footer">
+        <div class="help-footer-group">
+          <span class="help-section-title">Settings</span>
+          <label class="help-setting-item" for="setting-min-node-size">
+            <span>Min node size</span>
+            <input id="setting-min-node-size" class="help-range" type="range" min="6" max="48" step="1" value="12" />
+            <span id="setting-min-node-val" class="help-setting-val">12px</span>
+          </label>
+          <button id="setting-min-node-reset" class="btn-link hidden" type="button">Reset</button>
+        </div>
+        <div class="help-footer-group">
+          <span class="help-section-title">Examples</span>
+          <button id="btn-help-starter" class="btn-link" type="button">Kitchen Staples (30)</button>
+          <button id="btn-help-sample" class="btn-link" type="button">Shop (32)</button>
+        </div>
       </div>
     </div>
   </section>
@@ -128,8 +135,8 @@
   <!-- Bottom Control Bar -->
   <footer id="bottom-bar" class="bottom-bar">
     <div class="pill-group">
-      <button id="btn-fit" class="pill-btn" title="Fit displayed items comfortably in view (=)">Fit</button>
-      <button id="btn-mute" class="pill-btn hidden" title="Mute or unmute Spotlight bell">Bell: On</button>
+      <button id="btn-fit" class="btn" title="Fit displayed items comfortably in view (=)">Fit</button>
+      <button id="btn-mute" class="btn hidden" title="Mute or unmute Spotlight bell">Bell: On</button>
     </div>
 
     <div class="toggle-group">
@@ -163,83 +170,76 @@
     <button id="whisper-dismiss" class="whisper-close" type="button" aria-label="Dismiss message">×</button>
   </div>
 
-  <!-- Welcome / Empty Screen -->
+  <!-- Opening Window -->
   <div id="welcome-overlay" class="welcome-overlay">
-    <div class="welcome-card">
-      <p class="welcome-eyebrow">For ideas, groups, and hidden clusters</p>
+    <div class="surface-card welcome-card">
       <h1 id="welcome-title">Nodal</h1>
-      <p class="welcome-subtitle">Explore how a set of items relates. Score how closely pairs connect — or paste a table from a spreadsheet — and pull the map apart by hand.</p>
+      <p class="welcome-copy">Explore how items relate. Score pairs from 0 to 1, or open a table.</p>
       <div class="welcome-actions">
-        <button id="btn-load-starter" class="primary-btn">Try Starter Example (30 items)</button>
-        <button id="btn-welcome-new" class="secondary-btn">Start Blank Matrix</button>
+        <button id="btn-welcome-new" class="btn btn-primary" type="button">New Blank Map</button>
+        <button id="btn-welcome-open" class="btn" type="button">Open File…</button>
       </div>
-      <div class="welcome-secondary-row">
-        <button id="btn-load-sample" class="welcome-link-btn" type="button">Explore Shop (32 items)</button>
-        <span class="welcome-dot">·</span>
-        <button id="btn-welcome-open" class="welcome-link-btn" type="button">Open Nodal / Excel / CSV</button>
-        <span class="welcome-dot">·</span>
-        <button id="btn-welcome-template" class="welcome-link-btn" type="button">Blank CSV template</button>
+      <div class="welcome-links">
+        <button id="btn-load-starter" class="btn-link" type="button">Kitchen Staples (30)</button>
+        <button id="btn-welcome-template" class="btn-link" type="button">Blank CSV Template</button>
       </div>
-      <p class="welcome-privacy">Runs locally in your browser. No account needed. Your work never leaves your computer.</p>
-      <div class="welcome-hints">
-        Drop any <strong>.nodal</strong>, <strong>.xlsx</strong>, <strong>.csv</strong>, or <strong>.tsv</strong> file onto this window, or press <strong>Cmd/Ctrl+V</strong> to paste from Excel or Sheets.
-      </div>
+      <p class="welcome-hint">Drop .nodal, .xlsx, .csv, or .tsv · Paste from spreadsheet · Runs locally</p>
     </div>
   </div>
 
   <!-- Inline Node Edit Popover -->
-  <div id="node-popover" class="node-popover hidden">
+  <div id="node-popover" class="surface-card node-popover hidden">
     <div class="popover-row">
       <label class="popover-label" for="popover-name">Label</label>
-      <input id="popover-name" class="popover-input" type="text" />
+      <input id="popover-name" class="field" type="text" />
     </div>
     <div class="popover-row">
       <span class="popover-label">Color</span>
       <div id="popover-swatches" class="swatch-grid"></div>
     </div>
     <div class="popover-footer">
-      <button id="popover-lock" class="pill-btn">Pin Item</button>
-      <button id="popover-close" class="pill-btn">Done</button>
+      <button id="popover-lock" class="btn">Pin Item</button>
+      <button id="popover-close" class="btn">Done</button>
     </div>
   </div>
 
   <!-- Studio Confirm Dialog (Unsaved Changes Guard) -->
   <div id="confirm-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-    <div class="confirm-card">
+    <div class="surface-card confirm-card">
       <h2 id="confirm-title" class="confirm-title">Start a new network?</h2>
       <p id="confirm-message" class="confirm-message"></p>
       <div class="popover-footer confirm-footer">
-        <button id="confirm-cancel" class="pill-btn" type="button">Cancel</button>
-        <button id="confirm-alt" class="pill-btn hidden" type="button">Discard</button>
-        <button id="confirm-ok" class="primary-btn confirm-ok-btn" type="button">Start New</button>
+        <button id="confirm-cancel" class="btn" type="button">Cancel</button>
+        <button id="confirm-alt" class="btn hidden" type="button">Discard</button>
+        <button id="confirm-ok" class="btn btn-primary" type="button">Start New</button>
       </div>
     </div>
   </div>
 
   <!-- Studio Name / Save As Dialog -->
   <div id="name-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="name-title">
-    <div class="confirm-card">
+    <div class="surface-card confirm-card">
       <h2 id="name-title" class="confirm-title">Save As</h2>
       <p id="name-message" class="confirm-message"></p>
       <div class="name-field">
-        <input id="name-input" class="popover-input name-input" type="text" maxlength="120" placeholder="Untitled" aria-label="File name" />
+        <input id="name-input" class="field name-input" type="text" maxlength="120" placeholder="Untitled" aria-label="File name" />
         <span id="name-ext" class="name-ext">.nodal</span>
       </div>
       <div class="popover-footer confirm-footer">
-        <button id="name-cancel" class="pill-btn" type="button">Cancel</button>
-        <button id="name-ok" class="primary-btn confirm-ok-btn" type="button">Save</button>
+        <button id="name-cancel" class="btn" type="button">Cancel</button>
+        <button id="name-ok" class="btn btn-primary" type="button">Save</button>
       </div>
     </div>
   </div>
 
   <!-- Excel Multi-Sheet Picker Dialog -->
   <div id="sheet-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-    <div class="confirm-card">
+    <div class="surface-card confirm-card">
       <h2 id="sheet-title" class="confirm-title">Choose a sheet</h2>
       <p id="sheet-message" class="confirm-message"></p>
       <div id="sheet-list" class="sheet-list"></div>
       <div class="popover-footer confirm-footer">
-        <button id="sheet-cancel" class="pill-btn" type="button">Cancel</button>
+        <button id="sheet-cancel" class="btn" type="button">Cancel</button>
       </div>
     </div>
   </div>

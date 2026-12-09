@@ -90,7 +90,7 @@ export class CanvasController {
     this._pressVisualTimer = null;
     this._dragVisualActive = false;
 
-    this._unsubscribe = this.store.subscribe(ev => {
+    this.store.subscribe(ev => {
       if (ev.type === 'load' || ev.type === 'structure') {
         this._camTween = null;
         this._clearHoverIntent();
@@ -341,8 +341,6 @@ export class CanvasController {
     this._gesture = {
       mode: 'pinch',
       startDist: Math.max(10, Math.hypot(p1.x - p0.x, p1.y - p0.y)),
-      startMidX: midCanvas.x,
-      startMidY: midCanvas.y,
       startWorld: this.renderer.screenToWorld(midCanvas.x, midCanvas.y, doc.view),
       startZoom: doc.view.zoom,
     };
@@ -570,7 +568,6 @@ export class CanvasController {
 
     // 1. Fixed-timestep physics (consistent speed on 60Hz, 120Hz, 144Hz monitors)
     if (!physics.isSleeping()) {
-      const wasAwake = true;
       this._physAccumMs += dt;
       let steps = 0;
       while (this._physAccumMs >= FIXED_PHYSICS_STEP_MS && steps < MAX_SUBSTEPS_PER_FRAME && !physics.isSleeping()) {
@@ -578,7 +575,7 @@ export class CanvasController {
         this._physAccumMs -= FIXED_PHYSICS_STEP_MS;
         steps++;
       }
-      if (wasAwake && physics.isSleeping()) {
+      if (physics.isSleeping()) {
         this._physAccumMs = 0;
         this.store.onPhysicsSettled();
       }
@@ -638,7 +635,7 @@ export class CanvasController {
 
     const mask = this.store.runtime.visibleMask;
     const hasCommittedFocus =
-      this.store.runtime.draggingIndex >= 0 ||
+      (this._dragVisualActive && this.store.runtime.draggingIndex >= 0) ||
       this.store.runtime.animateIndex >= 0 ||
       hasVisiblePinnedNode(doc, mask);
     const dimTarget = hasCommittedFocus ? 1 : 0;
