@@ -12,10 +12,10 @@ const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
 const SPOTLIGHT_STEP_MS = 275;
 const FIT_TWEEN_MS = 180;
-const HOVER_INTENT_MS = 45;
-const HOVER_FADE_IN_MS = 130;
-const HOVER_FADE_OUT_MS = 160;
-const FOCUS_DIM_EASE_MS = 150;
+const HOVER_INTENT_MS = 20;
+const HOVER_FADE_IN_MS = 80;
+const HOVER_FADE_OUT_MS = 100;
+const FOCUS_DIM_EASE_MS = 110;
 const PRESS_VISUAL_DELAY_MS = 150;
 
 /**
@@ -212,13 +212,12 @@ export class CanvasController {
     // Start auto-tour from current manual spotlight position or largest visible hub
     const order = this._getVisibleDrawOrder(doc);
     const startIdx = rt.animateIndex >= 0 ? rt.animateIndex : (order[0] ?? -1);
+    if (startIdx < 0) return;
     this._animateDir = 1;
     this._animateLastMs = performance.now();
     this.store.setRuntime({ animating: true, animateIndex: startIdx });
-    if (startIdx >= 0) {
-      this.spotlightBell.unlock();
-      this.spotlightBell.ring(doc.nodes[startIdx], doc);
-    }
+    this.spotlightBell.unlock();
+    this.spotlightBell.ring(doc.nodes[startIdx], doc);
     this.requestRender();
   }
 

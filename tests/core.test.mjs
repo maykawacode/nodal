@@ -1073,6 +1073,18 @@ test('computeEdgeHistogram, figure-framed SVG, live scrubber fast-path, and Spot
   assert.ok(seen.includes('view'));
   assert.equal(store.dirty, true);
 
+  // Live node-size fast-path emits 'view-live' without marking dirty; empty filter stops Spotlight
+  seen.length = 0;
+  store.dirty = false;
+  store.setView({ minNodeSize: 20 }, { markDirty: false, live: true });
+  assert.deepEqual(seen, ['view-live']);
+  assert.equal(store.dirty, false);
+  store.setRuntime({ animating: true, animateIndex: 0 });
+  store.setQuery('zzz-no-match');
+  assert.equal(store.runtime.animating, false, 'Spotlight stops cleanly when filter hides all items');
+  assert.equal(store.runtime.animateIndex, -1);
+  store.setQuery('');
+
   // Figure-framed SVG ignores off-center viewport pan and matches drawer monospace font (400 normal / 600 pinned)
   doc.view.xpan = 9999;
   const framed = computeFigureFrame(doc, physics, 800, 600);

@@ -226,32 +226,18 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     {
       title: 'Node Fill Alpha',
       fields: [
-        { key: 'nodeFocusAlpha', label: 'Focus', type: 'range', min: 0, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
-        { key: 'nodeBaseAlpha', label: 'Base', type: 'range', min: 0, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
+        { key: 'nodeAlpha', label: 'Normal', type: 'range', min: 0, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
         { key: 'nodeMutedAlpha', label: 'Muted', type: 'range', min: 0, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
       ],
     },
     {
-      title: 'Default Border',
+      title: 'Node Borders',
       fields: [
-        { key: 'defaultBorderWidth', label: 'Width', type: 'range', min: 0, max: 4, step: 0.1, fmt: v => `${v.toFixed(1)}px` },
-        { key: 'defaultBorderHex', rgbKey: 'defaultBorderRgb', label: 'Color', type: 'color' },
-        { key: 'defaultBorderAlpha', label: 'Base Alpha', type: 'range', min: 0, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
-        { key: 'mutedBorderAlpha', label: 'Muted Alpha', type: 'range', min: 0, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
-      ],
-    },
-    {
-      title: 'Pinned / Selected Border',
-      fields: [
-        { key: 'selectedBorderWidth', label: 'Width', type: 'range', min: 0, max: 5, step: 0.1, fmt: v => `${v.toFixed(1)}px` },
-        { key: 'selectedBorderHex', rgbKey: 'selectedBorderRgb', label: 'Color', type: 'color' },
-        { key: 'selectedBorderAlpha', label: 'Alpha', type: 'range', min: 0, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
-      ],
-    },
-    {
-      title: 'Labels',
-      fields: [
-        { key: 'mutedLabelAlpha', label: 'Muted Alpha', type: 'range', min: 0, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
+        { key: 'borderWidth', label: 'Width', type: 'range', min: 0, max: 4, step: 0.1, fmt: v => `${v.toFixed(1)}px` },
+        { key: 'defaultBorderHex', rgbKey: 'defaultBorderRgb', label: 'Default', type: 'color' },
+        { key: 'defaultBorderAlpha', label: 'Def Alpha', type: 'range', min: 0, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
+        { key: 'selectedBorderHex', rgbKey: 'selectedBorderRgb', label: 'Pinned', type: 'color' },
+        { key: 'selectedBorderAlpha', label: 'Pin Alpha', type: 'range', min: 0, max: 1, step: 0.01, fmt: v => v.toFixed(2) },
       ],
     },
   ];
@@ -367,25 +353,21 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
       `  hoverEdgeAlpha: ${f2('hoverEdgeAlpha')},`,
       `  highlightEdgeAlpha: ${f2('highlightEdgeAlpha')},`,
       ``,
-      `  // Nodes (3 explicit fill alphas: focused / base / muted during focus)`,
-      `  nodeFocusAlpha: ${f2('nodeFocusAlpha')},`,
-      `  nodeBaseAlpha: ${f2('nodeBaseAlpha')},`,
+      `  // Nodes (2 explicit fill alphas: normal/focused vs. muted background during focus)`,
+      `  nodeAlpha: ${f2('nodeAlpha')},`,
       `  nodeMutedAlpha: ${f2('nodeMutedAlpha')},`,
       ``,
       `  // Node borders`,
-      `  defaultBorderWidth: ${f1('defaultBorderWidth')},`,
+      `  borderWidth: ${f1('borderWidth')},`,
       `  defaultBorderHex: '${theme.defaultBorderHex}',`,
       `  defaultBorderRgb: '${theme.defaultBorderRgb}',`,
       `  defaultBorderAlpha: ${f2('defaultBorderAlpha')},`,
-      `  mutedBorderAlpha: ${f2('mutedBorderAlpha')},`,
-      `  selectedBorderWidth: ${f1('selectedBorderWidth')},`,
       `  selectedBorderHex: '${theme.selectedBorderHex}',`,
       `  selectedBorderRgb: '${theme.selectedBorderRgb}',`,
       `  selectedBorderAlpha: ${f2('selectedBorderAlpha')},`,
       ``,
       `  // Labels`,
       `  labelFill: '${theme.labelFill}',`,
-      `  mutedLabelAlpha: ${f2('mutedLabelAlpha')},`,
       `};`,
     ].join('\n');
   }

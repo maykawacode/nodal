@@ -94,8 +94,14 @@ export class WorkspaceStore {
     if (this.runtime.popoverNodeIndex >= 0 && isHidden(this.runtime.popoverNodeIndex)) {
       this.runtime.popoverNodeIndex = -1;
     }
-    if (this.runtime.animating && this.runtime.animateIndex >= 0 && isHidden(this.runtime.animateIndex)) {
-      this.runtime.animateIndex = this.nextVisibleIndex(0);
+    if (this.runtime.animateIndex >= 0 && isHidden(this.runtime.animateIndex)) {
+      if (this.runtime.animating) {
+        const nextIdx = this.nextVisibleIndex(0);
+        this.runtime.animateIndex = nextIdx;
+        if (nextIdx < 0) this.runtime.animating = false;
+      } else {
+        this.runtime.animateIndex = -1;
+      }
     }
   }
 
@@ -443,10 +449,16 @@ export class WorkspaceStore {
     return true;
   }
 
-  setView(patch, { markDirty = true } = {}) {
+  setView(patch, { markDirty = true, live = false } = {}) {
     if (!this.doc || !patch) return;
     const prev = { ...this.doc.view };
     Object.assign(this.doc.view, patch);
+    if (live) {
+      normalizeViewState(this.doc);
+      const changed = Object.keys(this.doc.view).some(k => this.doc.view[k] !== prev[k]);
+      if (changed) this._emit('view-live', patch);
+      return;
+    }
     this._recomputeDerived();
     const changed = Object.keys(this.doc.view).some(k => this.doc.view[k] !== prev[k]);
     if (!changed) return;

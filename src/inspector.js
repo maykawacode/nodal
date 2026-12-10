@@ -124,7 +124,7 @@ export class InspectorPanel {
 
   _onStoreEvent(ev) {
     const { type, detail } = ev;
-    if (type === 'camera' || type === 'status' || type === 'scrubber') return;
+    if (type === 'camera' || type === 'status' || type === 'scrubber' || type === 'view-live') return;
 
     if (type === 'runtime') {
       if (!this.store.ui.sidebarOpen || this._domStale) return;
@@ -640,6 +640,7 @@ export class InspectorPanel {
 
   _patchRowsAndHeaders(doc, model) {
     this._syncItemCount(model);
+    this._syncLiveHighlight({ scrollIntoView: false });
     this._unlockAllBtnEl?.classList.toggle('hidden', !model.showUnpinAll);
 
     for (const [i, ref] of this._rowRefs.entries()) {

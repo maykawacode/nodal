@@ -158,6 +158,7 @@ export class CanvasRenderer {
     this._focusIndices = [];
     this._focusKeep = new Uint8Array(0);
     this._placedLabels = [];
+    this._labelWidthCache = new Map();
   }
 
   resize() {
@@ -217,11 +218,16 @@ export class CanvasRenderer {
 
   measureLabelWidth(text) {
     if (!text) return 0;
+    const key = String(text);
+    const cached = this._labelWidthCache.get(key);
+    if (cached !== undefined) return cached;
     const ctx = this.ctx;
     ctx.save();
     ctx.font = `400 11px ${NODE_LABEL_FONT_FAMILY}`;
-    const w = ctx.measureText(String(text)).width;
+    const w = ctx.measureText(key).width;
     ctx.restore();
+    if (this._labelWidthCache.size > 2000) this._labelWidthCache.clear();
+    this._labelWidthCache.set(key, w);
     return w;
   }
 
@@ -343,9 +349,7 @@ export class CanvasRenderer {
         );
 
     const isMutedNode = idx => effDimMix > 0.005 && !this._focusKeep[idx];
-    const mutedNodeFillAlpha = theme.nodeBaseAlpha + (theme.nodeMutedAlpha - theme.nodeBaseAlpha) * effDimMix;
-    const mutedBorderAlpha = theme.defaultBorderAlpha + (theme.mutedBorderAlpha - theme.defaultBorderAlpha) * effDimMix;
-    const mutedLabelAlpha = 1 + (theme.mutedLabelAlpha - 1) * effDimMix;
+    const mutedNodeFillAlpha = theme.nodeAlpha + (theme.nodeMutedAlpha - theme.nodeAlpha) * effDimMix;
 
     // 1. Classify visible active edges in a single O(E_active) pass
     const edges = doc.activeEdges || doc.edges;
@@ -436,12 +440,13 @@ export class CanvasRenderer {
       ctx.stroke();
     }
 
-    // 2. Draw Nodes (clean circles: 1x white border normally, 1x black border when selected/pinned/drawer-focused)
+    // 2. Draw Nodes
     let visibleCount = 0;
     if (view.showNodes) {
-      const zoomClamped35 = Math.max(view.zoom, 0.35);
-      const defaultBorderWidth = theme.defaultBorderWidth / zoomClamped35;
-      const selectedBorderWidth = theme.selectedBorderWidth / zoomClamped35;
+      const borderWidth = theme.borderWidth / Math.max(view.zoom, 0.35);
+      const defaultStroke = `rgba(${theme.defaultBorderRgb},${theme.defaultBorderAlpha})`;
+      const selectedStroke = `rgba(${theme.selectedBorderRgb},${theme.selectedBorderAlpha})`;
+      ctx.lineWidth = borderWidth;
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
@@ -452,27 +457,16 @@ export class CanvasRenderer {
         const ny = physics.y[idx];
         const radius = getNodeDiameter(node, view) * 0.5;
         const selected = hasSelectedBorder(idx);
-        const isHovered = idx === rawHoveredIdx;
-        const muted = isMutedNode(idx);
+        const muted = !selected && idx !== rawHoveredIdx && isMutedNode(idx);
         const rgb = getNodeRgb(node, view);
-
-        const fillAlpha = (selected || isHovered)
-          ? theme.nodeFocusAlpha
-          : (muted ? mutedNodeFillAlpha : theme.nodeBaseAlpha);
+        const fillAlpha = muted ? mutedNodeFillAlpha : theme.nodeAlpha;
 
         ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(nx, ny, radius, 0, Math.PI * 2);
         ctx.fill();
 
-        if (selected) {
-          ctx.strokeStyle = `rgba(${theme.selectedBorderRgb},${theme.selectedBorderAlpha})`;
-          ctx.lineWidth = selectedBorderWidth;
-        } else {
-          const borderAlpha = muted ? mutedBorderAlpha : theme.defaultBorderAlpha;
-          ctx.strokeStyle = `rgba(${theme.defaultBorderRgb},${borderAlpha.toFixed(3)})`;
-          ctx.lineWidth = defaultBorderWidth;
-        }
+        ctx.strokeStyle = selected ? selectedStroke : defaultStroke;
         ctx.stroke();
       }
     } else {
@@ -500,7 +494,6 @@ export class CanvasRenderer {
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
-        const labelAlpha = isMutedNode(idx) ? mutedLabelAlpha : 1;
 
         if (useDecollision && !priority) {
           const sx = nx * view.zoom + width * 0.5 + view.xpan;
@@ -530,9 +523,7 @@ export class CanvasRenderer {
           ctx.font = nextFont;
           activeFont = nextFont;
         }
-        if (labelAlpha < 0.99) ctx.globalAlpha = labelAlpha;
         ctx.fillText(node.label, nx, ny);
-        if (labelAlpha < 0.99) ctx.globalAlpha = 1;
       };
 
       // Priority pass: pinned, dragged, hovered, drawer-focused, and connected focus neighbors render first

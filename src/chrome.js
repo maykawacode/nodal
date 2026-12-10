@@ -197,6 +197,11 @@ export class ChromeController {
       return;
     }
 
+    if (type === 'view-live') {
+      this._syncSettingsUI();
+      return;
+    }
+
     if (type === 'runtime') {
       this._updateTopInfoText();
       this._syncSpotlightControls();
@@ -613,7 +618,7 @@ export class ChromeController {
 
     e.settingMinNodeSize?.addEventListener('input', () => {
       if (!this.store.doc) return;
-      this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: false });
+      this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: false, live: true });
     });
     e.settingMinNodeSize?.addEventListener('change', () => {
       if (!this.store.doc) return;
@@ -621,7 +626,7 @@ export class ChromeController {
     });
     e.settingMaxNodeSize?.addEventListener('input', () => {
       if (!this.store.doc) return;
-      this.store.setView({ maxNodeSize: Number(e.settingMaxNodeSize.value) }, { markDirty: false });
+      this.store.setView({ maxNodeSize: Number(e.settingMaxNodeSize.value) }, { markDirty: false, live: true });
     });
     e.settingMaxNodeSize?.addEventListener('change', () => {
       if (!this.store.doc) return;
@@ -677,16 +682,23 @@ export class ChromeController {
       const inTextField = isEditableElement(document.activeElement);
 
       if (ev.key === 'Escape') {
-        if (this.dialogs.handleEscape()) return;
-        if (this.store.runtime.popoverNodeIndex !== -1) { this.popover.close({ commit: false }); return; }
+        const consume = () => { ev.preventDefault(); ev.stopPropagation(); };
+        if (this.dialogs.handleEscape()) { consume(); return; }
+        if (this.store.runtime.popoverNodeIndex !== -1) { consume(); this.popover.close({ commit: false }); return; }
         if (!e.fileMenu.classList.contains('hidden') || !e.exportMenu.classList.contains('hidden')) {
+          consume();
           this._closeMenus();
           return;
         }
-        if (!e.whisperLine.classList.contains('hidden')) { this.hideWhisper(); return; }
-        if (this.canvasCtrl.clearSpotlight()) return;
-        if (this.store.ui.helpOpen) { this.store.setUI({ helpOpen: false }); return; }
-        if (this.store.query.trim().length > 0) { this.store.setQuery(''); return; }
+        if (document.activeElement?.id === 'inspector-search' && this.store.query.length > 0) {
+          consume();
+          this.store.setQuery('');
+          return;
+        }
+        if (!e.whisperLine.classList.contains('hidden')) { consume(); this.hideWhisper(); return; }
+        if (this.canvasCtrl.clearSpotlight()) { consume(); return; }
+        if (this.store.ui.helpOpen) { consume(); this.store.setUI({ helpOpen: false }); return; }
+        if (this.store.query.trim().length > 0) { consume(); this.store.setQuery(''); return; }
         return;
       }
 

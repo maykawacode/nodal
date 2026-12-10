@@ -118,25 +118,21 @@ const LIGHT_THEME_VISUALS = {
   hoverEdgeAlpha: 0.48,
   highlightEdgeAlpha: 0.80,
 
-  // Nodes (3 explicit fill alphas: focused / base / muted during focus)
-  nodeFocusAlpha: 0.90,
-  nodeBaseAlpha: 0.90,
+  // Nodes (2 explicit fill alphas: normal/focused vs. muted background during focus)
+  nodeAlpha: 0.90,
   nodeMutedAlpha: 0.40,
 
   // Node borders
-  defaultBorderWidth: 1.5,
+  borderWidth: 1.5,
   defaultBorderHex: '#FFFFFF',
   defaultBorderRgb: '255,255,255',
   defaultBorderAlpha: 0.80,
-  mutedBorderAlpha: 0.80,
-  selectedBorderWidth: 1.5,
   selectedBorderHex: '#000000',
   selectedBorderRgb: '0,0,0',
   selectedBorderAlpha: 1.00,
 
   // Labels
   labelFill: '#141414',
-  mutedLabelAlpha: 1.00,
 };
 
 const TWILIGHT_THEME_VISUALS = {
@@ -147,25 +143,21 @@ const TWILIGHT_THEME_VISUALS = {
   hoverEdgeAlpha: 0.44,
   highlightEdgeAlpha: 0.78,
 
-  // Nodes (3 explicit fill alphas: focused / base / muted during focus)
-  nodeFocusAlpha: 0.95,
-  nodeBaseAlpha: 0.95,
+  // Nodes (2 explicit fill alphas: normal/focused vs. muted background during focus)
+  nodeAlpha: 0.95,
   nodeMutedAlpha: 0.50,
 
   // Node borders
-  defaultBorderWidth: 1.5,
+  borderWidth: 1.5,
   defaultBorderHex: '#C0C0C0',
   defaultBorderRgb: '192,192,192',
   defaultBorderAlpha: 0.65,
-  mutedBorderAlpha: 0.65,
-  selectedBorderWidth: 1.5,
-  selectedBorderHex: '#FEFFFF',
-  selectedBorderRgb: '254,255,255',
+  selectedBorderHex: '#FFFFFF',
+  selectedBorderRgb: '255,255,255',
   selectedBorderAlpha: 1.00,
 
   // Labels
   labelFill: '#F4F1EA',
-  mutedLabelAlpha: 1.00,
 };
 
 export function getThemeVisuals(isTwilight) {
