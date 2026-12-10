@@ -90,8 +90,10 @@ export function getNodeDiameter(node, view) {
     const z = view.zoom || 1;
     return z < 0.55 ? minSize / z : minSize;
   }
+  const maxSize = Number.isFinite(view?.maxNodeSize)
+    ? Math.max(minSize, Math.min(240, view.maxNodeSize))
+    : Math.max(minSize, PHYSICS_DEFAULTS.maxNodeSize);
   if (Number.isFinite(node.importanceNorm)) {
-    const maxSize = Math.max(minSize, PHYSICS_DEFAULTS.maxNodeSize);
     return minSize + node.importanceNorm * (maxSize - minSize);
   }
   return Math.max(minSize, node.autoDiameter || minSize);

@@ -17,6 +17,7 @@ function defaultViewState() {
     twilight: false,
     pinnedOnly: false,
     minNodeSize: PHYSICS_DEFAULTS.minNodeSize,
+    maxNodeSize: PHYSICS_DEFAULTS.maxNodeSize,
     zoom: 1.0,
     xpan: 0.0,
     ypan: 0.0,
@@ -44,6 +45,13 @@ export function normalizeViewState(doc) {
 
   const hasPinned = Array.isArray(doc.nodes) && doc.nodes.some(node => node.locked);
 
+  const minNodeSize = Number.isFinite(src.minNodeSize)
+    ? Math.max(6, Math.min(48, Math.round(src.minNodeSize)))
+    : defaults.minNodeSize;
+  const maxNodeSize = Number.isFinite(src.maxNodeSize)
+    ? Math.max(minNodeSize, Math.min(240, Math.round(src.maxNodeSize)))
+    : Math.max(minNodeSize, defaults.maxNodeSize);
+
   doc.view = {
     edgeLower,
     edgeUpper,
@@ -54,9 +62,8 @@ export function normalizeViewState(doc) {
     uniformSize: src.uniformSize !== undefined ? Boolean(src.uniformSize) : defaults.uniformSize,
     twilight: src.twilight !== undefined ? Boolean(src.twilight) : defaults.twilight,
     pinnedOnly: hasPinned ? Boolean(src.pinnedOnly) : false,
-    minNodeSize: Number.isFinite(src.minNodeSize)
-      ? Math.max(6, Math.min(48, Math.round(src.minNodeSize)))
-      : defaults.minNodeSize,
+    minNodeSize,
+    maxNodeSize,
     zoom: Number.isFinite(src.zoom) ? Math.max(0.12, Math.min(6.0, src.zoom)) : defaults.zoom,
     xpan: Number.isFinite(src.xpan) ? src.xpan : defaults.xpan,
     ypan: Number.isFinite(src.ypan) ? src.ypan : defaults.ypan,

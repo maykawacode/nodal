@@ -85,7 +85,11 @@ export class ChromeController {
       fileSaveAs: document.getElementById('file-save-as'),
       fileRename: document.getElementById('file-rename'),
       fileDownloadCopy: document.getElementById('file-download-copy'),
-      btnSave: document.getElementById('btn-save'),
+      fileExamplesSub: document.getElementById('file-examples-sub'),
+      fileExamples: document.getElementById('file-examples'),
+      fileExamplesMenu: document.getElementById('file-examples-menu'),
+      fileExStarter: document.getElementById('file-ex-starter'),
+      fileExSample: document.getElementById('file-ex-sample'),
       btnExport: document.getElementById('btn-export'),
       exportMenu: document.getElementById('export-menu'),
       expXlsx: document.getElementById('exp-xlsx'),
@@ -101,9 +105,9 @@ export class ChromeController {
       helpOverlay: document.getElementById('help-overlay'),
       settingMinNodeSize: document.getElementById('setting-min-node-size'),
       settingMinNodeVal: document.getElementById('setting-min-node-val'),
-      settingMinNodeReset: document.getElementById('setting-min-node-reset'),
-      btnHelpStarter: document.getElementById('btn-help-starter'),
-      btnHelpSample: document.getElementById('btn-help-sample'),
+      settingMaxNodeSize: document.getElementById('setting-max-node-size'),
+      settingMaxNodeVal: document.getElementById('setting-max-node-val'),
+      settingNodeSizeReset: document.getElementById('setting-node-size-reset'),
       bottomBar: document.getElementById('bottom-bar'),
       chkNodes: document.getElementById('chk-nodes'),
       chkEdges: document.getElementById('chk-edges'),
@@ -146,9 +150,6 @@ export class ChromeController {
     const kbdShift = apple ? '⇧+' : 'Shift+';
 
     e.fileSaveLabel.textContent = supportsInPlaceSaving ? 'Save' : 'Save (Download)';
-    e.btnSave.title = supportsInPlaceSaving
-      ? `Save file in place (${mod}S)`
-      : `Download saved copy (${mod}S)`;
 
     const menuHints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
     for (const el of menuHints) {
@@ -232,7 +233,6 @@ export class ChromeController {
     const e = this.els;
     const off = !enabled;
     e.btnTable.disabled = off;
-    e.btnSave.disabled = off;
     e.btnExport.disabled = off;
     e.fileSave.disabled = off;
     e.fileSaveAs.disabled = off;
@@ -357,18 +357,30 @@ export class ChromeController {
     const e = this.els;
     if (!e.settingMinNodeSize) return;
     const doc = this.store.doc;
-    const val = doc ? (doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize) : PHYSICS_DEFAULTS.minNodeSize;
+    const minVal = doc ? (doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize) : PHYSICS_DEFAULTS.minNodeSize;
+    const maxVal = doc ? (doc.view.maxNodeSize ?? PHYSICS_DEFAULTS.maxNodeSize) : PHYSICS_DEFAULTS.maxNodeSize;
+
     e.settingMinNodeSize.disabled = !doc;
-    e.settingMinNodeSize.value = String(val);
-    if (e.settingMinNodeVal) e.settingMinNodeVal.textContent = `${val}px`;
-    e.settingMinNodeReset?.classList.toggle('hidden', !doc || val === PHYSICS_DEFAULTS.minNodeSize);
+    e.settingMinNodeSize.value = String(minVal);
+    if (e.settingMinNodeVal) e.settingMinNodeVal.textContent = `${minVal}px`;
+
+    if (e.settingMaxNodeSize) {
+      e.settingMaxNodeSize.disabled = !doc;
+      e.settingMaxNodeSize.value = String(maxVal);
+    }
+    if (e.settingMaxNodeVal) e.settingMaxNodeVal.textContent = `${maxVal}px`;
+
+    const isDefault = minVal === PHYSICS_DEFAULTS.minNodeSize && maxVal === PHYSICS_DEFAULTS.maxNodeSize;
+    e.settingNodeSizeReset?.classList.toggle('hidden', !doc || isDefault);
   }
 
   // --- Dropdown Menus & Popups ---
   _closeMenus() {
     this.els.fileMenu.classList.add('hidden');
+    this.els.fileExamplesMenu.classList.add('hidden');
     this.els.exportMenu.classList.add('hidden');
     this.els.btnFile.setAttribute('aria-expanded', 'false');
+    this.els.fileExamples.setAttribute('aria-expanded', 'false');
     this.els.btnExport.setAttribute('aria-expanded', 'false');
   }
 
@@ -485,23 +497,25 @@ export class ChromeController {
     e.fileRename.addEventListener('click', () => { this._closeMenus(); this.session.handleRenameCommand(); });
     e.fileDownloadCopy.addEventListener('click', () => { this._closeMenus(); this.session.handleDownloadCopy(); });
 
-    e.btnSave.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
+    const setExamplesOpen = open => {
+      e.fileExamplesMenu.classList.toggle('hidden', !open);
+      e.fileExamples.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    e.fileExamplesSub.addEventListener('mouseenter', () => setExamplesOpen(true));
+    e.fileExamplesSub.addEventListener('mouseleave', () => setExamplesOpen(false));
+    e.fileExamples.addEventListener('click', ev => {
+      ev.stopPropagation();
+      setExamplesOpen(e.fileExamplesMenu.classList.contains('hidden'));
+    });
+    e.fileExStarter.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadStarter(); });
+    e.fileExSample.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadSample(); });
+
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
     e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadStarter());
     e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
     e.btnWelcomeTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
-    });
-    e.btnHelpStarter?.addEventListener('click', async () => {
-      const gen = this.store.docGeneration;
-      await this.session.handleLoadStarter();
-      if (this.store.docGeneration !== gen) this.store.setUI({ helpOpen: false });
-    });
-    e.btnHelpSample?.addEventListener('click', async () => {
-      const gen = this.store.docGeneration;
-      await this.session.handleLoadSample();
-      if (this.store.docGeneration !== gen) this.store.setUI({ helpOpen: false });
     });
 
     e.btnExport.addEventListener('click', ev => {
@@ -605,9 +619,20 @@ export class ChromeController {
       if (!this.store.doc) return;
       this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: true });
     });
-    e.settingMinNodeReset?.addEventListener('click', () => {
+    e.settingMaxNodeSize?.addEventListener('input', () => {
       if (!this.store.doc) return;
-      this.store.setView({ minNodeSize: PHYSICS_DEFAULTS.minNodeSize }, { markDirty: true });
+      this.store.setView({ maxNodeSize: Number(e.settingMaxNodeSize.value) }, { markDirty: false });
+    });
+    e.settingMaxNodeSize?.addEventListener('change', () => {
+      if (!this.store.doc) return;
+      this.store.setView({ maxNodeSize: Number(e.settingMaxNodeSize.value) }, { markDirty: true });
+    });
+    e.settingNodeSizeReset?.addEventListener('click', () => {
+      if (!this.store.doc) return;
+      this.store.setView(
+        { minNodeSize: PHYSICS_DEFAULTS.minNodeSize, maxNodeSize: PHYSICS_DEFAULTS.maxNodeSize },
+        { markDirty: true }
+      );
     });
   }
 

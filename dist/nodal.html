@@ -397,6 +397,22 @@ button, input, select, textarea {
   background: var(--border);
   margin: 4px 6px;
 }
+.menu-sub {
+  position: relative;
+}
+.menu-sub-panel {
+  top: -4px;
+  right: calc(100% + 4px);
+  min-width: 170px;
+}
+.menu-sub-panel::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 6px;
+}
 
 /* --- Bottom Control Bar --- */
 
@@ -412,13 +428,21 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 24px;
-  padding: 0 16px;
+  padding: 0 24px;
   z-index: 25;
   transform: translateY(0);
   transition: transform 0.18s ease;
 }
 .bottom-bar.collapsed { transform: translateY(42px); }
+
+.bottom-bar-inner {
+  width: 100%;
+  max-width: 840px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
 
 .pill-group,
 .toggle-group {
@@ -1258,9 +1282,16 @@ button, input, select, textarea {
           <button id="file-save-as" role="menuitem" disabled><span>Save As…</span><span class="menu-key" data-key="Shift+S">⌘⇧S</span></button>
           <button id="file-rename" role="menuitem" disabled><span>Rename…</span></button>
           <button id="file-download-copy" role="menuitem" disabled><span>Download a Copy</span></button>
+          <div class="menu-sep" role="separator"></div>
+          <div id="file-examples-sub" class="menu-sub">
+            <button id="file-examples" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span>Example files</span><span class="menu-key">◂</span></button>
+            <div id="file-examples-menu" class="dropdown-menu surface-card menu-sub-panel hidden" role="menu" aria-label="Example files">
+              <button id="file-ex-starter" role="menuitem"><span>Kitchen Staples</span><span class="menu-key">30</span></button>
+              <button id="file-ex-sample" role="menuitem"><span>Shop</span><span class="menu-key">32</span></button>
+            </div>
+          </div>
         </div>
       </div>
-      <button id="btn-save" class="bar-btn" disabled title="Save Nodal file (Cmd/Ctrl+S)">Save</button>
       <div class="dropdown">
         <button id="btn-export" class="bar-btn" disabled aria-haspopup="menu" aria-expanded="false" title="Export spreadsheet, vector SVG, image, or PDF">Export ▾</button>
         <div id="export-menu" class="dropdown-menu surface-card hidden" role="menu" aria-label="Export">
@@ -1323,7 +1354,7 @@ button, input, select, textarea {
         <div><kbd data-mod-key="Z">Cmd+Z</kbd> Undo edit</div>
         <div><kbd>T</kbd> Toggle table</div>
         <div><kbd>D</kbd> Toggle sidebar</div>
-        <div><kbd>N</kbd> Toggle items</div>
+        <div><kbd>N</kbd> Toggle nodes</div>
         <div><kbd>E</kbd> Toggle links</div>
         <div><kbd>L</kbd> Toggle labels</div>
         <div><kbd>I</kbd> Pinned only</div>
@@ -1342,16 +1373,16 @@ button, input, select, textarea {
         <div class="help-footer-group">
           <span class="help-section-title">Settings</span>
           <label class="help-setting-item" for="setting-min-node-size">
-            <span>Min node size</span>
+            <span>Min node</span>
             <input id="setting-min-node-size" class="help-range" type="range" min="6" max="48" step="1" value="12" />
             <span id="setting-min-node-val" class="help-setting-val">12px</span>
           </label>
-          <button id="setting-min-node-reset" class="btn-link hidden" type="button">Reset</button>
-        </div>
-        <div class="help-footer-group">
-          <span class="help-section-title">Examples</span>
-          <button id="btn-help-starter" class="btn-link" type="button">Kitchen Staples (30)</button>
-          <button id="btn-help-sample" class="btn-link" type="button">Shop (32)</button>
+          <label class="help-setting-item" for="setting-max-node-size">
+            <span>Max node</span>
+            <input id="setting-max-node-size" class="help-range" type="range" min="24" max="240" step="2" value="120" />
+            <span id="setting-max-node-val" class="help-setting-val">120px</span>
+          </label>
+          <button id="setting-node-size-reset" class="btn-link hidden" type="button">Reset</button>
         </div>
       </div>
     </div>
@@ -1359,34 +1390,36 @@ button, input, select, textarea {
 
   <!-- Bottom Control Bar -->
   <footer id="bottom-bar" class="bottom-bar">
-    <div class="pill-group">
-      <button id="btn-fit" class="btn" title="Fit displayed items comfortably in view (=)">Fit</button>
-      <button id="btn-mute" class="btn hidden" title="Mute or unmute Spotlight bell">Bell: On</button>
-    </div>
-
-    <div class="toggle-group">
-      <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Items</label>
-      <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
-      <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
-      <label id="lbl-pinned-only" class="check-toggle disabled" title="Pin at least one item to show pinned only (I)"><input id="chk-pinned-only" type="checkbox" disabled /> Pinned Only</label>
-      <button id="btn-unpin-all" class="btn btn-sm" type="button" disabled title="Unpin all pinned items">Unpin all</button>
-    </div>
-
-    <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">
-      <span class="scrubber-caption">Link strength</span>
-      <span id="scrubber-low-val" class="scrubber-val low">0.00</span>
-      <div id="scrubber-track" class="scrubber-track">
-        <div id="scrubber-hist" class="scrubber-hist" aria-hidden="true"></div>
-        <div class="scrubber-rail"></div>
-        <div class="scrubber-ticks">
-          <span></span><span></span><span></span><span></span><span></span>
-          <span></span><span></span><span></span><span></span>
-        </div>
-        <div id="scrubber-band" class="scrubber-band"></div>
-        <div id="scrubber-low-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Minimum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.00"></div>
-        <div id="scrubber-high-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Maximum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="1.00"></div>
+    <div class="bottom-bar-inner">
+      <div class="pill-group">
+        <button id="btn-fit" class="btn" title="Fit displayed items comfortably in view (=)">Fit</button>
+        <button id="btn-mute" class="btn hidden" title="Mute or unmute Spotlight bell">Bell: On</button>
       </div>
-      <span id="scrubber-high-val" class="scrubber-val high">1.00</span>
+
+      <div class="toggle-group">
+        <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Nodes</label>
+        <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
+        <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
+        <label id="lbl-pinned-only" class="check-toggle disabled" title="Pin at least one item to show pinned only (I)"><input id="chk-pinned-only" type="checkbox" disabled /> Pinned Only</label>
+        <button id="btn-unpin-all" class="btn btn-sm" type="button" disabled title="Unpin all pinned items">Unpin all</button>
+      </div>
+
+      <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">
+        <span class="scrubber-caption">Link strength</span>
+        <span id="scrubber-low-val" class="scrubber-val low">0.00</span>
+        <div id="scrubber-track" class="scrubber-track">
+          <div id="scrubber-hist" class="scrubber-hist" aria-hidden="true"></div>
+          <div class="scrubber-rail"></div>
+          <div class="scrubber-ticks">
+            <span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <div id="scrubber-band" class="scrubber-band"></div>
+          <div id="scrubber-low-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Minimum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.00"></div>
+          <div id="scrubber-high-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Maximum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="1.00"></div>
+        </div>
+        <span id="scrubber-high-val" class="scrubber-val high">1.00</span>
+      </div>
     </div>
   </footer>
 
@@ -1638,8 +1671,10 @@ function getNodeDiameter(node, view) {
     const z = view.zoom || 1;
     return z < 0.55 ? minSize / z : minSize;
   }
+  const maxSize = Number.isFinite(view?.maxNodeSize)
+    ? Math.max(minSize, Math.min(240, view.maxNodeSize))
+    : Math.max(minSize, PHYSICS_DEFAULTS.maxNodeSize);
   if (Number.isFinite(node.importanceNorm)) {
-    const maxSize = Math.max(minSize, PHYSICS_DEFAULTS.maxNodeSize);
     return minSize + node.importanceNorm * (maxSize - minSize);
   }
   return Math.max(minSize, node.autoDiameter || minSize);
@@ -2959,6 +2994,7 @@ function defaultViewState() {
     twilight: false,
     pinnedOnly: false,
     minNodeSize: PHYSICS_DEFAULTS.minNodeSize,
+    maxNodeSize: PHYSICS_DEFAULTS.maxNodeSize,
     zoom: 1.0,
     xpan: 0.0,
     ypan: 0.0,
@@ -2986,6 +3022,13 @@ function normalizeViewState(doc) {
 
   const hasPinned = Array.isArray(doc.nodes) && doc.nodes.some(node => node.locked);
 
+  const minNodeSize = Number.isFinite(src.minNodeSize)
+    ? Math.max(6, Math.min(48, Math.round(src.minNodeSize)))
+    : defaults.minNodeSize;
+  const maxNodeSize = Number.isFinite(src.maxNodeSize)
+    ? Math.max(minNodeSize, Math.min(240, Math.round(src.maxNodeSize)))
+    : Math.max(minNodeSize, defaults.maxNodeSize);
+
   doc.view = {
     edgeLower,
     edgeUpper,
@@ -2996,9 +3039,8 @@ function normalizeViewState(doc) {
     uniformSize: src.uniformSize !== undefined ? Boolean(src.uniformSize) : defaults.uniformSize,
     twilight: src.twilight !== undefined ? Boolean(src.twilight) : defaults.twilight,
     pinnedOnly: hasPinned ? Boolean(src.pinnedOnly) : false,
-    minNodeSize: Number.isFinite(src.minNodeSize)
-      ? Math.max(6, Math.min(48, Math.round(src.minNodeSize)))
-      : defaults.minNodeSize,
+    minNodeSize,
+    maxNodeSize,
     zoom: Number.isFinite(src.zoom) ? Math.max(0.12, Math.min(6.0, src.zoom)) : defaults.zoom,
     xpan: Number.isFinite(src.xpan) ? src.xpan : defaults.xpan,
     ypan: Number.isFinite(src.ypan) ? src.ypan : defaults.ypan,
@@ -8675,7 +8717,11 @@ class ChromeController {
       fileSaveAs: document.getElementById('file-save-as'),
       fileRename: document.getElementById('file-rename'),
       fileDownloadCopy: document.getElementById('file-download-copy'),
-      btnSave: document.getElementById('btn-save'),
+      fileExamplesSub: document.getElementById('file-examples-sub'),
+      fileExamples: document.getElementById('file-examples'),
+      fileExamplesMenu: document.getElementById('file-examples-menu'),
+      fileExStarter: document.getElementById('file-ex-starter'),
+      fileExSample: document.getElementById('file-ex-sample'),
       btnExport: document.getElementById('btn-export'),
       exportMenu: document.getElementById('export-menu'),
       expXlsx: document.getElementById('exp-xlsx'),
@@ -8691,9 +8737,9 @@ class ChromeController {
       helpOverlay: document.getElementById('help-overlay'),
       settingMinNodeSize: document.getElementById('setting-min-node-size'),
       settingMinNodeVal: document.getElementById('setting-min-node-val'),
-      settingMinNodeReset: document.getElementById('setting-min-node-reset'),
-      btnHelpStarter: document.getElementById('btn-help-starter'),
-      btnHelpSample: document.getElementById('btn-help-sample'),
+      settingMaxNodeSize: document.getElementById('setting-max-node-size'),
+      settingMaxNodeVal: document.getElementById('setting-max-node-val'),
+      settingNodeSizeReset: document.getElementById('setting-node-size-reset'),
       bottomBar: document.getElementById('bottom-bar'),
       chkNodes: document.getElementById('chk-nodes'),
       chkEdges: document.getElementById('chk-edges'),
@@ -8736,9 +8782,6 @@ class ChromeController {
     const kbdShift = apple ? '⇧+' : 'Shift+';
 
     e.fileSaveLabel.textContent = supportsInPlaceSaving ? 'Save' : 'Save (Download)';
-    e.btnSave.title = supportsInPlaceSaving
-      ? `Save file in place (${mod}S)`
-      : `Download saved copy (${mod}S)`;
 
     const menuHints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
     for (const el of menuHints) {
@@ -8822,7 +8865,6 @@ class ChromeController {
     const e = this.els;
     const off = !enabled;
     e.btnTable.disabled = off;
-    e.btnSave.disabled = off;
     e.btnExport.disabled = off;
     e.fileSave.disabled = off;
     e.fileSaveAs.disabled = off;
@@ -8947,18 +8989,30 @@ class ChromeController {
     const e = this.els;
     if (!e.settingMinNodeSize) return;
     const doc = this.store.doc;
-    const val = doc ? (doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize) : PHYSICS_DEFAULTS.minNodeSize;
+    const minVal = doc ? (doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize) : PHYSICS_DEFAULTS.minNodeSize;
+    const maxVal = doc ? (doc.view.maxNodeSize ?? PHYSICS_DEFAULTS.maxNodeSize) : PHYSICS_DEFAULTS.maxNodeSize;
+
     e.settingMinNodeSize.disabled = !doc;
-    e.settingMinNodeSize.value = String(val);
-    if (e.settingMinNodeVal) e.settingMinNodeVal.textContent = `${val}px`;
-    e.settingMinNodeReset?.classList.toggle('hidden', !doc || val === PHYSICS_DEFAULTS.minNodeSize);
+    e.settingMinNodeSize.value = String(minVal);
+    if (e.settingMinNodeVal) e.settingMinNodeVal.textContent = `${minVal}px`;
+
+    if (e.settingMaxNodeSize) {
+      e.settingMaxNodeSize.disabled = !doc;
+      e.settingMaxNodeSize.value = String(maxVal);
+    }
+    if (e.settingMaxNodeVal) e.settingMaxNodeVal.textContent = `${maxVal}px`;
+
+    const isDefault = minVal === PHYSICS_DEFAULTS.minNodeSize && maxVal === PHYSICS_DEFAULTS.maxNodeSize;
+    e.settingNodeSizeReset?.classList.toggle('hidden', !doc || isDefault);
   }
 
   // --- Dropdown Menus & Popups ---
   _closeMenus() {
     this.els.fileMenu.classList.add('hidden');
+    this.els.fileExamplesMenu.classList.add('hidden');
     this.els.exportMenu.classList.add('hidden');
     this.els.btnFile.setAttribute('aria-expanded', 'false');
+    this.els.fileExamples.setAttribute('aria-expanded', 'false');
     this.els.btnExport.setAttribute('aria-expanded', 'false');
   }
 
@@ -9075,23 +9129,25 @@ class ChromeController {
     e.fileRename.addEventListener('click', () => { this._closeMenus(); this.session.handleRenameCommand(); });
     e.fileDownloadCopy.addEventListener('click', () => { this._closeMenus(); this.session.handleDownloadCopy(); });
 
-    e.btnSave.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
+    const setExamplesOpen = open => {
+      e.fileExamplesMenu.classList.toggle('hidden', !open);
+      e.fileExamples.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    e.fileExamplesSub.addEventListener('mouseenter', () => setExamplesOpen(true));
+    e.fileExamplesSub.addEventListener('mouseleave', () => setExamplesOpen(false));
+    e.fileExamples.addEventListener('click', ev => {
+      ev.stopPropagation();
+      setExamplesOpen(e.fileExamplesMenu.classList.contains('hidden'));
+    });
+    e.fileExStarter.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadStarter(); });
+    e.fileExSample.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadSample(); });
+
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
     e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadStarter());
     e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
     e.btnWelcomeTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
-    });
-    e.btnHelpStarter?.addEventListener('click', async () => {
-      const gen = this.store.docGeneration;
-      await this.session.handleLoadStarter();
-      if (this.store.docGeneration !== gen) this.store.setUI({ helpOpen: false });
-    });
-    e.btnHelpSample?.addEventListener('click', async () => {
-      const gen = this.store.docGeneration;
-      await this.session.handleLoadSample();
-      if (this.store.docGeneration !== gen) this.store.setUI({ helpOpen: false });
     });
 
     e.btnExport.addEventListener('click', ev => {
@@ -9195,9 +9251,20 @@ class ChromeController {
       if (!this.store.doc) return;
       this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: true });
     });
-    e.settingMinNodeReset?.addEventListener('click', () => {
+    e.settingMaxNodeSize?.addEventListener('input', () => {
       if (!this.store.doc) return;
-      this.store.setView({ minNodeSize: PHYSICS_DEFAULTS.minNodeSize }, { markDirty: true });
+      this.store.setView({ maxNodeSize: Number(e.settingMaxNodeSize.value) }, { markDirty: false });
+    });
+    e.settingMaxNodeSize?.addEventListener('change', () => {
+      if (!this.store.doc) return;
+      this.store.setView({ maxNodeSize: Number(e.settingMaxNodeSize.value) }, { markDirty: true });
+    });
+    e.settingNodeSizeReset?.addEventListener('click', () => {
+      if (!this.store.doc) return;
+      this.store.setView(
+        { minNodeSize: PHYSICS_DEFAULTS.minNodeSize, maxNodeSize: PHYSICS_DEFAULTS.maxNodeSize },
+        { markDirty: true }
+      );
     });
   }
 

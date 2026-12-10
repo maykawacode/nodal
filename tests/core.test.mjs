@@ -189,17 +189,25 @@ test('normalizeViewState enforces invariants and visuals.js keeps Canvas and SVG
   doc.view.zoom = 0.25;
   assert.equal(getNodeDiameter(doc.nodes[0], doc.view), 12 / 0.25);
 
-  // Adjustable minNodeSize clamps to [6, 48] and scales both normal & uniform diameters
+  // Adjustable minNodeSize [6, 48] & maxNodeSize [minNodeSize, 240] scale normal & uniform diameters
   doc.view.minNodeSize = 24;
+  doc.view.maxNodeSize = 180;
   normalizeViewState(doc);
   assert.equal(doc.view.minNodeSize, 24);
+  assert.equal(doc.view.maxNodeSize, 180);
   assert.equal(getNodeDiameter(doc.nodes[0], doc.view), 24 / 0.25);
   doc.view.uniformSize = false;
   doc.view.zoom = 1.0;
-  assert.ok(getNodeDiameter(doc.nodes[0], doc.view) >= 24);
+  assert.equal(getNodeDiameter({ importanceNorm: 1 }, doc.view), 180);
+  assert.equal(getNodeDiameter({ importanceNorm: 0 }, doc.view), 24);
   doc.view.minNodeSize = 200;
+  doc.view.maxNodeSize = 20;
   normalizeViewState(doc);
   assert.equal(doc.view.minNodeSize, 48);
+  assert.equal(doc.view.maxNodeSize, 48);
+  doc.view.maxNodeSize = 999;
+  normalizeViewState(doc);
+  assert.equal(doc.view.maxNodeSize, 240);
 
   doc.view.showColors = false;
   assert.equal(getNodeHex(doc.nodes[0], doc.view), '#DCDCDC');
