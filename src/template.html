@@ -13,6 +13,8 @@
   <!-- Top Status & File Bar -->
   <header class="top-bar">
     <div class="top-info">
+      <span class="app-brand">NODAL</span>
+      <span class="sep"></span>
       <span id="info-filename" class="info-filename hidden" title="Double-click to rename"></span>
       <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
       <span id="dirty-dot" class="dirty-flag hidden" title="Unsaved changes">unsaved</span>
@@ -62,6 +64,7 @@
   <aside id="inspector" class="inspector" aria-label="Items and Score Table">
     <div class="sidebar-head">
       <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
+      <span id="inspector-count" class="inspector-count hidden"></span>
     </div>
     <div id="sidebar-table-wrap" class="sidebar-table-wrap"></div>
   </aside>
@@ -144,6 +147,7 @@
       <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
       <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
       <label id="lbl-pinned-only" class="check-toggle disabled" title="Pin at least one item to show pinned only (I)"><input id="chk-pinned-only" type="checkbox" disabled /> Pinned Only</label>
+      <button id="btn-unpin-all" class="btn btn-sm" type="button" disabled title="Unpin all pinned items">Unpin all</button>
     </div>
 
     <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">

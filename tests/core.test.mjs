@@ -44,7 +44,7 @@ import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString, computeFigureFrame } from '../src/exporter.js';
 import { computeFitView } from '../src/renderer.js';
-import { classifyWheelEvent } from '../src/canvas-controller.js';
+import { classifyWheelEvent, nextSpotlightTourStep } from '../src/canvas-controller.js';
 import { sanitizeMatrixScoreInput } from '../src/inspector.js';
 import {
   STARTER_DATASET_CSV,
@@ -455,6 +455,19 @@ test('SpotlightBell maps node importance onto a warm pentatonic scale and degrad
   assert.equal(importanceToBellFreq(100, 0, 100), BELL_PENTATONIC_HZ[0]);
   assert.equal(importanceToBellFreq(0, 0, 100), BELL_PENTATONIC_HZ[BELL_PENTATONIC_HZ.length - 1]);
   assert.ok(BELL_PENTATONIC_HZ.includes(importanceToBellFreq(50, 0, 100)));
+
+  // Ping-pong tour walks largest -> smallest -> largest without repeating endpoints
+  const order = [4, 2, 0];
+  let step = nextSpotlightTourStep(order, 4, 1);
+  assert.deepEqual(step, { index: 2, dir: 1 });
+  step = nextSpotlightTourStep(order, step.index, step.dir);
+  assert.deepEqual(step, { index: 0, dir: 1 });
+  step = nextSpotlightTourStep(order, step.index, step.dir);
+  assert.deepEqual(step, { index: 2, dir: -1 });
+  step = nextSpotlightTourStep(order, step.index, step.dir);
+  assert.deepEqual(step, { index: 4, dir: -1 });
+  step = nextSpotlightTourStep(order, step.index, step.dir);
+  assert.deepEqual(step, { index: 2, dir: 1 });
 
   // Safe no-op in Node (no window.AudioContext)
   const bell = new SpotlightBell();

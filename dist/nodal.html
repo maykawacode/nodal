@@ -19,10 +19,6 @@
   --bg-cell: #EFEFEF;
   --bg-diag: #E6E6E6;
 
-  /* Fixed dark top bar */
-  --bg-topbar: #2D3444;
-  --fg-topbar: #EBEBEB;
-
   /* Text */
   --fg: #262626;
   --fg-muted: #595959;
@@ -225,15 +221,16 @@ button, input, select, textarea {
   left: 0;
   right: 0;
   height: 36px;
-  background: var(--bg-topbar);
-  color: var(--fg-topbar);
+  border-top: 1.5px solid #FFFFFF;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-chrome);
+  color: var(--fg);
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 12px 0 16px;
   gap: 12px;
   z-index: 30;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 
 .top-info {
@@ -246,6 +243,14 @@ button, input, select, textarea {
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 11px;
+}
+
+.app-brand {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--fg);
+  flex-shrink: 0;
 }
 
 .dirty-flag {
@@ -261,7 +266,7 @@ button, input, select, textarea {
 
 .info-filename {
   font-weight: 600;
-  color: var(--fg-topbar);
+  color: var(--fg);
   cursor: text;
   padding: 1px 4px;
   margin-left: -4px;
@@ -271,17 +276,17 @@ button, input, select, textarea {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.info-filename:hover { background: rgba(255, 255, 255, 0.12); }
+.info-filename:hover { background: var(--hover); }
 
 .info-filename-input {
   width: 190px;
   max-width: 260px;
   height: 22px;
   padding: 0 6px;
-  border: 1px solid rgba(255, 255, 255, 0.45);
+  border: 1px solid var(--border-strong);
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #FFFFFF;
+  background: var(--bg-input);
+  color: var(--fg);
   font: inherit;
   font-weight: 600;
   outline: none;
@@ -292,19 +297,19 @@ button, input, select, textarea {
 .info-text {
   overflow: hidden;
   text-overflow: ellipsis;
-  opacity: 0.88;
+  color: var(--fg-muted);
 }
 
 .symmetry-select {
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--fg-topbar);
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: var(--bg-input);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
   border-radius: 4px;
   font-size: 11px;
   padding: 2px 6px;
   cursor: pointer;
 }
-.symmetry-select option { color: #262626; background: #FFFFFF; }
+.symmetry-select option { color: var(--fg); background: var(--bg-input); }
 
 .top-actions {
   display: flex;
@@ -314,18 +319,18 @@ button, input, select, textarea {
 }
 
 .bar-btn {
-  background: rgba(255, 255, 255, 0.10);
-  color: var(--fg-topbar);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
   border-radius: 4px;
-  padding: 4px 8px;
+  padding: 3px 8px;
   font-size: 10.5px;
   cursor: pointer;
-  line-height: 1.2;
+  line-height: 1.3;
   transition: background 0.12s ease;
 }
-.bar-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.20); }
-.bar-btn:disabled { opacity: 0.42; cursor: default; }
+.bar-btn:hover:not(:disabled) { background: var(--hover); }
+.bar-btn:disabled { opacity: 0.4; cursor: default; }
 
 .icon-btn {
   width: 26px;
@@ -335,21 +340,21 @@ button, input, select, textarea {
   align-items: center;
   justify-content: center;
   background: transparent;
-  color: var(--fg-topbar);
+  color: var(--fg);
   border: none;
   border-radius: 4px;
   cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease;
 }
 .icon-btn svg { display: block; }
-.icon-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
-.icon-btn.active { background: #D4D4D4; color: #262626; }
-.icon-btn:disabled { opacity: 0.42; cursor: default; }
+.icon-btn:hover:not(:disabled) { background: var(--hover); }
+.icon-btn.active { background: var(--active-bg); color: var(--active-fg); }
+.icon-btn:disabled { opacity: 0.4; cursor: default; }
 
 .sep {
   width: 1px;
   height: 16px;
-  background: rgba(255, 255, 255, 0.20);
+  background: var(--border-strong);
   margin: 0 2px;
 }
 
@@ -562,12 +567,19 @@ button, input, select, textarea {
 .sidebar-head {
   display: flex;
   align-items: center;
+  gap: 10px;
   flex-shrink: 0;
 }
 .inspector-search {
   width: var(--item-col-w);
   flex: 0 0 var(--item-col-w);
   border-color: var(--border);
+}
+.inspector-count {
+  font-size: 10.5px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .sidebar-scores-btn {
@@ -670,6 +682,9 @@ button, input, select, textarea {
   border-left-color: var(--accent-related);
   background: var(--accent-related-bg);
 }
+.sidebar-row.is-active-node .sidebar-row-inner {
+  background: var(--hover);
+}
 
 .swatch-dot {
   width: 10px;
@@ -768,6 +783,9 @@ button, input, select, textarea {
 .matrix-col-hdr.is-related {
   border-top-color: var(--accent-related);
   background: var(--accent-related-hdr);
+}
+.matrix-col-hdr.is-active-node {
+  background: var(--hover);
 }
 .matrix-col-label {
   overflow: hidden;
@@ -1175,7 +1193,7 @@ button, input, select, textarea {
   position: fixed;
   inset: 0;
   background: rgba(45, 52, 68, 0.32);
-  border: 3px dashed var(--fg-topbar);
+  border: 3px dashed var(--fg-whisper);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1183,8 +1201,8 @@ button, input, select, textarea {
   pointer-events: none;
 }
 .drop-overlay span {
-  background: var(--bg-topbar);
-  color: var(--fg-topbar);
+  background: var(--bg-whisper);
+  color: var(--fg-whisper);
   padding: 10px 18px;
   border-radius: 6px;
   font-size: 13px;
@@ -1217,6 +1235,8 @@ button, input, select, textarea {
   <!-- Top Status & File Bar -->
   <header class="top-bar">
     <div class="top-info">
+      <span class="app-brand">NODAL</span>
+      <span class="sep"></span>
       <span id="info-filename" class="info-filename hidden" title="Double-click to rename"></span>
       <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
       <span id="dirty-dot" class="dirty-flag hidden" title="Unsaved changes">unsaved</span>
@@ -1266,6 +1286,7 @@ button, input, select, textarea {
   <aside id="inspector" class="inspector" aria-label="Items and Score Table">
     <div class="sidebar-head">
       <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
+      <span id="inspector-count" class="inspector-count hidden"></span>
     </div>
     <div id="sidebar-table-wrap" class="sidebar-table-wrap"></div>
   </aside>
@@ -1348,6 +1369,7 @@ button, input, select, textarea {
       <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
       <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
       <label id="lbl-pinned-only" class="check-toggle disabled" title="Pin at least one item to show pinned only (I)"><input id="chk-pinned-only" type="checkbox" disabled /> Pinned Only</label>
+      <button id="btn-unpin-all" class="btn btn-sm" type="button" disabled title="Unpin all pinned items">Unpin all</button>
     </div>
 
     <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">
@@ -5922,13 +5944,37 @@ class SpotlightBell {
 
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
-const SPOTLIGHT_STEP_MS = 230;
+const SPOTLIGHT_STEP_MS = 275;
 const FIT_TWEEN_MS = 180;
 const HOVER_INTENT_MS = 45;
 const HOVER_FADE_IN_MS = 130;
 const HOVER_FADE_OUT_MS = 160;
 const FOCUS_DIM_EASE_MS = 150;
 const PRESS_VISUAL_DELAY_MS = 150;
+
+/**
+ * Advance one ping-pong step along a largest-to-smallest visible node order
+ * (largest -> ... -> smallest -> ... -> largest without double-playing endpoints).
+ */
+function nextSpotlightTourStep(order, curIdx, dir = 1) {
+  const len = order.length;
+  if (len === 0) return { index: -1, dir: 1 };
+  if (len === 1) return { index: order[0], dir: 1 };
+
+  const pos = order.indexOf(curIdx);
+  if (pos === -1) return { index: order[0], dir: 1 };
+
+  let nextDir = dir >= 0 ? 1 : -1;
+  let nextPos = pos + nextDir;
+  if (nextPos >= len) {
+    nextDir = -1;
+    nextPos = len - 2;
+  } else if (nextPos < 0) {
+    nextDir = 1;
+    nextPos = 1;
+  }
+  return { index: order[nextPos], dir: nextDir };
+}
 
 function prefersReducedMotion() {
   return (
@@ -5991,6 +6037,7 @@ class CanvasController {
     this._lastFrameMs = null;
     this._physAccumMs = 0;
     this._animateLastMs = 0;
+    this._animateDir = 1;
     this._camTween = null;
 
     // Smooth visual easing state (hover soft-link fade + committed ~30% node focus dim)
@@ -6076,6 +6123,16 @@ class CanvasController {
     this.store.setCamera({ zoom: nextZoom, xpan, ypan });
   }
 
+  _getVisibleDrawOrder(doc) {
+    const mask = this.store.runtime.visibleMask;
+    const order = [];
+    for (let k = 0; k < doc.drawOrder.length; k++) {
+      const idx = doc.drawOrder[k];
+      if (!mask || mask[idx]) order.push(idx);
+    }
+    return order;
+  }
+
   toggleSpotlight() {
     const doc = this.store.doc;
     if (!doc) return;
@@ -6086,8 +6143,10 @@ class CanvasController {
       this.requestRender();
       return;
     }
-    // Start (or resume) auto-tour from current manual spotlight position or first visible node
-    const startIdx = rt.animateIndex >= 0 ? rt.animateIndex : this.store.nextVisibleIndex(0);
+    // Start auto-tour from current manual spotlight position or largest visible hub
+    const order = this._getVisibleDrawOrder(doc);
+    const startIdx = rt.animateIndex >= 0 ? rt.animateIndex : (order[0] ?? -1);
+    this._animateDir = 1;
     this._animateLastMs = performance.now();
     this.store.setRuntime({ animating: true, animateIndex: startIdx });
     if (startIdx >= 0) {
@@ -6509,15 +6568,17 @@ class CanvasController {
       }
     }
 
-    // 3. Spotlight tour auto-stepping (wall-clock 230ms cadence across all visible nodes)
+    // 3. Spotlight tour auto-stepping (largest -> smallest -> largest ping-pong, constant 275ms)
     if (this.store.runtime.animating && doc.nodes.length > 0) {
       if (tNow - this._animateLastMs >= SPOTLIGHT_STEP_MS) {
         this._animateLastMs = tNow;
-        const nextIdx = this.store.nextVisibleIndex((this.store.runtime.animateIndex + 1) % doc.nodes.length);
-        if (nextIdx !== this.store.runtime.animateIndex) {
-          this.store.setRuntime({ animateIndex: nextIdx });
-          if (nextIdx >= 0) {
-            this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+        const order = this._getVisibleDrawOrder(doc);
+        const step = nextSpotlightTourStep(order, this.store.runtime.animateIndex, this._animateDir);
+        this._animateDir = step.dir;
+        if (step.index !== this.store.runtime.animateIndex) {
+          this.store.setRuntime({ animateIndex: step.index });
+          if (step.index >= 0) {
+            this.spotlightBell.ring(doc.nodes[step.index], doc);
           }
         }
       }
@@ -6694,11 +6755,13 @@ class InspectorPanel {
     this._scoresBtnEl = null;
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
+    this._activeRowIdx = -1;
     this._patchRafId = null;
 
     this.els = {
       panel: document.getElementById('inspector'),
       search: document.getElementById('inspector-search'),
+      count: document.getElementById('inspector-count'),
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
 
@@ -6708,7 +6771,16 @@ class InspectorPanel {
 
   _onStoreEvent(ev) {
     const { type, detail } = ev;
-    if (type === 'camera' || type === 'runtime' || type === 'status' || type === 'scrubber') return;
+    if (type === 'camera' || type === 'status' || type === 'scrubber') return;
+
+    if (type === 'runtime') {
+      if (!this.store.ui.sidebarOpen || this._domStale) return;
+      const shouldScroll = Boolean(
+        detail && ('animateIndex' in detail || detail.action === 'dragStart' || 'popoverNodeIndex' in detail)
+      );
+      this._syncLiveHighlight({ scrollIntoView: shouldScroll });
+      return;
+    }
 
     if (type === 'load') {
       this.els.search.value = this.store.query;
@@ -7174,7 +7246,47 @@ class InspectorPanel {
     this._patchCell(c, r, doc, model, isTwilight);
   }
 
+  _getLiveHighlightIndex() {
+    const rt = this.store.runtime;
+    if (rt.animateIndex >= 0) return rt.animateIndex;
+    if (rt.draggingIndex >= 0) return rt.draggingIndex;
+    if (rt.popoverNodeIndex >= 0) return rt.popoverNodeIndex;
+    if (rt.hoveredIndex >= 0) return rt.hoveredIndex;
+    return -1;
+  }
+
+  _syncLiveHighlight({ scrollIntoView = false } = {}) {
+    const next = this._getLiveHighlightIndex();
+    const prev = this._activeRowIdx;
+    if (next === prev) return;
+
+    if (prev >= 0) {
+      this._rowRefs.get(prev)?.tr.classList.remove('is-active-node');
+      this._colHdrs[prev]?.th.classList.remove('is-active-node');
+    }
+    this._activeRowIdx = next;
+    if (next >= 0) {
+      const rowRef = this._rowRefs.get(next);
+      rowRef?.tr.classList.add('is-active-node');
+      this._colHdrs[next]?.th.classList.add('is-active-node');
+      if (scrollIntoView && rowRef) {
+        rowRef.tr.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+  }
+
+  _syncItemCount(model, showScores = this._scoresRendered) {
+    if (!this.els.count || !model) return;
+    this.els.count.classList.toggle('hidden', !showScores);
+    if (!showScores) return;
+    const { visibleCount, totalCount } = model;
+    this.els.count.textContent = visibleCount === totalCount
+      ? `${totalCount} ${totalCount === 1 ? 'item' : 'items'}`
+      : `${visibleCount} of ${totalCount} items`;
+  }
+
   _patchRowsAndHeaders(doc, model) {
+    this._syncItemCount(model);
     this._unlockAllBtnEl?.classList.toggle('hidden', !model.showUnpinAll);
 
     for (const [i, ref] of this._rowRefs.entries()) {
@@ -7212,6 +7324,7 @@ class InspectorPanel {
 
     this._domStale = false;
     this._editingLabelIdx = -1;
+    this._activeRowIdx = -1;
     this._renderedRows = model.rows.slice();
     this._renderedNodeCount = doc.nodes.length;
     this._scoresRendered = showScores;
@@ -7231,6 +7344,7 @@ class InspectorPanel {
       this.onClearWhisper('score-cap');
     }
 
+    this._syncItemCount(model, showScores);
     this._syncPanelWidth(doc, showScores);
     wrap.textContent = '';
 
@@ -7458,6 +7572,7 @@ class InspectorPanel {
 
     wrap.scrollLeft = prevScrollLeft;
     wrap.scrollTop = prevScrollTop;
+    this._syncLiveHighlight({ scrollIntoView: false });
   }
 
   _patchDOM(doc, model, showScores) {
@@ -8585,6 +8700,7 @@ class ChromeController {
       chkLabels: document.getElementById('chk-labels'),
       chkPinnedOnly: document.getElementById('chk-pinned-only'),
       lblPinnedOnly: document.getElementById('lbl-pinned-only'),
+      btnUnpinAll: document.getElementById('btn-unpin-all'),
       btnFit: document.getElementById('btn-fit'),
       btnMute: document.getElementById('btn-mute'),
       whisperLine: document.getElementById('whisper-line'),
@@ -8781,10 +8897,9 @@ class ChromeController {
       const aNode = doc.nodes[this.store.runtime.animateIndex];
       if (aNode) {
         const links = aNode.degree || 0;
-        const modeHint = this.store.runtime.animating ? 'A stop' : 'A auto-tour  ·  Esc clear';
         e.infoFilename.classList.add('hidden');
         e.infoText.textContent =
-          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  ←/→ step  ·  ${modeHint}`;
+          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}`;
         return;
       }
     }
@@ -8793,8 +8908,7 @@ class ChromeController {
       e.infoFilename.textContent = stem;
       e.infoFilename.classList.remove('hidden');
     }
-    const titlePart = doc.title ? `  —  ${doc.title}` : '';
-    e.infoText.textContent = `—  ${doc.nodes.length} items${titlePart}`;
+    e.infoText.textContent = doc.title ? `—  ${doc.title}` : '';
   }
 
   _syncDocChrome() {
@@ -8822,6 +8936,7 @@ class ChromeController {
     e.lblPinnedOnly.title = hasPinned
       ? 'Hide unpinned items on the map (I)'
       : 'Pin at least one item to show pinned only (I)';
+    e.btnUnpinAll.disabled = !hasPinned;
 
     document.body.classList.toggle('twilight', v.twilight);
     this.scrubber.sync();
@@ -9065,6 +9180,7 @@ class ChromeController {
     e.chkPinnedOnly.addEventListener('change', () => {
       this.store.setView({ pinnedOnly: e.chkPinnedOnly.checked });
     });
+    e.btnUnpinAll.addEventListener('click', () => this.store.unpinAll());
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
     e.btnMute?.addEventListener('click', () => {
       this.spotlightBell?.toggleMuted();

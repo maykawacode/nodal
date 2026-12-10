@@ -10,13 +10,37 @@ import { hasVisiblePinnedNode } from './visuals.js';
 
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
-const SPOTLIGHT_STEP_MS = 230;
+const SPOTLIGHT_STEP_MS = 275;
 const FIT_TWEEN_MS = 180;
 const HOVER_INTENT_MS = 45;
 const HOVER_FADE_IN_MS = 130;
 const HOVER_FADE_OUT_MS = 160;
 const FOCUS_DIM_EASE_MS = 150;
 const PRESS_VISUAL_DELAY_MS = 150;
+
+/**
+ * Advance one ping-pong step along a largest-to-smallest visible node order
+ * (largest -> ... -> smallest -> ... -> largest without double-playing endpoints).
+ */
+export function nextSpotlightTourStep(order, curIdx, dir = 1) {
+  const len = order.length;
+  if (len === 0) return { index: -1, dir: 1 };
+  if (len === 1) return { index: order[0], dir: 1 };
+
+  const pos = order.indexOf(curIdx);
+  if (pos === -1) return { index: order[0], dir: 1 };
+
+  let nextDir = dir >= 0 ? 1 : -1;
+  let nextPos = pos + nextDir;
+  if (nextPos >= len) {
+    nextDir = -1;
+    nextPos = len - 2;
+  } else if (nextPos < 0) {
+    nextDir = 1;
+    nextPos = 1;
+  }
+  return { index: order[nextPos], dir: nextDir };
+}
 
 function prefersReducedMotion() {
   return (
@@ -79,6 +103,7 @@ export class CanvasController {
     this._lastFrameMs = null;
     this._physAccumMs = 0;
     this._animateLastMs = 0;
+    this._animateDir = 1;
     this._camTween = null;
 
     // Smooth visual easing state (hover soft-link fade + committed ~30% node focus dim)
@@ -164,6 +189,16 @@ export class CanvasController {
     this.store.setCamera({ zoom: nextZoom, xpan, ypan });
   }
 
+  _getVisibleDrawOrder(doc) {
+    const mask = this.store.runtime.visibleMask;
+    const order = [];
+    for (let k = 0; k < doc.drawOrder.length; k++) {
+      const idx = doc.drawOrder[k];
+      if (!mask || mask[idx]) order.push(idx);
+    }
+    return order;
+  }
+
   toggleSpotlight() {
     const doc = this.store.doc;
     if (!doc) return;
@@ -174,8 +209,10 @@ export class CanvasController {
       this.requestRender();
       return;
     }
-    // Start (or resume) auto-tour from current manual spotlight position or first visible node
-    const startIdx = rt.animateIndex >= 0 ? rt.animateIndex : this.store.nextVisibleIndex(0);
+    // Start auto-tour from current manual spotlight position or largest visible hub
+    const order = this._getVisibleDrawOrder(doc);
+    const startIdx = rt.animateIndex >= 0 ? rt.animateIndex : (order[0] ?? -1);
+    this._animateDir = 1;
     this._animateLastMs = performance.now();
     this.store.setRuntime({ animating: true, animateIndex: startIdx });
     if (startIdx >= 0) {
@@ -597,15 +634,17 @@ export class CanvasController {
       }
     }
 
-    // 3. Spotlight tour auto-stepping (wall-clock 230ms cadence across all visible nodes)
+    // 3. Spotlight tour auto-stepping (largest -> smallest -> largest ping-pong, constant 275ms)
     if (this.store.runtime.animating && doc.nodes.length > 0) {
       if (tNow - this._animateLastMs >= SPOTLIGHT_STEP_MS) {
         this._animateLastMs = tNow;
-        const nextIdx = this.store.nextVisibleIndex((this.store.runtime.animateIndex + 1) % doc.nodes.length);
-        if (nextIdx !== this.store.runtime.animateIndex) {
-          this.store.setRuntime({ animateIndex: nextIdx });
-          if (nextIdx >= 0) {
-            this.spotlightBell.ring(doc.nodes[nextIdx], doc);
+        const order = this._getVisibleDrawOrder(doc);
+        const step = nextSpotlightTourStep(order, this.store.runtime.animateIndex, this._animateDir);
+        this._animateDir = step.dir;
+        if (step.index !== this.store.runtime.animateIndex) {
+          this.store.setRuntime({ animateIndex: step.index });
+          if (step.index >= 0) {
+            this.spotlightBell.ring(doc.nodes[step.index], doc);
           }
         }
       }

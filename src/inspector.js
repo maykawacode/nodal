@@ -108,11 +108,13 @@ export class InspectorPanel {
     this._scoresBtnEl = null;
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
+    this._activeRowIdx = -1;
     this._patchRafId = null;
 
     this.els = {
       panel: document.getElementById('inspector'),
       search: document.getElementById('inspector-search'),
+      count: document.getElementById('inspector-count'),
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
 
@@ -122,7 +124,16 @@ export class InspectorPanel {
 
   _onStoreEvent(ev) {
     const { type, detail } = ev;
-    if (type === 'camera' || type === 'runtime' || type === 'status' || type === 'scrubber') return;
+    if (type === 'camera' || type === 'status' || type === 'scrubber') return;
+
+    if (type === 'runtime') {
+      if (!this.store.ui.sidebarOpen || this._domStale) return;
+      const shouldScroll = Boolean(
+        detail && ('animateIndex' in detail || detail.action === 'dragStart' || 'popoverNodeIndex' in detail)
+      );
+      this._syncLiveHighlight({ scrollIntoView: shouldScroll });
+      return;
+    }
 
     if (type === 'load') {
       this.els.search.value = this.store.query;
@@ -588,7 +599,47 @@ export class InspectorPanel {
     this._patchCell(c, r, doc, model, isTwilight);
   }
 
+  _getLiveHighlightIndex() {
+    const rt = this.store.runtime;
+    if (rt.animateIndex >= 0) return rt.animateIndex;
+    if (rt.draggingIndex >= 0) return rt.draggingIndex;
+    if (rt.popoverNodeIndex >= 0) return rt.popoverNodeIndex;
+    if (rt.hoveredIndex >= 0) return rt.hoveredIndex;
+    return -1;
+  }
+
+  _syncLiveHighlight({ scrollIntoView = false } = {}) {
+    const next = this._getLiveHighlightIndex();
+    const prev = this._activeRowIdx;
+    if (next === prev) return;
+
+    if (prev >= 0) {
+      this._rowRefs.get(prev)?.tr.classList.remove('is-active-node');
+      this._colHdrs[prev]?.th.classList.remove('is-active-node');
+    }
+    this._activeRowIdx = next;
+    if (next >= 0) {
+      const rowRef = this._rowRefs.get(next);
+      rowRef?.tr.classList.add('is-active-node');
+      this._colHdrs[next]?.th.classList.add('is-active-node');
+      if (scrollIntoView && rowRef) {
+        rowRef.tr.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+  }
+
+  _syncItemCount(model, showScores = this._scoresRendered) {
+    if (!this.els.count || !model) return;
+    this.els.count.classList.toggle('hidden', !showScores);
+    if (!showScores) return;
+    const { visibleCount, totalCount } = model;
+    this.els.count.textContent = visibleCount === totalCount
+      ? `${totalCount} ${totalCount === 1 ? 'item' : 'items'}`
+      : `${visibleCount} of ${totalCount} items`;
+  }
+
   _patchRowsAndHeaders(doc, model) {
+    this._syncItemCount(model);
     this._unlockAllBtnEl?.classList.toggle('hidden', !model.showUnpinAll);
 
     for (const [i, ref] of this._rowRefs.entries()) {
@@ -626,6 +677,7 @@ export class InspectorPanel {
 
     this._domStale = false;
     this._editingLabelIdx = -1;
+    this._activeRowIdx = -1;
     this._renderedRows = model.rows.slice();
     this._renderedNodeCount = doc.nodes.length;
     this._scoresRendered = showScores;
@@ -645,6 +697,7 @@ export class InspectorPanel {
       this.onClearWhisper('score-cap');
     }
 
+    this._syncItemCount(model, showScores);
     this._syncPanelWidth(doc, showScores);
     wrap.textContent = '';
 
@@ -872,6 +925,7 @@ export class InspectorPanel {
 
     wrap.scrollLeft = prevScrollLeft;
     wrap.scrollTop = prevScrollTop;
+    this._syncLiveHighlight({ scrollIntoView: false });
   }
 
   _patchDOM(doc, model, showScores) {

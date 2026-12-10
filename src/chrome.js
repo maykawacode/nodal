@@ -110,6 +110,7 @@ export class ChromeController {
       chkLabels: document.getElementById('chk-labels'),
       chkPinnedOnly: document.getElementById('chk-pinned-only'),
       lblPinnedOnly: document.getElementById('lbl-pinned-only'),
+      btnUnpinAll: document.getElementById('btn-unpin-all'),
       btnFit: document.getElementById('btn-fit'),
       btnMute: document.getElementById('btn-mute'),
       whisperLine: document.getElementById('whisper-line'),
@@ -306,10 +307,9 @@ export class ChromeController {
       const aNode = doc.nodes[this.store.runtime.animateIndex];
       if (aNode) {
         const links = aNode.degree || 0;
-        const modeHint = this.store.runtime.animating ? 'A stop' : 'A auto-tour  ·  Esc clear';
         e.infoFilename.classList.add('hidden');
         e.infoText.textContent =
-          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}  ·  ←/→ step  ·  ${modeHint}`;
+          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}`;
         return;
       }
     }
@@ -318,8 +318,7 @@ export class ChromeController {
       e.infoFilename.textContent = stem;
       e.infoFilename.classList.remove('hidden');
     }
-    const titlePart = doc.title ? `  —  ${doc.title}` : '';
-    e.infoText.textContent = `—  ${doc.nodes.length} items${titlePart}`;
+    e.infoText.textContent = doc.title ? `—  ${doc.title}` : '';
   }
 
   _syncDocChrome() {
@@ -347,6 +346,7 @@ export class ChromeController {
     e.lblPinnedOnly.title = hasPinned
       ? 'Hide unpinned items on the map (I)'
       : 'Pin at least one item to show pinned only (I)';
+    e.btnUnpinAll.disabled = !hasPinned;
 
     document.body.classList.toggle('twilight', v.twilight);
     this.scrubber.sync();
@@ -590,6 +590,7 @@ export class ChromeController {
     e.chkPinnedOnly.addEventListener('change', () => {
       this.store.setView({ pinnedOnly: e.chkPinnedOnly.checked });
     });
+    e.btnUnpinAll.addEventListener('click', () => this.store.unpinAll());
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
     e.btnMute?.addEventListener('click', () => {
       this.spotlightBell?.toggleMuted();
