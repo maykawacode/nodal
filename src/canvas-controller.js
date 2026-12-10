@@ -17,6 +17,9 @@ const HOVER_FADE_IN_MS = 80;
 const HOVER_FADE_OUT_MS = 100;
 const FOCUS_DIM_EASE_MS = 110;
 const PRESS_VISUAL_DELAY_MS = 150;
+const BLOOM_DURATION_MS = 720;
+const BLOOM_STAGGER_MS = 160;
+const BLOOM_SWIRL_RAD = 1.15;
 
 /**
  * Advance one ping-pong step along a largest-to-smallest visible node order
@@ -105,6 +108,9 @@ export class CanvasController {
     this._animateLastMs = 0;
     this._animateDir = 1;
     this._camTween = null;
+    this._bloom = null;
+    this._bloomX = new Float64Array(0);
+    this._bloomY = new Float64Array(0);
 
     // Smooth visual easing state (hover soft-link fade + committed ~30% node focus dim)
     this._hoverIntentTimer = null;
@@ -124,6 +130,11 @@ export class CanvasController {
         this._hoverMix = 0;
         this._focusDimMix = 0;
         this._cancelGesture();
+        if (ev.type === 'load') {
+          this.replayBloom();
+        } else {
+          this._bloom = null;
+        }
       } else if (ev.type === 'runtime' && ('editorFocusIndex' in (ev.detail || {}) || 'editorPairIndex' in (ev.detail || {}))) {
         this._syncHoverSource();
       }
@@ -136,6 +147,16 @@ export class CanvasController {
 
   resize() {
     this.renderer.resize();
+    this.requestRender();
+  }
+
+  replayBloom() {
+    const doc = this.store.doc;
+    if (!doc || doc.nodes.length === 0 || prefersReducedMotion()) {
+      this._bloom = null;
+      return;
+    }
+    this._bloom = { startMs: performance.now() };
     this.requestRender();
   }
 
@@ -389,6 +410,7 @@ export class CanvasController {
     canvas.addEventListener('pointerdown', e => {
       const doc = this.store.doc;
       if (!doc) return;
+      this._bloom = null;
       if (document.activeElement && document.activeElement !== document.body) {
         document.activeElement.blur?.();
       }
@@ -685,8 +707,42 @@ export class CanvasController {
       this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
     }
 
-    // 5. Render frame
-    this.renderer.draw(doc, physics, this.store.runtime, {
+    // 5. Render frame (apply spiral-bloom visual projection on load/reload)
+    let renderPhysics = physics;
+    if (this._bloom && physics.n > 0) {
+      const elapsed = tNow - this._bloom.startMs;
+      if (elapsed >= BLOOM_DURATION_MS) {
+        this._bloom = null;
+      } else {
+        const n = physics.n;
+        if (this._bloomX.length < n) {
+          this._bloomX = new Float64Array(n);
+          this._bloomY = new Float64Array(n);
+        }
+        const { cx, cy } = physics.getBounds();
+        const span = Math.max(1, BLOOM_DURATION_MS - BLOOM_STAGGER_MS);
+        const order = doc.drawOrder;
+        const denom = Math.max(1, order.length - 1);
+        for (let k = 0; k < order.length; k++) {
+          const idx = order[k];
+          if (idx >= n) continue;
+          const delay = (k / denom) * BLOOM_STAGGER_MS;
+          const u = Math.max(0, Math.min(1, (elapsed - delay) / span));
+          const inv = 1 - u;
+          const easeR = 1 - inv * inv * inv * inv;
+          const theta = -(inv * inv * inv) * BLOOM_SWIRL_RAD;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+          const dx = physics.x[idx] - cx;
+          const dy = physics.y[idx] - cy;
+          this._bloomX[idx] = cx + (dx * cosT - dy * sinT) * easeR;
+          this._bloomY[idx] = cy + (dx * sinT + dy * cosT) * easeR;
+        }
+        renderPhysics = { n, x: this._bloomX, y: this._bloomY };
+      }
+    }
+
+    this.renderer.draw(doc, renderPhysics, this.store.runtime, {
       hoverNodeIdx: this._hoverVisualIdx,
       hoverMix: this._hoverMix,
       focusDimMix: this._focusDimMix,
@@ -701,6 +757,7 @@ export class CanvasController {
       !physics.isSleeping() ||
       this.store.runtime.animating ||
       this._camTween !== null ||
+      this._bloom !== null ||
       visualAnimating;
 
     if (keepAnimating) {

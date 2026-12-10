@@ -106,7 +106,7 @@ Files listed in `build.py` topological order, followed by shell, build, test, an
 | `App/src/renderer.js` | Canvas2D renderer | `computeFitView`, `CanvasRenderer` (HiDPI draw, 16-bucket neutral edges, focus dim, label de-collision at `>40` visible, hit-test) |
 | `App/src/exporter.js` | Export generators | `computeFigureFrame`, `buildSvgString`, `exportSvg`, `exportPng`, `exportCsv`, `exportXlsx`, `exportBlankTemplateCsv` |
 | `App/src/sound.js` | Audio feedback | `BELL_PENTATONIC_HZ`, `importanceToBellFreq`, `SpotlightBell` (Web Audio pentatonic chime) |
-| `App/src/canvas-controller.js` | Canvas gestures & rAF loop | `classifyWheelEvent`, `CanvasController` (pointer/pinch/wheel state machine, 60 Hz physics loop, Spotlight stepping, hover/dim easing, Fit tween) |
+| `App/src/canvas-controller.js` | Canvas gestures & rAF loop | `classifyWheelEvent`, `nextSpotlightTourStep`, `CanvasController` (pointer/pinch/wheel state machine, 60 Hz physics loop, ping-pong Spotlight, hover/dim easing, Fit tween, load spiral-bloom) |
 | `App/src/inspector.js` | Sidebar & score table | `sanitizeMatrixScoreInput`, `InspectorPanel` (filter, stable-order rows, `<=30` score matrix, keyboard cell nav, inline add/rename/delete) |
 | `App/src/dialogs.js` | Modal dialogs | `StudioDialogs` (2/3-way confirm, Save As / Rename filename prompt, Excel multi-sheet picker) |
 | `App/src/session.js` | File/import orchestration | `SessionController` (unsaved-changes guard, scale-normalization prompt, serialized save lock, open/drop/paste/rename/starter flows) |

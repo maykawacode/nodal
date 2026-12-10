@@ -325,6 +325,11 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
 
   const footRight = document.createElement('div');
   footRight.className = 'dev-vis-foot-right';
+  const bloomBtn = document.createElement('button');
+  bloomBtn.type = 'button';
+  bloomBtn.className = 'btn btn-sm';
+  bloomBtn.textContent = 'Bloom';
+  bloomBtn.title = 'Replay center spiral-out intro animation';
   const previewCodeBtn = document.createElement('button');
   previewCodeBtn.type = 'button';
   previewCodeBtn.className = 'btn btn-sm';
@@ -334,7 +339,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
   copyBtn.className = 'btn btn-sm btn-primary';
   copyBtn.textContent = 'Copy Defaults';
 
-  footRight.append(previewCodeBtn, copyBtn);
+  footRight.append(bloomBtn, previewCodeBtn, copyBtn);
   foot.append(resetBtn, footRight);
 
   panel.append(head, tabs, body, foot);
@@ -431,6 +436,8 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     syncControls();
     canvasCtrl.requestRender();
   });
+
+  bloomBtn.addEventListener('click', () => canvasCtrl.replayBloom());
 
   previewCodeBtn.addEventListener('click', () => {
     const willShow = codeBox.classList.contains('hidden');
