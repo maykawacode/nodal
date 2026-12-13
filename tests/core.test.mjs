@@ -1477,4 +1477,32 @@ test('inline EdgePopover backend: setEdgePair live preview/commit/orientation an
   assert.equal(store.doc.view.edgeUpper, 1);
   const hitMax = renderer.hitTestEdge(400, 300, store.doc, physics, store.runtime);
   assert.ok(hitMax && hitMax.i === 0 && hitMax.j === 1, '1.0/1.0 link remains visible & hittable at snapped 1.00 upper bound');
+
+  // 4. Pinned node A + hovered node B blends the A-B link color identically to both nodes pinned
+  store.unpinAll();
+  store.setItemColor(0, '#F08484');
+  store.setItemColor(1, '#79B1E4');
+  store.setItemPinned(0, true);
+  store.setItemPinned(1, false);
+  const captureEdgeStroke = (rt, opts = {}) => {
+    let captured = null;
+    const ctx = {
+      save() {}, restore() {}, setTransform() {}, clearRect() {}, translate() {}, scale() {},
+      beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, fillText() {}, strokeText() {}, rotate() {},
+      createLinearGradient() { return { addColorStop() {} }; },
+      stroke() { if (this.lineWidth > 10) captured = this.strokeStyle; },
+      measureText(s) { return { width: s.length * 6 }; },
+    };
+    const r = new CanvasRenderer({ getContext: () => ctx });
+    r.width = 800;
+    r.height = 600;
+    r.draw(store.doc, physics, rt, opts);
+    return captured;
+  };
+  const pinnedOnlyColor = captureEdgeStroke({ ...store.runtime, hoveredIndex: -1 }, { hoverNodeIdx: -1, hoverMix: 0 });
+  const pinnedPlusHoverColor = captureEdgeStroke({ ...store.runtime, hoveredIndex: 1 }, { hoverNodeIdx: 1, hoverMix: 1 });
+  store.setItemPinned(1, true);
+  const bothPinnedColor = captureEdgeStroke({ ...store.runtime, hoveredIndex: -1 }, { hoverNodeIdx: -1, hoverMix: 0 });
+  assert.notEqual(pinnedOnlyColor, bothPinnedColor, 'two pinned nodes blend colors rather than showing one node color');
+  assert.equal(pinnedPlusHoverColor, bothPinnedColor, 'hovering node B while node A is pinned matches both-pinned blended link color');
 });

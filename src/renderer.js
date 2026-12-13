@@ -575,18 +575,41 @@ export class CanvasRenderer {
 
     const resolveFocusRgb = (e, focusMode) => {
       if (edgeCfg.focusColorMode === 'link') return baseLinkRgb;
-      if (focusMode === 'hover' && effHoverIdx >= 0 && effHoverIdx < n) {
-        return getNodeRgb(doc.nodes[effHoverIdx], view);
-      }
       const hiA = isCommittedLinks(e.i);
       const hiB = isCommittedLinks(e.j);
+      const hovA = effHoverMix > 0.005 && e.i === effHoverIdx;
+      const hovB = effHoverMix > 0.005 && e.j === effHoverIdx;
       const pairHit = isPairEdge(e.i, e.j);
+
+      if (focusMode === 'hover') {
+        return getNodeRgb(doc.nodes[hovA ? e.i : e.j], view);
+      }
       if (pairHit || (hiA && hiB)) {
         const cA = getNodeRgb(doc.nodes[e.i], view);
         const cB = getNodeRgb(doc.nodes[e.j], view);
-        rgbScratch.r = (cA.r + cB.r) >> 1;
-        rgbScratch.g = (cA.g + cB.g) >> 1;
-        rgbScratch.b = (cA.b + cB.b) >> 1;
+        rgbScratch.r = (cA.r + cB.r) * 0.5;
+        rgbScratch.g = (cA.g + cB.g) * 0.5;
+        rgbScratch.b = (cA.b + cB.b) * 0.5;
+        return rgbScratch;
+      }
+      // Single committed endpoint (pinned/dragged) + other endpoint hovered:
+      // smoothly blend toward the exact 50/50 pair color as if the hovered node were pinned.
+      if (hiA && hovB) {
+        const cA = getNodeRgb(doc.nodes[e.i], view);
+        const cB = getNodeRgb(doc.nodes[e.j], view);
+        const mix = 0.5 * effHoverMix;
+        rgbScratch.r = cA.r + (cB.r - cA.r) * mix;
+        rgbScratch.g = cA.g + (cB.g - cA.g) * mix;
+        rgbScratch.b = cA.b + (cB.b - cA.b) * mix;
+        return rgbScratch;
+      }
+      if (hiB && hovA) {
+        const cA = getNodeRgb(doc.nodes[e.i], view);
+        const cB = getNodeRgb(doc.nodes[e.j], view);
+        const mix = 0.5 * effHoverMix;
+        rgbScratch.r = cB.r + (cA.r - cB.r) * mix;
+        rgbScratch.g = cB.g + (cA.g - cB.g) * mix;
+        rgbScratch.b = cB.b + (cA.b - cB.b) * mix;
         return rgbScratch;
       }
       return getNodeRgb(doc.nodes[hiA ? e.i : e.j], view);
@@ -638,14 +661,15 @@ export class CanvasRenderer {
       const scoreAlphaScale = scoreAlphaAmt > 0
         ? (1 - scoreAlphaAmt) + scoreAlphaAmt * dispScore
         : 1;
-      const restingStrongAlpha = defaultAlpha * scoreAlphaScale;
+      const restingStrongAlpha = focusMode === 'hover' && !showEdges ? 0 : defaultAlpha * scoreAlphaScale;
+      const restingWeakAlpha = focusMode === 'hover' && !showEdges ? 0 : edgeCfg.weakAlpha;
 
       const strongSat = edgeCfg.defaultSat + (edgeCfg.focusSat - edgeCfg.defaultSat) * focusMix;
       const strongAlpha = restingStrongAlpha + (edgeCfg.focusAlpha - restingStrongAlpha) * focusMix;
       const strongBoost = edgeCfg.focusContrastBoost * focusMix;
 
       const weakSat = edgeCfg.weakSat + (Math.min(0.30, edgeCfg.weakSat + 0.10) - edgeCfg.weakSat) * focusMix;
-      const weakAlpha = edgeCfg.weakAlpha + (Math.min(0.28, edgeCfg.weakAlpha * 2.2 + 0.06) - edgeCfg.weakAlpha) * focusMix;
+      const weakAlpha = restingWeakAlpha + (Math.min(0.28, edgeCfg.weakAlpha * 2.2 + 0.06) - restingWeakAlpha) * focusMix;
 
       const satA = weakSat + (strongSat - weakSat) * tA;
       const satB = weakSat + (strongSat - weakSat) * tB;
