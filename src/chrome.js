@@ -110,6 +110,7 @@ export class ChromeController {
       btnHelp: document.getElementById('btn-help'),
       helpOverlay: document.getElementById('help-overlay'),
       bottomBar: document.getElementById('bottom-bar'),
+      btnBarResetLayout: document.getElementById('btn-bar-reset-layout'),
       btnBarFit: document.getElementById('btn-bar-fit'),
       btnBarUnpinAll: document.getElementById('btn-bar-unpin-all'),
       scrubberGroup: document.getElementById('scrubber-group'),
@@ -134,6 +135,7 @@ export class ChromeController {
       nodeFiltersList: document.getElementById('node-filters-list'),
       edgeFiltersList: document.getElementById('edge-filters-list'),
       btnUnpinAll: document.getElementById('btn-unpin-all'),
+      btnResetLayout: document.getElementById('btn-reset-layout'),
       btnFit: document.getElementById('btn-fit'),
       btnSpotlight: document.getElementById('btn-spotlight'),
       btnSpotPrev: document.getElementById('btn-spot-prev'),
@@ -324,6 +326,8 @@ export class ChromeController {
     if (e.btnSpotNext) e.btnSpotNext.disabled = !hasDoc;
     if (e.btnFit) e.btnFit.disabled = !hasDoc;
     if (e.btnBarFit) e.btnBarFit.disabled = !hasDoc;
+    if (e.btnResetLayout) e.btnResetLayout.disabled = !hasDoc;
+    if (e.btnBarResetLayout) e.btnBarResetLayout.disabled = !hasDoc;
   }
 
   _formatTopLinksHint(doc, nodeIdx) {
@@ -459,6 +463,12 @@ export class ChromeController {
   _unpinAll() {
     if (this.store.unpinAll()) {
       this.showWhisper('Unpinned all items', { ms: 1600 });
+    }
+  }
+
+  _resetLayout() {
+    if (this.canvasCtrl.resetLayout()) {
+      this.showWhisper('Reset to balanced layout', { ms: 1800 });
     }
   }
 
@@ -772,6 +782,8 @@ export class ChromeController {
     }
 
     // Explore & Canvas actions
+    e.btnResetLayout?.addEventListener('click', () => this._resetLayout());
+    e.btnBarResetLayout?.addEventListener('click', () => this._resetLayout());
     e.btnUnpinAll.addEventListener('click', () => this._unpinAll());
     e.btnBarUnpinAll?.addEventListener('click', () => this._unpinAll());
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
@@ -967,6 +979,10 @@ export class ChromeController {
         case 'a':
           ev.preventDefault();
           this.canvasCtrl.toggleSpotlight();
+          break;
+        case '0':
+          ev.preventDefault();
+          this._resetLayout();
           break;
         case '=':
         case '+':

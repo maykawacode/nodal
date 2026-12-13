@@ -402,7 +402,7 @@ button, input, select, textarea {
 
 .bottom-bar-inner {
   width: 100%;
-  max-width: 840px;
+  max-width: 960px;
   display: flex;
   align-items: center;
   justify-content: center;

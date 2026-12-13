@@ -1360,3 +1360,51 @@ test('selective pureCanvas view fast-path, direct link.edge pointers, deep-clone
   assert.equal(isPointerInOpenCanvas(500, 20, 1200, 800, insets), false, 'behind top bar');
   assert.equal(isPointerInOpenCanvas(500, 780, 1200, 800, insets), false, 'behind bottom bar');
 });
+
+test('VerletEngine.solveBalancedLayout and WorkspaceStore.resetLayout unpin, lower stress, expand live, and undo cleanly', () => {
+  const doc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME);
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(doc, DIRECTED_SAMPLE_NAME, { warmStart: true, isDirty: false });
+  while (!physics.isSleeping()) physics.step();
+
+  // Scramble & pin multiple nodes far away from equilibrium
+  store.setItemPinned(0, true);
+  store.setItemPinned(3, true);
+  store.beginNodeDrag(0);
+  store.moveDraggedNode(0, 1400, -1100);
+  store.endNodeDrag(0, { moved: true, autoPin: true });
+  store.beginNodeDrag(3);
+  store.moveDraggedNode(3, -1300, 950);
+  store.endNodeDrag(3, { moved: true, autoPin: true });
+  const scrambledStress = physics.computeStress();
+  const pinnedXBefore = physics.x[0];
+  assert.equal(store.doc.nodes[0].locked, true);
+  assert.equal(store.doc.nodes[3].locked, true);
+
+  // Reset layout: unpins all, solves lower-stress layout, seeds compact 14% core, wakes physics
+  const solved = store.resetLayout({ seedScale: 0.14, instant: false });
+  assert.ok(solved && Number.isFinite(solved.stress));
+  assert.ok(solved.stress < scrambledStress, 'solved layout has lower spring stress than scrambled layout');
+  assert.equal(store.doc.nodes.some(n => n.locked), false, 'resetLayout unpins all nodes');
+  assert.equal(physics.isSleeping(), false, 'live physics wakes to expand from collapsed core');
+
+  // Compact seed matches solved layout angles at 14% scale
+  assert.ok(Math.abs(physics.x[0] - solved.x[0] * 0.14) < 1e-6);
+  assert.ok(Math.abs(physics.y[0] - solved.y[0] * 0.14) < 1e-6);
+
+  // Settling live physics reaches balanced equilibrium cleanly
+  let steps = 0;
+  while (!physics.isSleeping() && steps < 600) {
+    physics.step();
+    steps++;
+  }
+  assert.equal(physics.isSleeping(), true);
+  assert.ok(physics.computeStress() < scrambledStress);
+
+  // Single Cmd+Z undo restores the pre-reset pinned layout identically
+  assert.equal(store.undo(), true);
+  assert.equal(store.doc.nodes[0].locked, true);
+  assert.equal(store.doc.nodes[3].locked, true);
+  assert.ok(Math.abs(physics.x[0] - pinnedXBefore) < 0.05);
+});

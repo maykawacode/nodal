@@ -246,13 +246,14 @@ export class CanvasRenderer {
     return w;
   }
 
-  computeFitView(doc, physics, { insets = null, visibleMask = null } = {}) {
+  computeFitView(doc, physics, { insets = null, visibleMask = null, maxZoom } = {}) {
     return computeFitView(
       doc,
       physics,
       { width: this.width, height: this.height, insets },
       {
         visibleMask,
+        ...(maxZoom !== undefined ? { maxZoom } : {}),
         measureLabel: text => this.measureLabelWidth(text),
       }
     );

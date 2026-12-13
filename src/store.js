@@ -428,6 +428,51 @@ export class WorkspaceStore {
     return true;
   }
 
+  /**
+   * Unpin all nodes and reset the graph to its lowest-stress balanced layout.
+   * When instant is false (default), seeds live Verlet physics at a compact scale
+   * (seedScale) along the optimal equilibrium's exact angles so real springs expand
+   * and settle naturally without folding into local minima.
+   */
+  resetLayout({ seedScale = 0.14, instant = false } = {}) {
+    if (!this.doc || this.doc.nodes.length === 0) return null;
+
+    // Clear all pins and transient focus states
+    for (const n of this.doc.nodes) n.locked = false;
+    this.runtime.draggingIndex = -1;
+    this.runtime.hoveredIndex = -1;
+    this.runtime.animating = false;
+    this.runtime.animateIndex = -1;
+    this.runtime.popoverNodeIndex = -1;
+    this.runtime.movedWhilePinned.clear();
+
+    const solved = this.physics.solveBalancedLayout(this.doc.drawOrder);
+    const n = this.physics.n;
+    const scale = instant ? 1 : Math.max(0.05, Math.min(1, Number(seedScale) || 0.14));
+
+    for (let i = 0; i < n; i++) {
+      const nx = solved.x[i] * scale;
+      const ny = solved.y[i] * scale;
+      this.physics.x[i] = nx;
+      this.physics.y[i] = ny;
+      this.physics.px[i] = nx;
+      this.physics.py[i] = ny;
+      this.physics.locked[i] = 0;
+    }
+
+    if (instant) {
+      this.physics.alpha = 0;
+    } else {
+      this.physics.alpha = 1.0;
+    }
+
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory();
+    this._emit('meta', { action: 'resetLayout' });
+    return solved;
+  }
+
   beginNodeDrag(index) {
     if (!this.doc || index < 0 || index >= this.doc.nodes.length) return;
     this.runtime.draggingIndex = index;

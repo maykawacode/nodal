@@ -18,6 +18,7 @@ const HOVER_FADE_OUT_MS = 100;
 const FOCUS_DIM_EASE_MS = 110;
 const PRESS_VISUAL_DELAY_MS = 150;
 const DRAG_AUTO_PIN_MS = 1000;
+const RESET_COLLAPSE_MS = 260;
 const BLOOM_DURATION_MS = 860;
 const BLOOM_STAGGER_MS = 95;
 const BLOOM_SPRING_DECAY = 5.4;
@@ -142,6 +143,8 @@ export class CanvasController {
     this._animateLastMs = 0;
     this._animateDir = 1;
     this._camTween = null;
+    this._collapse = null;
+    this._resetAutoFit = null;
     this._bloom = null;
     this._bloomX = new Float64Array(0);
     this._bloomY = new Float64Array(0);
@@ -158,6 +161,8 @@ export class CanvasController {
     this.store.subscribe(ev => {
       if (ev.type === 'load' || ev.type === 'structure') {
         this._camTween = null;
+        this._collapse = null;
+        this._resetAutoFit = null;
         this._clearHoverIntent();
         this._hoverTargetIdx = -1;
         this._hoverVisualIdx = -1;
@@ -212,6 +217,7 @@ export class CanvasController {
   fitToWindow({ animate = true } = {}) {
     const doc = this.store.doc;
     if (!doc) return;
+    this._resetAutoFit = null;
     const fitted = this.renderer.computeFitView(doc, this.store.physics, {
       insets: this.getInsets(),
       visibleMask: this.store.runtime.visibleMask,
@@ -233,10 +239,78 @@ export class CanvasController {
     this.requestRender();
   }
 
+  /**
+   * Unpin all nodes, solve the lowest-stress balanced equilibrium, collapse current
+   * positions smoothly into a compact core, and let live Verlet springs naturally
+   * expand and settle into the balanced layout.
+   */
+  resetLayout() {
+    const doc = this.store.doc;
+    if (!doc || doc.nodes.length === 0) return false;
+    this._cancelGesture();
+    this._bloom = null;
+    const reduced = prefersReducedMotion();
+    const physics = this.store.physics;
+    const n = physics.n;
+
+    let fromX = null;
+    let fromY = null;
+    if (!reduced && n > 0) {
+      fromX = new Float64Array(n);
+      fromY = new Float64Array(n);
+      if (this._collapse && this._bloomX.length >= n) {
+        fromX.set(this._bloomX.subarray(0, n));
+        fromY.set(this._bloomY.subarray(0, n));
+      } else {
+        fromX.set(physics.x.subarray(0, n));
+        fromY.set(physics.y.subarray(0, n));
+      }
+    }
+
+    const solved = this.store.resetLayout({ seedScale: 0.14, instant: reduced });
+    if (!solved) return false;
+
+    const fitted = this.renderer.computeFitView(doc, { n, x: solved.x, y: solved.y }, {
+      insets: this.getInsets(),
+      visibleMask: this.store.runtime.visibleMask,
+    });
+
+    if (reduced) {
+      this._collapse = null;
+      this._resetAutoFit = null;
+      this._camTween = null;
+      if (fitted) this.store.setCamera(fitted, { markDirty: false });
+      this.requestRender();
+      return true;
+    }
+
+    const now = performance.now();
+    this._collapse = {
+      startMs: now,
+      durationMs: RESET_COLLAPSE_MS,
+      fromX,
+      fromY,
+    };
+    this._resetAutoFit = {
+      maxZoom: fitted ? fitted.zoom : doc.view.zoom,
+    };
+    if (fitted) {
+      this._camTween = {
+        startMs: now,
+        durationMs: RESET_COLLAPSE_MS + 180,
+        from: { zoom: doc.view.zoom, xpan: doc.view.xpan, ypan: doc.view.ypan },
+        to: fitted,
+      };
+    }
+    this.requestRender();
+    return true;
+  }
+
   zoomAroundPoint(factor, sx = this.renderer.width * 0.5, sy = this.renderer.height * 0.5) {
     const doc = this.store.doc;
     if (!doc) return;
     this._camTween = null;
+    this._resetAutoFit = null;
     const before = this.renderer.screenToWorld(sx, sy, doc.view);
     const nextZoom = Math.max(0.12, Math.min(6.0, doc.view.zoom * factor));
     const xpan = sx - this.renderer.width * 0.5 - before.x * nextZoom;
@@ -458,6 +532,8 @@ export class CanvasController {
       const doc = this.store.doc;
       if (!doc) return;
       this._bloom = null;
+      this._collapse = null;
+      this._resetAutoFit = null;
       if (document.activeElement && document.activeElement !== document.body) {
         document.activeElement.blur?.();
       }
@@ -671,6 +747,7 @@ export class CanvasController {
         this.zoomAroundPoint(action.factor, sx, sy);
       } else {
         this._camTween = null;
+        this._resetAutoFit = null;
         this.store.setCamera({
           xpan: doc.view.xpan + action.dx,
           ypan: doc.view.ypan + action.dy,
@@ -714,24 +791,30 @@ export class CanvasController {
       this.store.runtime.draggingIndex !== -1 ||
       (this._gesture?.mode === 'pan' && this._gesture.shook);
 
-    // 1. Fixed-timestep physics (consistent speed on 60Hz, 120Hz, 144Hz monitors)
-    if (!physics.isSleeping()) {
+    // 1. Fixed-timestep physics (paused briefly during Reset Layout collapse beat)
+    let steppedPhysics = false;
+    if (!this._collapse && !physics.isSleeping()) {
       this._physAccumMs += dt;
       let steps = 0;
       while (this._physAccumMs >= FIXED_PHYSICS_STEP_MS && steps < MAX_SUBSTEPS_PER_FRAME && !physics.isSleeping()) {
         physics.step({ cool: !holdEnergy });
         this._physAccumMs -= FIXED_PHYSICS_STEP_MS;
         steps++;
+        steppedPhysics = true;
       }
       if (physics.isSleeping()) {
         this._physAccumMs = 0;
         this.store.onPhysicsSettled();
+        if (this._resetAutoFit) {
+          this._resetAutoFit = null;
+          this.fitToWindow({ animate: true });
+        }
       }
     } else {
       this._physAccumMs = 0;
     }
 
-    // 2. Smooth Fit camera transition
+    // 2. Smooth Fit camera transition (or gentle live framing during Reset Layout expansion)
     if (this._camTween) {
       const tw = this._camTween;
       const u = Math.min(1, (tNow - tw.startMs) / tw.durationMs);
@@ -741,7 +824,19 @@ export class CanvasController {
       doc.view.ypan = tw.from.ypan + (tw.to.ypan - tw.from.ypan) * ease;
       if (u >= 1) {
         this._camTween = null;
-        this.store.setCamera(tw.to, { markDirty: true });
+        this.store.setCamera(tw.to, { markDirty: !this._resetAutoFit });
+      }
+    } else if (this._resetAutoFit && !this._collapse && steppedPhysics) {
+      const liveFit = this.renderer.computeFitView(doc, physics, {
+        insets: this.getInsets(),
+        visibleMask: this.store.runtime.visibleMask,
+        maxZoom: this._resetAutoFit.maxZoom,
+      });
+      if (liveFit) {
+        const k = 1 - Math.exp(-dt / 100);
+        doc.view.zoom += (liveFit.zoom - doc.view.zoom) * k;
+        doc.view.xpan += (liveFit.xpan - doc.view.xpan) * k;
+        doc.view.ypan += (liveFit.ypan - doc.view.ypan) * k;
       }
     }
 
@@ -797,9 +892,27 @@ export class CanvasController {
       this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
     }
 
-    // 5. Render frame (apply center-explosion damped-spring projection on load/reload)
+    // 5. Render frame (Reset Layout collapse beat or load-time center-explosion spring)
     let renderPhysics = physics;
-    if (this._bloom && physics.n > 0) {
+    if (this._collapse && physics.n > 0) {
+      const col = this._collapse;
+      const u = Math.min(1, Math.max(0, (tNow - col.startMs) / col.durationMs));
+      if (u >= 1) {
+        this._collapse = null;
+      } else {
+        const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) * 0.5;
+        const n = physics.n;
+        if (this._bloomX.length < n) {
+          this._bloomX = new Float64Array(n);
+          this._bloomY = new Float64Array(n);
+        }
+        for (let i = 0; i < n; i++) {
+          this._bloomX[i] = col.fromX[i] + (physics.x[i] - col.fromX[i]) * ease;
+          this._bloomY[i] = col.fromY[i] + (physics.y[i] - col.fromY[i]) * ease;
+        }
+        renderPhysics = { n, x: this._bloomX, y: this._bloomY };
+      }
+    } else if (this._bloom && physics.n > 0) {
       const elapsed = tNow - this._bloom.startMs;
       if (elapsed >= BLOOM_DURATION_MS) {
         this._bloom = null;
@@ -847,6 +960,7 @@ export class CanvasController {
       !physics.isSleeping() ||
       this.store.runtime.animating ||
       this._camTween !== null ||
+      this._collapse !== null ||
       this._bloom !== null ||
       visualAnimating;
 

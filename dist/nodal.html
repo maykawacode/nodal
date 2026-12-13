@@ -410,7 +410,7 @@ button, input, select, textarea {
 
 .bottom-bar-inner {
   width: 100%;
-  max-width: 840px;
+  max-width: 960px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1547,6 +1547,7 @@ button, input, select, textarea {
         <div class="help-col">
           <div class="help-section-title">Canvas</div>
           <div class="help-col-list">
+            <button id="btn-reset-layout" class="help-action" type="button" disabled><kbd>0</kbd><span>Reset layout</span></button>
             <button id="btn-fit" class="help-action" type="button" disabled><kbd>=</kbd><span>Fit to window</span></button>
             <div class="help-hint-row"><kbd>↑↓</kbd><span>Wheel / keys zoom</span></div>
             <button id="btn-unpin-all" class="help-action" type="button" disabled><kbd>U</kbd><span>Unpin all</span></button>
@@ -1570,11 +1571,12 @@ button, input, select, textarea {
     </div>
   </section>
 
-  <!-- Bottom Control Bar: Fit all | Unpin all | Show Nodes | Show Links | Link strength -->
+  <!-- Bottom Control Bar: Reset layout | Fit all | Unpin all | Show Nodes | Show Links | Link strength -->
   <footer id="bottom-bar" class="bottom-bar">
     <div class="bottom-bar-inner">
       <div class="bottom-primary-group">
         <div class="bottom-btn-group">
+          <button id="btn-bar-reset-layout" class="btn" type="button" disabled title="Collapse &amp; expand to balanced layout, unpinning all (0)">Reset layout</button>
           <button id="btn-bar-fit" class="btn" type="button" disabled title="Fit all visible items to window (=)">Fit all</button>
           <button id="btn-bar-unpin-all" class="btn" type="button" disabled title="Unpin all pinned items (U)">Unpin all</button>
         </div>
@@ -5057,6 +5059,156 @@ class VerletEngine {
   }
 
   /**
+   * Compute total weighted spring stress energy sum(s_k * (d_k - L_k)^2).
+   * Lower stress corresponds to a cleaner, better-balanced equilibrium layout.
+   */
+  computeStress() {
+    const count = this.springCount;
+    const x = this.x;
+    const y = this.y;
+    const sA = this.sA;
+    const sB = this.sB;
+    const sLen = this.sLen;
+    const sStr = this.sStr;
+    let total = 0;
+    for (let k = 0; k < count; k++) {
+      const dx = x[sB[k]] - x[sA[k]];
+      const dy = y[sB[k]] - y[sA[k]];
+      const diff = Math.hypot(dx, dy) - sLen[k];
+      total += sStr[k] * diff * diff;
+    }
+    return total;
+  }
+
+  /**
+   * Solve a clean, deterministic, lowest-stress equilibrium layout by evaluating
+   * several untangled candidate seeds in an isolated scratch solver and returning
+   * the recentered coordinates of the best-balanced result.
+   */
+  solveBalancedLayout(drawOrder = null) {
+    const n = this.n;
+    if (n === 0) {
+      return { x: new Float64Array(0), y: new Float64Array(0), stress: 0 };
+    }
+
+    const trial = new VerletEngine({
+      drag: this.drag,
+      alphaDecay: this.alphaDecay,
+      alphaMin: this.alphaMin,
+      minLen: this.minLen,
+      baseMaxLen: this.baseMaxLen,
+      lenPerNode: this.lenPerNode,
+      springStretch: this.springStretch,
+      activeStiffness: this.activeStiffness,
+      zeroStiffness: this.zeroStiffness,
+      zeroLenMultiplier: this.zeroLenMultiplier,
+    });
+    trial.n = n;
+    trial.maxLen = this.maxLen;
+    trial.x = new Float64Array(n);
+    trial.y = new Float64Array(n);
+    trial.px = new Float64Array(n);
+    trial.py = new Float64Array(n);
+    trial.dxAcc = new Float64Array(n);
+    trial.dyAcc = new Float64Array(n);
+    trial.locked = new Uint8Array(n); // all unlocked for unbiased global balance
+    trial.springCount = this.springCount;
+    trial.sA = this.sA;
+    trial.sB = this.sB;
+    trial.sLen = this.sLen;
+    trial.sStr = this.sStr;
+
+    const hasOrder = Array.isArray(drawOrder) && drawOrder.length === n;
+    const docOrder = Array.from({ length: n }, (_, i) => i);
+    const hubOrder = hasOrder ? drawOrder : docOrder;
+    const revHubOrder = hubOrder.slice().reverse();
+    const stride = n > 7 ? 7 : 3;
+    const stridedOrder = Array.from({ length: n }, (_, i) => (i * stride) % n);
+    // Guarantee stridedOrder is a valid permutation (gcd(stride, n) === 1 fallback)
+    const seen = new Uint8Array(n);
+    let permValid = true;
+    for (let i = 0; i < n; i++) {
+      if (seen[stridedOrder[i]]) { permValid = false; break; }
+      seen[stridedOrder[i]] = 1;
+    }
+
+    const candidates = [
+      { kind: 'spiral', order: hubOrder },
+      { kind: 'spiral', order: docOrder },
+      { kind: 'circle', order: hubOrder },
+    ];
+    if (n <= 90) {
+      candidates.push({ kind: 'spiral', order: revHubOrder });
+      if (permValid) candidates.push({ kind: 'spiral', order: stridedOrder });
+    }
+
+    const spread = Math.max(40, Math.sqrt(n) * 26);
+    const circleR = Math.max(80, this.maxLen * 0.45);
+    const goldenAngle = 2.399963229728653;
+    const hotSteps = n <= 50 ? 60 : (n <= 100 ? 40 : 25);
+    const coolSteps = n <= 50 ? 55 : (n <= 100 ? 35 : 22);
+
+    let bestStress = Infinity;
+    let bestX = new Float64Array(n);
+    let bestY = new Float64Array(n);
+
+    for (let c = 0; c < candidates.length; c++) {
+      const cand = candidates[c];
+      const ord = cand.order;
+      for (let rank = 0; rank < n; rank++) {
+        const idx = ord[rank];
+        let nx;
+        let ny;
+        if (cand.kind === 'circle') {
+          const theta = (rank / Math.max(1, n)) * Math.PI * 2;
+          nx = Math.cos(theta) * circleR;
+          ny = Math.sin(theta) * circleR;
+        } else {
+          const r = spread * Math.sqrt((rank + 0.5) / Math.max(1, n));
+          const theta = rank * goldenAngle;
+          nx = Math.cos(theta) * r;
+          ny = Math.sin(theta) * r;
+        }
+        trial.x[idx] = nx;
+        trial.y[idx] = ny;
+        trial.px[idx] = nx;
+        trial.py[idx] = ny;
+      }
+
+      trial.alpha = 1.0;
+      for (let s = 0; s < hotSteps; s++) trial.step({ cool: false });
+      for (let s = 0; s < coolSteps && !trial.isSleeping(); s++) trial.step({ cool: true });
+
+      const stress = trial.computeStress();
+      if (stress < bestStress) {
+        bestStress = stress;
+        trial.recenter();
+        bestX.set(trial.x);
+        bestY.set(trial.y);
+      }
+    }
+
+    // Finish cooling the single winning candidate to full rest so its bounding box
+    // matches the settled live-expansion equilibrium accurately.
+    trial.x.set(bestX);
+    trial.y.set(bestY);
+    trial.px.set(bestX);
+    trial.py.set(bestY);
+    trial.alpha = Math.max(this.alphaMin * 2, 0.35);
+    let extra = 0;
+    while (!trial.isSleeping() && extra < 220) {
+      trial.step({ cool: true });
+      extra++;
+    }
+    trial.recenter();
+    bestX.set(trial.x);
+    bestY.set(trial.y);
+    bestStress = trial.computeStress();
+
+    return { x: bestX, y: bestY, stress: bestStress };
+  }
+
+  /**
    * Copy live positions back into a node array for serialization.
    */
   syncToNodes(nodes) {
@@ -5662,6 +5814,51 @@ class WorkspaceStore {
     this._recordHistory();
     this._emit('meta', { action: 'unpinAll' });
     return true;
+  }
+
+  /**
+   * Unpin all nodes and reset the graph to its lowest-stress balanced layout.
+   * When instant is false (default), seeds live Verlet physics at a compact scale
+   * (seedScale) along the optimal equilibrium's exact angles so real springs expand
+   * and settle naturally without folding into local minima.
+   */
+  resetLayout({ seedScale = 0.14, instant = false } = {}) {
+    if (!this.doc || this.doc.nodes.length === 0) return null;
+
+    // Clear all pins and transient focus states
+    for (const n of this.doc.nodes) n.locked = false;
+    this.runtime.draggingIndex = -1;
+    this.runtime.hoveredIndex = -1;
+    this.runtime.animating = false;
+    this.runtime.animateIndex = -1;
+    this.runtime.popoverNodeIndex = -1;
+    this.runtime.movedWhilePinned.clear();
+
+    const solved = this.physics.solveBalancedLayout(this.doc.drawOrder);
+    const n = this.physics.n;
+    const scale = instant ? 1 : Math.max(0.05, Math.min(1, Number(seedScale) || 0.14));
+
+    for (let i = 0; i < n; i++) {
+      const nx = solved.x[i] * scale;
+      const ny = solved.y[i] * scale;
+      this.physics.x[i] = nx;
+      this.physics.y[i] = ny;
+      this.physics.px[i] = nx;
+      this.physics.py[i] = ny;
+      this.physics.locked[i] = 0;
+    }
+
+    if (instant) {
+      this.physics.alpha = 0;
+    } else {
+      this.physics.alpha = 1.0;
+    }
+
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory();
+    this._emit('meta', { action: 'resetLayout' });
+    return solved;
   }
 
   beginNodeDrag(index) {
@@ -6453,13 +6650,14 @@ class CanvasRenderer {
     return w;
   }
 
-  computeFitView(doc, physics, { insets = null, visibleMask = null } = {}) {
+  computeFitView(doc, physics, { insets = null, visibleMask = null, maxZoom } = {}) {
     return computeFitView(
       doc,
       physics,
       { width: this.width, height: this.height, insets },
       {
         visibleMask,
+        ...(maxZoom !== undefined ? { maxZoom } : {}),
         measureLabel: text => this.measureLabelWidth(text),
       }
     );
@@ -7470,6 +7668,7 @@ const HOVER_FADE_OUT_MS = 100;
 const FOCUS_DIM_EASE_MS = 110;
 const PRESS_VISUAL_DELAY_MS = 150;
 const DRAG_AUTO_PIN_MS = 1000;
+const RESET_COLLAPSE_MS = 260;
 const BLOOM_DURATION_MS = 860;
 const BLOOM_STAGGER_MS = 95;
 const BLOOM_SPRING_DECAY = 5.4;
@@ -7594,6 +7793,8 @@ class CanvasController {
     this._animateLastMs = 0;
     this._animateDir = 1;
     this._camTween = null;
+    this._collapse = null;
+    this._resetAutoFit = null;
     this._bloom = null;
     this._bloomX = new Float64Array(0);
     this._bloomY = new Float64Array(0);
@@ -7610,6 +7811,8 @@ class CanvasController {
     this.store.subscribe(ev => {
       if (ev.type === 'load' || ev.type === 'structure') {
         this._camTween = null;
+        this._collapse = null;
+        this._resetAutoFit = null;
         this._clearHoverIntent();
         this._hoverTargetIdx = -1;
         this._hoverVisualIdx = -1;
@@ -7664,6 +7867,7 @@ class CanvasController {
   fitToWindow({ animate = true } = {}) {
     const doc = this.store.doc;
     if (!doc) return;
+    this._resetAutoFit = null;
     const fitted = this.renderer.computeFitView(doc, this.store.physics, {
       insets: this.getInsets(),
       visibleMask: this.store.runtime.visibleMask,
@@ -7685,10 +7889,78 @@ class CanvasController {
     this.requestRender();
   }
 
+  /**
+   * Unpin all nodes, solve the lowest-stress balanced equilibrium, collapse current
+   * positions smoothly into a compact core, and let live Verlet springs naturally
+   * expand and settle into the balanced layout.
+   */
+  resetLayout() {
+    const doc = this.store.doc;
+    if (!doc || doc.nodes.length === 0) return false;
+    this._cancelGesture();
+    this._bloom = null;
+    const reduced = prefersReducedMotion();
+    const physics = this.store.physics;
+    const n = physics.n;
+
+    let fromX = null;
+    let fromY = null;
+    if (!reduced && n > 0) {
+      fromX = new Float64Array(n);
+      fromY = new Float64Array(n);
+      if (this._collapse && this._bloomX.length >= n) {
+        fromX.set(this._bloomX.subarray(0, n));
+        fromY.set(this._bloomY.subarray(0, n));
+      } else {
+        fromX.set(physics.x.subarray(0, n));
+        fromY.set(physics.y.subarray(0, n));
+      }
+    }
+
+    const solved = this.store.resetLayout({ seedScale: 0.14, instant: reduced });
+    if (!solved) return false;
+
+    const fitted = this.renderer.computeFitView(doc, { n, x: solved.x, y: solved.y }, {
+      insets: this.getInsets(),
+      visibleMask: this.store.runtime.visibleMask,
+    });
+
+    if (reduced) {
+      this._collapse = null;
+      this._resetAutoFit = null;
+      this._camTween = null;
+      if (fitted) this.store.setCamera(fitted, { markDirty: false });
+      this.requestRender();
+      return true;
+    }
+
+    const now = performance.now();
+    this._collapse = {
+      startMs: now,
+      durationMs: RESET_COLLAPSE_MS,
+      fromX,
+      fromY,
+    };
+    this._resetAutoFit = {
+      maxZoom: fitted ? fitted.zoom : doc.view.zoom,
+    };
+    if (fitted) {
+      this._camTween = {
+        startMs: now,
+        durationMs: RESET_COLLAPSE_MS + 180,
+        from: { zoom: doc.view.zoom, xpan: doc.view.xpan, ypan: doc.view.ypan },
+        to: fitted,
+      };
+    }
+    this.requestRender();
+    return true;
+  }
+
   zoomAroundPoint(factor, sx = this.renderer.width * 0.5, sy = this.renderer.height * 0.5) {
     const doc = this.store.doc;
     if (!doc) return;
     this._camTween = null;
+    this._resetAutoFit = null;
     const before = this.renderer.screenToWorld(sx, sy, doc.view);
     const nextZoom = Math.max(0.12, Math.min(6.0, doc.view.zoom * factor));
     const xpan = sx - this.renderer.width * 0.5 - before.x * nextZoom;
@@ -7910,6 +8182,8 @@ class CanvasController {
       const doc = this.store.doc;
       if (!doc) return;
       this._bloom = null;
+      this._collapse = null;
+      this._resetAutoFit = null;
       if (document.activeElement && document.activeElement !== document.body) {
         document.activeElement.blur?.();
       }
@@ -8123,6 +8397,7 @@ class CanvasController {
         this.zoomAroundPoint(action.factor, sx, sy);
       } else {
         this._camTween = null;
+        this._resetAutoFit = null;
         this.store.setCamera({
           xpan: doc.view.xpan + action.dx,
           ypan: doc.view.ypan + action.dy,
@@ -8166,24 +8441,30 @@ class CanvasController {
       this.store.runtime.draggingIndex !== -1 ||
       (this._gesture?.mode === 'pan' && this._gesture.shook);
 
-    // 1. Fixed-timestep physics (consistent speed on 60Hz, 120Hz, 144Hz monitors)
-    if (!physics.isSleeping()) {
+    // 1. Fixed-timestep physics (paused briefly during Reset Layout collapse beat)
+    let steppedPhysics = false;
+    if (!this._collapse && !physics.isSleeping()) {
       this._physAccumMs += dt;
       let steps = 0;
       while (this._physAccumMs >= FIXED_PHYSICS_STEP_MS && steps < MAX_SUBSTEPS_PER_FRAME && !physics.isSleeping()) {
         physics.step({ cool: !holdEnergy });
         this._physAccumMs -= FIXED_PHYSICS_STEP_MS;
         steps++;
+        steppedPhysics = true;
       }
       if (physics.isSleeping()) {
         this._physAccumMs = 0;
         this.store.onPhysicsSettled();
+        if (this._resetAutoFit) {
+          this._resetAutoFit = null;
+          this.fitToWindow({ animate: true });
+        }
       }
     } else {
       this._physAccumMs = 0;
     }
 
-    // 2. Smooth Fit camera transition
+    // 2. Smooth Fit camera transition (or gentle live framing during Reset Layout expansion)
     if (this._camTween) {
       const tw = this._camTween;
       const u = Math.min(1, (tNow - tw.startMs) / tw.durationMs);
@@ -8193,7 +8474,19 @@ class CanvasController {
       doc.view.ypan = tw.from.ypan + (tw.to.ypan - tw.from.ypan) * ease;
       if (u >= 1) {
         this._camTween = null;
-        this.store.setCamera(tw.to, { markDirty: true });
+        this.store.setCamera(tw.to, { markDirty: !this._resetAutoFit });
+      }
+    } else if (this._resetAutoFit && !this._collapse && steppedPhysics) {
+      const liveFit = this.renderer.computeFitView(doc, physics, {
+        insets: this.getInsets(),
+        visibleMask: this.store.runtime.visibleMask,
+        maxZoom: this._resetAutoFit.maxZoom,
+      });
+      if (liveFit) {
+        const k = 1 - Math.exp(-dt / 100);
+        doc.view.zoom += (liveFit.zoom - doc.view.zoom) * k;
+        doc.view.xpan += (liveFit.xpan - doc.view.xpan) * k;
+        doc.view.ypan += (liveFit.ypan - doc.view.ypan) * k;
       }
     }
 
@@ -8249,9 +8542,27 @@ class CanvasController {
       this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
     }
 
-    // 5. Render frame (apply center-explosion damped-spring projection on load/reload)
+    // 5. Render frame (Reset Layout collapse beat or load-time center-explosion spring)
     let renderPhysics = physics;
-    if (this._bloom && physics.n > 0) {
+    if (this._collapse && physics.n > 0) {
+      const col = this._collapse;
+      const u = Math.min(1, Math.max(0, (tNow - col.startMs) / col.durationMs));
+      if (u >= 1) {
+        this._collapse = null;
+      } else {
+        const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) * 0.5;
+        const n = physics.n;
+        if (this._bloomX.length < n) {
+          this._bloomX = new Float64Array(n);
+          this._bloomY = new Float64Array(n);
+        }
+        for (let i = 0; i < n; i++) {
+          this._bloomX[i] = col.fromX[i] + (physics.x[i] - col.fromX[i]) * ease;
+          this._bloomY[i] = col.fromY[i] + (physics.y[i] - col.fromY[i]) * ease;
+        }
+        renderPhysics = { n, x: this._bloomX, y: this._bloomY };
+      }
+    } else if (this._bloom && physics.n > 0) {
       const elapsed = tNow - this._bloom.startMs;
       if (elapsed >= BLOOM_DURATION_MS) {
         this._bloom = null;
@@ -8299,6 +8610,7 @@ class CanvasController {
       !physics.isSleeping() ||
       this.store.runtime.animating ||
       this._camTween !== null ||
+      this._collapse !== null ||
       this._bloom !== null ||
       visualAnimating;
 
@@ -10628,6 +10940,7 @@ class ChromeController {
       btnHelp: document.getElementById('btn-help'),
       helpOverlay: document.getElementById('help-overlay'),
       bottomBar: document.getElementById('bottom-bar'),
+      btnBarResetLayout: document.getElementById('btn-bar-reset-layout'),
       btnBarFit: document.getElementById('btn-bar-fit'),
       btnBarUnpinAll: document.getElementById('btn-bar-unpin-all'),
       scrubberGroup: document.getElementById('scrubber-group'),
@@ -10652,6 +10965,7 @@ class ChromeController {
       nodeFiltersList: document.getElementById('node-filters-list'),
       edgeFiltersList: document.getElementById('edge-filters-list'),
       btnUnpinAll: document.getElementById('btn-unpin-all'),
+      btnResetLayout: document.getElementById('btn-reset-layout'),
       btnFit: document.getElementById('btn-fit'),
       btnSpotlight: document.getElementById('btn-spotlight'),
       btnSpotPrev: document.getElementById('btn-spot-prev'),
@@ -10842,6 +11156,8 @@ class ChromeController {
     if (e.btnSpotNext) e.btnSpotNext.disabled = !hasDoc;
     if (e.btnFit) e.btnFit.disabled = !hasDoc;
     if (e.btnBarFit) e.btnBarFit.disabled = !hasDoc;
+    if (e.btnResetLayout) e.btnResetLayout.disabled = !hasDoc;
+    if (e.btnBarResetLayout) e.btnBarResetLayout.disabled = !hasDoc;
   }
 
   _formatTopLinksHint(doc, nodeIdx) {
@@ -10977,6 +11293,12 @@ class ChromeController {
   _unpinAll() {
     if (this.store.unpinAll()) {
       this.showWhisper('Unpinned all items', { ms: 1600 });
+    }
+  }
+
+  _resetLayout() {
+    if (this.canvasCtrl.resetLayout()) {
+      this.showWhisper('Reset to balanced layout', { ms: 1800 });
     }
   }
 
@@ -11290,6 +11612,8 @@ class ChromeController {
     }
 
     // Explore & Canvas actions
+    e.btnResetLayout?.addEventListener('click', () => this._resetLayout());
+    e.btnBarResetLayout?.addEventListener('click', () => this._resetLayout());
     e.btnUnpinAll.addEventListener('click', () => this._unpinAll());
     e.btnBarUnpinAll?.addEventListener('click', () => this._unpinAll());
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
@@ -11485,6 +11809,10 @@ class ChromeController {
         case 'a':
           ev.preventDefault();
           this.canvasCtrl.toggleSpotlight();
+          break;
+        case '0':
+          ev.preventDefault();
+          this._resetLayout();
           break;
         case '=':
         case '+':

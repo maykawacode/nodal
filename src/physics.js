@@ -394,6 +394,156 @@ export class VerletEngine {
   }
 
   /**
+   * Compute total weighted spring stress energy sum(s_k * (d_k - L_k)^2).
+   * Lower stress corresponds to a cleaner, better-balanced equilibrium layout.
+   */
+  computeStress() {
+    const count = this.springCount;
+    const x = this.x;
+    const y = this.y;
+    const sA = this.sA;
+    const sB = this.sB;
+    const sLen = this.sLen;
+    const sStr = this.sStr;
+    let total = 0;
+    for (let k = 0; k < count; k++) {
+      const dx = x[sB[k]] - x[sA[k]];
+      const dy = y[sB[k]] - y[sA[k]];
+      const diff = Math.hypot(dx, dy) - sLen[k];
+      total += sStr[k] * diff * diff;
+    }
+    return total;
+  }
+
+  /**
+   * Solve a clean, deterministic, lowest-stress equilibrium layout by evaluating
+   * several untangled candidate seeds in an isolated scratch solver and returning
+   * the recentered coordinates of the best-balanced result.
+   */
+  solveBalancedLayout(drawOrder = null) {
+    const n = this.n;
+    if (n === 0) {
+      return { x: new Float64Array(0), y: new Float64Array(0), stress: 0 };
+    }
+
+    const trial = new VerletEngine({
+      drag: this.drag,
+      alphaDecay: this.alphaDecay,
+      alphaMin: this.alphaMin,
+      minLen: this.minLen,
+      baseMaxLen: this.baseMaxLen,
+      lenPerNode: this.lenPerNode,
+      springStretch: this.springStretch,
+      activeStiffness: this.activeStiffness,
+      zeroStiffness: this.zeroStiffness,
+      zeroLenMultiplier: this.zeroLenMultiplier,
+    });
+    trial.n = n;
+    trial.maxLen = this.maxLen;
+    trial.x = new Float64Array(n);
+    trial.y = new Float64Array(n);
+    trial.px = new Float64Array(n);
+    trial.py = new Float64Array(n);
+    trial.dxAcc = new Float64Array(n);
+    trial.dyAcc = new Float64Array(n);
+    trial.locked = new Uint8Array(n); // all unlocked for unbiased global balance
+    trial.springCount = this.springCount;
+    trial.sA = this.sA;
+    trial.sB = this.sB;
+    trial.sLen = this.sLen;
+    trial.sStr = this.sStr;
+
+    const hasOrder = Array.isArray(drawOrder) && drawOrder.length === n;
+    const docOrder = Array.from({ length: n }, (_, i) => i);
+    const hubOrder = hasOrder ? drawOrder : docOrder;
+    const revHubOrder = hubOrder.slice().reverse();
+    const stride = n > 7 ? 7 : 3;
+    const stridedOrder = Array.from({ length: n }, (_, i) => (i * stride) % n);
+    // Guarantee stridedOrder is a valid permutation (gcd(stride, n) === 1 fallback)
+    const seen = new Uint8Array(n);
+    let permValid = true;
+    for (let i = 0; i < n; i++) {
+      if (seen[stridedOrder[i]]) { permValid = false; break; }
+      seen[stridedOrder[i]] = 1;
+    }
+
+    const candidates = [
+      { kind: 'spiral', order: hubOrder },
+      { kind: 'spiral', order: docOrder },
+      { kind: 'circle', order: hubOrder },
+    ];
+    if (n <= 90) {
+      candidates.push({ kind: 'spiral', order: revHubOrder });
+      if (permValid) candidates.push({ kind: 'spiral', order: stridedOrder });
+    }
+
+    const spread = Math.max(40, Math.sqrt(n) * 26);
+    const circleR = Math.max(80, this.maxLen * 0.45);
+    const goldenAngle = 2.399963229728653;
+    const hotSteps = n <= 50 ? 60 : (n <= 100 ? 40 : 25);
+    const coolSteps = n <= 50 ? 55 : (n <= 100 ? 35 : 22);
+
+    let bestStress = Infinity;
+    let bestX = new Float64Array(n);
+    let bestY = new Float64Array(n);
+
+    for (let c = 0; c < candidates.length; c++) {
+      const cand = candidates[c];
+      const ord = cand.order;
+      for (let rank = 0; rank < n; rank++) {
+        const idx = ord[rank];
+        let nx;
+        let ny;
+        if (cand.kind === 'circle') {
+          const theta = (rank / Math.max(1, n)) * Math.PI * 2;
+          nx = Math.cos(theta) * circleR;
+          ny = Math.sin(theta) * circleR;
+        } else {
+          const r = spread * Math.sqrt((rank + 0.5) / Math.max(1, n));
+          const theta = rank * goldenAngle;
+          nx = Math.cos(theta) * r;
+          ny = Math.sin(theta) * r;
+        }
+        trial.x[idx] = nx;
+        trial.y[idx] = ny;
+        trial.px[idx] = nx;
+        trial.py[idx] = ny;
+      }
+
+      trial.alpha = 1.0;
+      for (let s = 0; s < hotSteps; s++) trial.step({ cool: false });
+      for (let s = 0; s < coolSteps && !trial.isSleeping(); s++) trial.step({ cool: true });
+
+      const stress = trial.computeStress();
+      if (stress < bestStress) {
+        bestStress = stress;
+        trial.recenter();
+        bestX.set(trial.x);
+        bestY.set(trial.y);
+      }
+    }
+
+    // Finish cooling the single winning candidate to full rest so its bounding box
+    // matches the settled live-expansion equilibrium accurately.
+    trial.x.set(bestX);
+    trial.y.set(bestY);
+    trial.px.set(bestX);
+    trial.py.set(bestY);
+    trial.alpha = Math.max(this.alphaMin * 2, 0.35);
+    let extra = 0;
+    while (!trial.isSleeping() && extra < 220) {
+      trial.step({ cool: true });
+      extra++;
+    }
+    trial.recenter();
+    bestX.set(trial.x);
+    bestY.set(trial.y);
+    bestStress = trial.computeStress();
+
+    return { x: bestX, y: bestY, stress: bestStress };
+  }
+
+  /**
    * Copy live positions back into a node array for serialization.
    */
   syncToNodes(nodes) {
