@@ -823,6 +823,7 @@ export class ChromeController {
 
       if (ev.key === 'Escape') {
         const consume = () => { ev.preventDefault(); ev.stopPropagation(); };
+        if (this.canvasCtrl.cancelActiveDrag()) { consume(); return; }
         if (this.dialogs.handleEscape()) { consume(); return; }
         if (this.store.runtime.popoverNodeIndex !== -1) { consume(); this.popover.close({ commit: false }); return; }
         if (

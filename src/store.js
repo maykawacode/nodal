@@ -445,11 +445,11 @@ export class WorkspaceStore {
     this._emit('runtime', { action: 'dragMove', index });
   }
 
-  endNodeDrag(index, { moved = false, shiftKey = false, wasLocked = false } = {}) {
+  endNodeDrag(index, { moved = false, shiftKey = false, wasLocked = false, autoPin = false } = {}) {
     if (!this.doc) return;
     this.runtime.draggingIndex = -1;
 
-    if (shiftKey && index >= 0 && index < this.doc.nodes.length) {
+    if (index >= 0 && index < this.doc.nodes.length && (shiftKey || (autoPin && moved))) {
       const nextLocked = moved ? true : !wasLocked;
       if (nextLocked && moved) {
         this.runtime.movedWhilePinned.add(index);

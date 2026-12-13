@@ -17,6 +17,7 @@ const HOVER_FADE_IN_MS = 80;
 const HOVER_FADE_OUT_MS = 100;
 const FOCUS_DIM_EASE_MS = 110;
 const PRESS_VISUAL_DELAY_MS = 150;
+const DRAG_AUTO_PIN_MS = 1000;
 const BLOOM_DURATION_MS = 860;
 const BLOOM_STAGGER_MS = 95;
 const BLOOM_SPRING_DECAY = 5.4;
@@ -51,6 +52,38 @@ function prefersReducedMotion() {
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+/**
+ * Return true when pointer coordinates have exited the browser window bounds.
+ */
+export function isPointerOutsideWindow(clientX, clientY, viewportWidth, viewportHeight) {
+  return (
+    !Number.isFinite(clientX) ||
+    !Number.isFinite(clientY) ||
+    clientX <= 0 ||
+    clientY <= 0 ||
+    clientX >= viewportWidth ||
+    clientY >= viewportHeight
+  );
+}
+
+/**
+ * Return true when pointer coordinates fall inside the unobstructed canvas viewport
+ * (not behind top/bottom chrome bars, open sidebar, or help drawer).
+ */
+export function isPointerInOpenCanvas(clientX, clientY, viewportWidth, viewportHeight, insets = null) {
+  if (isPointerOutsideWindow(clientX, clientY, viewportWidth, viewportHeight)) return false;
+  const left = Math.max(0, insets?.left || 0);
+  const right = Math.max(0, insets?.right || 0);
+  const top = Math.max(0, insets?.top || 0);
+  const bottom = Math.max(0, insets?.bottom || 0);
+  return (
+    clientX >= left &&
+    clientX <= viewportWidth - right &&
+    clientY >= top &&
+    clientY <= viewportHeight - bottom
   );
 }
 
@@ -349,6 +382,12 @@ export class CanvasController {
     }
   }
 
+  cancelActiveDrag() {
+    if (this._gesture?.mode !== 'drag') return false;
+    this._cancelGesture();
+    return true;
+  }
+
   _cancelGesture() {
     this._clearPressVisualTimer();
     this._dragVisualActive = false;
@@ -356,9 +395,16 @@ export class CanvasController {
     if (!this._gesture) return;
     const g = this._gesture;
     this._gesture = null;
+    if (g.pointerId !== undefined) {
+      try {
+        this.canvas.releasePointerCapture?.(g.pointerId);
+      } catch {
+        // Ignore if capture was already released
+      }
+    }
     this.canvas.classList.remove('cursor-grabbing');
     if (g.mode === 'drag') {
-      this.store.endNodeDrag(g.index, { moved: g.moved, shiftKey: false, wasLocked: g.wasLocked });
+      this.store.endNodeDrag(g.index, { moved: g.moved, shiftKey: false, wasLocked: g.wasLocked, autoPin: false });
     }
   }
 
@@ -447,6 +493,7 @@ export class CanvasController {
           moved: false,
           startX: e.clientX,
           startY: e.clientY,
+          dragStartMs: 0,
           wasLocked: doc.nodes[hit].locked,
         };
         this._dragVisualActive = false;
@@ -493,6 +540,10 @@ export class CanvasController {
 
       if (this._gesture?.mode === 'pan') {
         if (e.pointerId !== this._gesture.pointerId) return;
+        if (e.pointerType === 'mouse' && (e.buttons & 5) === 0) {
+          this._cancelGesture();
+          return;
+        }
         const g = this._gesture;
         this.store.setCamera({
           xpan: g.originX + (e.clientX - g.startX),
@@ -507,9 +558,19 @@ export class CanvasController {
 
       if (this._gesture?.mode === 'drag') {
         if (e.pointerId !== this._gesture.pointerId) return;
+        // Guardrail: release automatically (without pinning) if mouse button was released off-screen
+        // or the pointer exits the browser window while dragging.
+        if (
+          (e.pointerType === 'mouse' && (e.buttons & 1) === 0) ||
+          isPointerOutsideWindow(e.clientX, e.clientY, window.innerWidth, window.innerHeight)
+        ) {
+          this._cancelGesture();
+          return;
+        }
         const g = this._gesture;
         if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 3) {
           g.moved = true;
+          g.dragStartMs = performance.now();
           this._clearPressVisualTimer();
           this._dragVisualActive = true;
         }
@@ -548,10 +609,23 @@ export class CanvasController {
       this._dragVisualActive = false;
       canvas.classList.remove('cursor-grabbing');
       if (g.mode === 'drag') {
+        const insideOpenCanvas = isPointerInOpenCanvas(
+          e.clientX,
+          e.clientY,
+          window.innerWidth,
+          window.innerHeight,
+          this.getInsets()
+        );
+        const autoPin =
+          g.moved &&
+          g.dragStartMs > 0 &&
+          insideOpenCanvas &&
+          (performance.now() - g.dragStartMs) >= DRAG_AUTO_PIN_MS;
         this.store.endNodeDrag(g.index, {
           moved: g.moved,
-          shiftKey: e.shiftKey,
+          shiftKey: e.shiftKey && insideOpenCanvas,
           wasLocked: g.wasLocked,
+          autoPin,
         });
       }
     });
@@ -575,6 +649,10 @@ export class CanvasController {
     canvas.addEventListener('contextmenu', e => {
       const doc = this.store.doc;
       if (!doc) return;
+      if (this._gesture?.mode === 'drag') {
+        e.preventDefault();
+        return;
+      }
       const { x: sx, y: sy } = this.renderer.clientToCanvas(e.clientX, e.clientY);
       const hit = this.renderer.hitTest(sx, sy, doc, this.store.physics, this.store.runtime.visibleMask);
       if (hit !== -1) {
@@ -604,6 +682,17 @@ export class CanvasController {
     window.addEventListener('blur', () => {
       this.setSpacePan(false);
       this._cancelGesture();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.setSpacePan(false);
+        this._cancelGesture();
+      }
+    });
+    document.documentElement?.addEventListener('pointerleave', () => {
+      if (this._gesture?.mode === 'drag') {
+        this._cancelGesture();
+      }
     });
   }
 

@@ -62,7 +62,12 @@ import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString, computeFigureFrame } from '../src/exporter.js';
 import { computeFitView } from '../src/renderer.js';
-import { classifyWheelEvent, nextSpotlightTourStep } from '../src/canvas-controller.js';
+import {
+  classifyWheelEvent,
+  isPointerOutsideWindow,
+  isPointerInOpenCanvas,
+  nextSpotlightTourStep,
+} from '../src/canvas-controller.js';
 import { sanitizeMatrixScoreInput } from '../src/inspector.js';
 import {
   STARTER_DATASET_CSV,
@@ -1328,4 +1333,30 @@ test('selective pureCanvas view fast-path, direct link.edge pointers, deep-clone
   assert.equal(circles.length, 3);
   const mutedCircles = circles.filter(c => c.includes('fill-opacity="0.400"'));
   assert.equal(mutedCircles.length, 1, 'Beta is muted when its only pinned neighbor (Alpha) is hidden');
+
+  // 5. Long drag (>1s) auto-pins node where released; stationary hold does not auto-pin
+  store.unpinAll();
+  store.beginNodeDrag(1);
+  store.endNodeDrag(1, { moved: false, autoPin: true });
+  assert.equal(store.doc.nodes[1].locked, false, 'stationary hold without drag does not auto-pin');
+
+  store.beginNodeDrag(1);
+  store.moveDraggedNode(1, 140, -60);
+  store.endNodeDrag(1, { moved: true, autoPin: true });
+  assert.equal(store.doc.nodes[1].locked, true, 'dragging >= 1s pins node on release');
+  assert.equal(store.physics.x[1], 140);
+  assert.equal(store.physics.y[1], -60);
+
+  // 6. Drag off-window & UI-chrome boundary guardrails
+  assert.equal(isPointerOutsideWindow(-5, 300, 1200, 800), true);
+  assert.equal(isPointerOutsideWindow(0, 300, 1200, 800), true);
+  assert.equal(isPointerOutsideWindow(1200, 300, 1200, 800), true);
+  assert.equal(isPointerOutsideWindow(600, 805, 1200, 800), true);
+  assert.equal(isPointerOutsideWindow(600, 400, 1200, 800), false);
+
+  const insets = { top: 36, right: 0, bottom: 38, left: 236 };
+  assert.equal(isPointerInOpenCanvas(500, 400, 1200, 800, insets), true);
+  assert.equal(isPointerInOpenCanvas(100, 400, 1200, 800, insets), false, 'behind open sidebar');
+  assert.equal(isPointerInOpenCanvas(500, 20, 1200, 800, insets), false, 'behind top bar');
+  assert.equal(isPointerInOpenCanvas(500, 780, 1200, 800, insets), false, 'behind bottom bar');
 });
