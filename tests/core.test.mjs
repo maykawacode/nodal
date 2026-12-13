@@ -18,6 +18,7 @@ import {
   GRAPH_FILTERS,
   edgePassesFilters,
   getActiveFilterIds,
+  hasCommittedFocus,
 } from '../src/visuals.js';
 import { parseMatrixText, serializeMatrixToCsv, isEdgeListGrid } from '../src/csv.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
@@ -1557,4 +1558,14 @@ test('inline EdgePopover backend: setEdgePair live preview/commit/orientation an
   assert.ok(noHoverAlphas.some(a => a < 0.5), 'node 2 is muted when only node 0 is pinned');
   const hoverNode1Alphas = captureNodeAlphas({ ...store.runtime, hoveredIndex: 1 }, { hoverNodeIdx: 1, hoverMix: 1 });
   assert.ok(hoverNode1Alphas.every(a => a >= 0.89), 'hovering node 1 illuminates its linked neighbor node 2 to full alpha');
+
+  // 7. Unified hasCommittedFocus treats map EdgePopover & table cell-pair selection identically to pinning
+  store.unpinAll();
+  assert.equal(hasCommittedFocus(store.doc, store.runtime, false), false);
+  assert.equal(hasCommittedFocus(store.doc, { ...store.runtime, editorFocusIndex: 0, editorPairIndex: 1 }, false), true, 'table pair focus commits dim');
+  assert.equal(hasCommittedFocus(store.doc, { ...store.runtime, popoverEdge: { i: 0, j: 1 } }, false), true, 'map EdgePopover commits dim');
+  const tablePairAlphas = captureNodeAlphas({ ...store.runtime, editorFocusIndex: 0, editorPairIndex: 1 }, { hoverNodeIdx: -1, hoverMix: 0 });
+  const edgePopAlphas = captureNodeAlphas({ ...store.runtime, popoverEdge: { i: 0, j: 1 } }, { hoverNodeIdx: -1, hoverMix: 0 });
+  assert.deepEqual(tablePairAlphas, edgePopAlphas, 'table pair selection and map EdgePopover produce identical dimming');
+  assert.ok(tablePairAlphas.some(a => a < 0.5), 'unrelated node 2 dims uniformly on pair focus');
 });

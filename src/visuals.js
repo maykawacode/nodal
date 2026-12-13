@@ -379,13 +379,6 @@ export function computeRimSegment(xA, yA, rA, xB, yB, rB, out = {}) {
 }
 
 const LIGHT_THEME_VISUALS = {
-  // Edges
-  neutralEdgeHex: '#A8A59E',
-  neutralEdgeRgb: '168,165,158',
-  neutralEdgeAlpha: 0.28,
-  hoverEdgeAlpha: 0.48,
-  highlightEdgeAlpha: 0.80,
-
   // Nodes (2 explicit fill alphas: normal/focused vs. muted background during focus)
   nodeAlpha: 0.90,
   nodeMutedAlpha: 0.40,
@@ -404,13 +397,6 @@ const LIGHT_THEME_VISUALS = {
 };
 
 const TWILIGHT_THEME_VISUALS = {
-  // Edges
-  neutralEdgeHex: '#96928A',
-  neutralEdgeRgb: '150,146,138',
-  neutralEdgeAlpha: 0.24,
-  hoverEdgeAlpha: 0.44,
-  highlightEdgeAlpha: 0.78,
-
   // Nodes (2 explicit fill alphas: normal/focused vs. muted background during focus)
   nodeAlpha: 0.95,
   nodeMutedAlpha: 0.50,
@@ -441,6 +427,27 @@ export function hasVisiblePinnedNode(doc, visibleMask = null) {
     if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) return true;
   }
   return false;
+}
+
+/**
+ * Single source of truth for whether the workspace has a committed focus selection
+ * (from either the map or the table): Spotlight, active drag, pinned node, Score Table
+ * cell pair, or inline EdgePopover. Drives uniform background dimming across CanvasController
+ * and CanvasRenderer.
+ */
+export function hasCommittedFocus(doc, runtime, dragVisualActive = false) {
+  if (!doc || !runtime) return false;
+  const n = doc.nodes.length;
+  const animateIdx = runtime.animateIndex ?? -1;
+  if (animateIdx >= 0 && animateIdx < n) return true;
+  const draggingIdx = runtime.draggingIndex ?? -1;
+  if (dragVisualActive && draggingIdx >= 0 && draggingIdx < n) return true;
+  const ef = runtime.editorFocusIndex ?? -1;
+  const ep = runtime.editorPairIndex ?? -1;
+  if (ef >= 0 && ep >= 0 && ef !== ep && ef < n && ep < n) return true;
+  const pe = runtime.popoverEdge;
+  if (pe && pe.i >= 0 && pe.j >= 0 && pe.i !== pe.j && pe.i < n && pe.j < n) return true;
+  return hasVisiblePinnedNode(doc, runtime.visibleMask || null);
 }
 
 /**

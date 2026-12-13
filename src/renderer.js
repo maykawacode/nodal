@@ -12,7 +12,7 @@ import {
   getNodeDiameter,
   getNodeRgb,
   getThemeVisuals,
-  hasVisiblePinnedNode,
+  hasCommittedFocus,
   hexToRgb,
   fillFocusKeepMask,
   isDirectionalEdge,
@@ -414,17 +414,14 @@ export class CanvasRenderer {
     const hasPairFocus = editorFocusIdx >= 0 && editorPairIdx >= 0 && editorFocusIdx !== editorPairIdx;
     const isSpotlightActive = animateIdx >= 0 && animateIdx < n;
 
-    // Committed focus (Spotlight tour/walk, pinned items, or active hold/drag) mutes unrelated nodes
-    // while leaving neutral gray links untouched. During Spotlight, the spotlight beam takes exclusive stage
-    // so cycling through pinned nodes visibly highlights them just like every other node.
+    // Committed focus (Spotlight, pinned items, active drag, Score Table cell pair, or EdgePopover)
+    // smoothly dims unrelated nodes and background links in lockstep. During Spotlight, the beam takes
+    // exclusive stage so cycling through pinned nodes visibly highlights them just like every other node.
     const isActiveDrag = dragVisualActive && draggingIdx >= 0 && draggingIdx < n;
-    const hasCommittedFocus =
-      isSpotlightActive ||
-      isActiveDrag ||
-      hasVisiblePinnedNode(doc, visibleMask);
+    const committedFocus = hasCommittedFocus(doc, runtime, isActiveDrag);
     const effDimMix = focusDimMix !== null
       ? Math.max(0, Math.min(1, focusDimMix))
-      : (hasCommittedFocus ? 1 : 0);
+      : (committedFocus ? 1 : 0);
 
     // Build O(degree) keep mask for nodes that stay at full clarity
     if (effDimMix > 0.005) {
@@ -471,17 +468,13 @@ export class CanvasRenderer {
         (a === popEdge.j && b === popEdge.i)
       ));
 
+    const isPairEndpoint = idx =>
+      (hasPairFocus && (idx === editorFocusIdx || idx === editorPairIdx)) ||
+      (hasPopoverEdge && (idx === popEdge.i || idx === popEdge.j));
+
     // Selection border: Spotlight focus, pinned, active hold/drag, edge popover, or drawer/table selection
     const hasSelectedBorder = idx =>
-      isSpotlightActive
-        ? (idx === animateIdx || idx === editorFocusIdx || idx === editorPairIdx || (hasPopoverEdge && (idx === popEdge.i || idx === popEdge.j)))
-        : (
-          doc.nodes[idx].locked ||
-          (isActiveDrag && idx === draggingIdx) ||
-          idx === editorFocusIdx ||
-          idx === editorPairIdx ||
-          (hasPopoverEdge && (idx === popEdge.i || idx === popEdge.j))
-        );
+      isCommittedLinks(idx) || idx === editorFocusIdx || isPairEndpoint(idx);
 
     const isMutedNode = idx => effDimMix > 0.005 && !this._focusKeep[idx];
     const mutedNodeFillAlpha = theme.nodeAlpha + (theme.nodeMutedAlpha - theme.nodeAlpha) * effDimMix;
@@ -583,58 +576,26 @@ export class CanvasRenderer {
       return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${alpha.toFixed(3)})`;
     };
 
-    const resolveFocusRgb = (e, focusMode) => {
-      if (edgeCfg.focusColorMode === 'link') return baseLinkRgb;
-      const hiA = isCommittedLinks(e.i);
-      const hiB = isCommittedLinks(e.j);
-      const hovA = effHoverMix > 0.005 && e.i === effHoverIdx;
-      const hovB = effHoverMix > 0.005 && e.j === effHoverIdx;
-      const pairHit = isPairEdge(e.i, e.j);
-
-      if (focusMode === 'hover') {
-        return getNodeRgb(doc.nodes[hovA ? e.i : e.j], view);
-      }
-      if (pairHit || (hiA && hiB)) {
-        const cA = getNodeRgb(doc.nodes[e.i], view);
-        const cB = getNodeRgb(doc.nodes[e.j], view);
-        rgbScratch.r = (cA.r + cB.r) * 0.5;
-        rgbScratch.g = (cA.g + cB.g) * 0.5;
-        rgbScratch.b = (cA.b + cB.b) * 0.5;
-        return rgbScratch;
-      }
-      // Single committed endpoint (pinned/dragged) + other endpoint hovered:
-      // smoothly blend toward the exact 50/50 pair color as if the hovered node were pinned.
-      if (hiA && hovB) {
-        const cA = getNodeRgb(doc.nodes[e.i], view);
-        const cB = getNodeRgb(doc.nodes[e.j], view);
-        const mix = 0.5 * effHoverMix;
-        rgbScratch.r = cA.r + (cB.r - cA.r) * mix;
-        rgbScratch.g = cA.g + (cB.g - cA.g) * mix;
-        rgbScratch.b = cA.b + (cB.b - cA.b) * mix;
-        return rgbScratch;
-      }
-      if (hiB && hovA) {
-        const cA = getNodeRgb(doc.nodes[e.i], view);
-        const cB = getNodeRgb(doc.nodes[e.j], view);
-        const mix = 0.5 * effHoverMix;
-        rgbScratch.r = cB.r + (cA.r - cB.r) * mix;
-        rgbScratch.g = cB.g + (cA.g - cB.g) * mix;
-        rgbScratch.b = cB.b + (cA.b - cB.b) * mix;
-        return rgbScratch;
-      }
-      return getNodeRgb(doc.nodes[hiA ? e.i : e.j], view);
-    };
-
-    // Separate link color scheme (starts neutral gray):
-    // - Non-directional edges & the strong (emitter) side share default saturation & alpha
-    // - The weaker side of directional edges drops saturation & alpha proportionally
-    // - A very small open chevron sits at the weak side pointing toward the weaker node
-    // - Focus / hover maximizes saturation & contrast on all edges of the focused node
-    const strokeUnifiedEdge = (e, focusMix, focusMode = 'none') => {
+    // Continuous per-endpoint focus weight model (zero single-point color overrides):
+    // - Committed focus or selected pair endpoint -> weight 1.0
+    // - Hovered endpoint -> weight effHoverMix (0..1)
+    // - Resting endpoint -> weight 0
+    // Edge focus intensity is max(wA, wB); edge focus color is the weighted blend (cA*wA + cB*wB)/(wA+wB).
+    const strokeUnifiedEdge = e => {
       const xA = physics.x[e.i];
       const yA = physics.y[e.i];
       const xB = physics.x[e.j];
       const yB = physics.y[e.j];
+
+      const pairHit = isPairEdge(e.i, e.j);
+      const wA = (isCommittedLinks(e.i) || pairHit)
+        ? 1
+        : (effHoverMix > 0.005 && e.i === effHoverIdx ? effHoverMix : 0);
+      const wB = (isCommittedLinks(e.j) || pairHit)
+        ? 1
+        : (effHoverMix > 0.005 && e.j === effHoverIdx ? effHoverMix : 0);
+      const focusMix = wA > wB ? wA : wB;
+      const isHoverOnly = focusMix > 0 && wA < 1 && wB < 1;
 
       const isDir = showDirection && isDirectionalEdge(e);
       let tA = 1;
@@ -652,10 +613,19 @@ export class CanvasRenderer {
         weakIsB = vA >= vB;
       }
 
-      // Blend resting link color smoothly toward focus color (node color or link color)
+      // Blend resting link color smoothly toward weighted endpoint focus color
       let rgb = baseLinkRgb;
-      if (focusMix > 0.005) {
-        const fRgb = resolveFocusRgb(e, focusMode);
+      const wSum = wA + wB;
+      if (focusMix > 0.005 && wSum > 0) {
+        let fRgb = baseLinkRgb;
+        if (edgeCfg.focusColorMode !== 'link') {
+          const cA = getNodeRgb(doc.nodes[e.i], view);
+          const cB = getNodeRgb(doc.nodes[e.j], view);
+          rgbScratch.r = (cA.r * wA + cB.r * wB) / wSum;
+          rgbScratch.g = (cA.g * wA + cB.g * wB) / wSum;
+          rgbScratch.b = (cA.b * wA + cB.b * wB) / wSum;
+          fRgb = rgbScratch;
+        }
         if (focusMix >= 0.995) {
           rgb = fRgb;
         } else {
@@ -671,10 +641,10 @@ export class CanvasRenderer {
       const scoreAlphaScale = scoreAlphaAmt > 0
         ? (1 - scoreAlphaAmt) + scoreAlphaAmt * dispScore
         : 1;
-      const restingStrongAlpha = focusMode === 'hover' && !showEdges
+      const restingStrongAlpha = isHoverOnly && !showEdges
         ? 0
         : defaultAlpha * scoreAlphaScale * bgEdgeDimScale;
-      const restingWeakAlpha = focusMode === 'hover' && !showEdges
+      const restingWeakAlpha = isHoverOnly && !showEdges
         ? 0
         : edgeCfg.weakAlpha * bgEdgeDimScale;
 
@@ -760,21 +730,21 @@ export class CanvasRenderer {
     // 1a. Background edges in separate neutral-gray link scheme
     if (showEdges && bgEdges.length > 0) {
       for (let m = 0; m < bgEdges.length; m++) {
-        strokeUnifiedEdge(bgEdges[m], 0, 'none');
+        strokeUnifiedEdge(bgEdges[m]);
       }
     }
 
     // 1b. Hover edges smoothly eased toward maximum saturation & contrast (single pass, no double-draw)
     if (hoverEdges.length > 0 && effHoverMix > 0.005) {
       for (let m = 0; m < hoverEdges.length; m++) {
-        strokeUnifiedEdge(hoverEdges[m], effHoverMix, 'hover');
+        strokeUnifiedEdge(hoverEdges[m]);
       }
     }
 
-    // 1c. Committed focus edges (pinned / dragged / Spotlight / table pair) at maximum saturation & contrast
+    // 1c. Committed focus edges (pinned / dragged / Spotlight / table pair / edge popover) at maximum saturation & contrast
     if (hiEdges.length > 0) {
       for (let m = 0; m < hiEdges.length; m++) {
-        strokeUnifiedEdge(hiEdges[m], 1, 'focus');
+        strokeUnifiedEdge(hiEdges[m]);
       }
     }
 
@@ -888,7 +858,6 @@ export class CanvasRenderer {
       if (useDecollision) {
         const isPriorityLabel = idx =>
           hasSelectedBorder(idx) ||
-          idx === rawHoveredIdx ||
           (effDimMix > 0.005 && this._focusKeep[idx] === 1) ||
           (hasHoverKeep && this._hoverKeep[idx] === 1);
         for (let k = 0; k < doc.drawOrder.length; k++) {
@@ -1023,9 +992,9 @@ export class CanvasRenderer {
           ctx.strokeText(text, 0, 0);
         }
 
-        const textAlpha = entry.tier === 2
-          ? 0.92
-          : (entry.tier === 1 ? 0.5 + 0.42 * effHoverMix : 0.68 * bgEdgeDimScale);
+        const restingLabelAlpha = 0.68 * bgEdgeDimScale;
+        const labelFocus = entry.tier === 2 ? 1 : (entry.tier === 1 ? effHoverMix : 0);
+        const textAlpha = restingLabelAlpha + (0.92 - restingLabelAlpha) * labelFocus;
         ctx.fillStyle = isTwilight
           ? `rgba(244,241,234,${textAlpha.toFixed(3)})`
           : `rgba(28,28,28,${textAlpha.toFixed(3)})`;

@@ -3,6 +3,7 @@
 
 import { PALETTE } from './config.js';
 import {
+  EDGE_VISUAL_CONFIG,
   NODE_LABEL_FONT_FAMILY,
   edgePassesFilters,
   getEdgeDisplayScore,
@@ -86,9 +87,11 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
   const { edgeLower, edgeUpper, showEdges } = view;
   const showDir = view.showDirection !== false;
   const hasPinned = hasVisiblePinnedNode(doc, visibleMask);
+  const bgEdgeHex = view.twilight ? EDGE_VISUAL_CONFIG.linkColorTwilight : EDGE_VISUAL_CONFIG.linkColorLight;
+  const restingEdgeAlpha = view.twilight ? EDGE_VISUAL_CONFIG.defaultAlphaTwilight : EDGE_VISUAL_CONFIG.defaultAlphaLight;
   const bgEdgeAlpha = hasPinned && theme.nodeAlpha > 0
-    ? Number((theme.neutralEdgeAlpha * (theme.nodeMutedAlpha / theme.nodeAlpha)).toFixed(3))
-    : theme.neutralEdgeAlpha;
+    ? Number((restingEdgeAlpha * (theme.nodeMutedAlpha / theme.nodeAlpha)).toFixed(3))
+    : restingEdgeAlpha;
   const edges = doc.activeEdges || doc.edges;
   const hiEdges = [];
 
@@ -107,7 +110,7 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
       lines.push(
         `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
         `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
-        `stroke="${theme.neutralEdgeHex}" stroke-opacity="${bgEdgeAlpha}" ` +
+        `stroke="${bgEdgeHex}" stroke-opacity="${bgEdgeAlpha}" ` +
         `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
       );
     }
@@ -127,7 +130,7 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
     lines.push(
       `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
       `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
-      `stroke="${stroke}" stroke-opacity="${theme.highlightEdgeAlpha}" ` +
+      `stroke="${stroke}" stroke-opacity="${EDGE_VISUAL_CONFIG.focusAlpha}" ` +
       `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
     );
   }

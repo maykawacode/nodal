@@ -414,13 +414,6 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     const f1 = v => Number(theme[v]).toFixed(1);
     return [
       `const ${constName} = {`,
-      `  // Edges`,
-      `  neutralEdgeHex: '${theme.neutralEdgeHex}',`,
-      `  neutralEdgeRgb: '${theme.neutralEdgeRgb}',`,
-      `  neutralEdgeAlpha: ${f2('neutralEdgeAlpha')},`,
-      `  hoverEdgeAlpha: ${f2('hoverEdgeAlpha')},`,
-      `  highlightEdgeAlpha: ${f2('highlightEdgeAlpha')},`,
-      ``,
       `  // Nodes (2 explicit fill alphas: normal/focused vs. muted background during focus)`,
       `  nodeAlpha: ${f2('nodeAlpha')},`,
       `  nodeMutedAlpha: ${f2('nodeMutedAlpha')},`,

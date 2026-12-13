@@ -6,7 +6,7 @@
 //   guards all pointer gestures by pointerId, and supports 2-finger touch pinch-zoom.
 
 import { ShakeDetector } from './physics.js';
-import { hasVisiblePinnedNode } from './visuals.js';
+import { hasCommittedFocus } from './visuals.js';
 
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
@@ -863,7 +863,7 @@ export class CanvasController {
       }
     }
 
-    // 4. Smooth visual easing for soft hover link tint and ~30% node focus dim (pin / mousedown)
+    // 4. Smooth visual easing for hover illumination and committed focus background dimming
     const reducedMotion = prefersReducedMotion();
     const hoverTarget =
       this._hoverTargetIdx >= 0 &&
@@ -885,12 +885,7 @@ export class CanvasController {
       this._hoverVisualIdx = -1;
     }
 
-    const mask = this.store.runtime.visibleMask;
-    const hasCommittedFocus =
-      (this._dragVisualActive && this.store.runtime.draggingIndex >= 0) ||
-      this.store.runtime.animateIndex >= 0 ||
-      hasVisiblePinnedNode(doc, mask);
-    const dimTarget = hasCommittedFocus ? 1 : 0;
+    const dimTarget = hasCommittedFocus(doc, this.store.runtime, this._dragVisualActive) ? 1 : 0;
     if (reducedMotion) {
       this._focusDimMix = dimTarget;
     } else if (this._focusDimMix < dimTarget) {
