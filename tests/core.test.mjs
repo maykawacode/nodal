@@ -1505,4 +1505,56 @@ test('inline EdgePopover backend: setEdgePair live preview/commit/orientation an
   const bothPinnedColor = captureEdgeStroke({ ...store.runtime, hoveredIndex: -1 }, { hoverNodeIdx: -1, hoverMix: 0 });
   assert.notEqual(pinnedOnlyColor, bothPinnedColor, 'two pinned nodes blend colors rather than showing one node color');
   assert.equal(pinnedPlusHoverColor, bothPinnedColor, 'hovering node B while node A is pinned matches both-pinned blended link color');
+
+  // 5. Non-pinned background links reduce alpha proportionally (nodeMutedAlpha / nodeAlpha) when another node is pinned
+  store.unpinAll();
+  const captureBgLinkAlpha = () => {
+    let alpha = null;
+    const ctx = {
+      save() {}, restore() {}, setTransform() {}, clearRect() {}, translate() {}, scale() {},
+      beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, fillText() {}, strokeText() {}, rotate() {},
+      createLinearGradient() { return { addColorStop() {} }; },
+      stroke() {
+        // Edge 1-2 has score 0.4 -> lineWidth ~ 5.75
+        if (this.lineWidth > 3 && this.lineWidth < 9 && typeof this.strokeStyle === 'string') {
+          const m = /rgba\([^,]+,[^,]+,[^,]+,([0-9.]+)\)/.exec(this.strokeStyle);
+          if (m) alpha = Number(m[1]);
+        }
+      },
+      measureText(s) { return { width: s.length * 6 }; },
+    };
+    const r = new CanvasRenderer({ getContext: () => ctx });
+    r.width = 800;
+    r.height = 600;
+    r.draw(store.doc, physics, store.runtime);
+    return alpha;
+  };
+  const restingBgAlpha = captureBgLinkAlpha();
+  store.setItemPinned(0, true); // Pin node 0; edge 1-2 is not linked to node 0
+  const dimmedBgAlpha = captureBgLinkAlpha();
+  assert.ok(restingBgAlpha > 0.35 && dimmedBgAlpha < restingBgAlpha * 0.5, 'unlinked background edges dim proportionally when another node is pinned');
+
+  // 6. Hovering node 1 while node 0 is pinned illuminates node 2 (linked to node 1) alongside its link
+  const captureNodeAlphas = (rt, opts = {}) => {
+    const alphas = [];
+    const ctx = {
+      save() {}, restore() {}, setTransform() {}, clearRect() {}, translate() {}, scale() {},
+      beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, stroke() {}, fillText() {}, strokeText() {}, rotate() {},
+      createLinearGradient() { return { addColorStop() {} }; },
+      fill() {
+        const m = /rgba\([^,]+,[^,]+,[^,]+,([0-9.]+)\)/.exec(this.fillStyle || '');
+        if (m) alphas.push(Number(m[1]));
+      },
+      measureText(s) { return { width: s.length * 6 }; },
+    };
+    const r = new CanvasRenderer({ getContext: () => ctx });
+    r.width = 800;
+    r.height = 600;
+    r.draw(store.doc, physics, rt, opts);
+    return alphas;
+  };
+  const noHoverAlphas = captureNodeAlphas({ ...store.runtime, hoveredIndex: -1 }, { hoverNodeIdx: -1, hoverMix: 0 });
+  assert.ok(noHoverAlphas.some(a => a < 0.5), 'node 2 is muted when only node 0 is pinned');
+  const hoverNode1Alphas = captureNodeAlphas({ ...store.runtime, hoveredIndex: 1 }, { hoverNodeIdx: 1, hoverMix: 1 });
+  assert.ok(hoverNode1Alphas.every(a => a >= 0.89), 'hovering node 1 illuminates its linked neighbor node 2 to full alpha');
 });

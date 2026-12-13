@@ -85,6 +85,10 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
   // Two-pass edges matching CanvasRenderer z-order: neutral background first, highlighted on top
   const { edgeLower, edgeUpper, showEdges } = view;
   const showDir = view.showDirection !== false;
+  const hasPinned = hasVisiblePinnedNode(doc, visibleMask);
+  const bgEdgeAlpha = hasPinned && theme.nodeAlpha > 0
+    ? Number((theme.neutralEdgeAlpha * (theme.nodeMutedAlpha / theme.nodeAlpha)).toFixed(3))
+    : theme.neutralEdgeAlpha;
   const edges = doc.activeEdges || doc.edges;
   const hiEdges = [];
 
@@ -103,7 +107,7 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
       lines.push(
         `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
         `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
-        `stroke="${theme.neutralEdgeHex}" stroke-opacity="${theme.neutralEdgeAlpha}" ` +
+        `stroke="${theme.neutralEdgeHex}" stroke-opacity="${bgEdgeAlpha}" ` +
         `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
       );
     }
@@ -129,7 +133,6 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
   }
 
   // Nodes (matches Canvas2D via shared visuals.js helpers)
-  const hasPinned = hasVisiblePinnedNode(doc, visibleMask);
   let focusKeep = null;
   if (hasPinned) {
     const pinnedIndices = [];

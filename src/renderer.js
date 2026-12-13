@@ -181,6 +181,8 @@ export class CanvasRenderer {
     this._labeledEdges = [];
     this._focusIndices = [];
     this._focusKeep = new Uint8Array(0);
+    this._hoverKeep = new Uint8Array(0);
+    this._hoverFocusArr = [0];
     this._nodeRadii = new Float32Array(0);
     this._placedBoxes = new Float32Array(256); // flat 4-stride [x0, y0, x1, y1, ...]
     this._placedCount = 0;
@@ -437,13 +439,19 @@ export class CanvasRenderer {
         if (isActiveDrag) focusList.push(draggingIdx);
       }
       this._focusKeep = fillFocusKeepMask(doc, focusList, this._focusKeep);
-      if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
       if (editorFocusIdx >= 0 && editorFocusIdx < n) this._focusKeep[editorFocusIdx] = 1;
       if (editorPairIdx >= 0 && editorPairIdx < n) this._focusKeep[editorPairIdx] = 1;
       if (hasPopoverEdge) {
         this._focusKeep[popEdge.i] = 1;
         this._focusKeep[popEdge.j] = 1;
       }
+    }
+
+    // Build O(degree) hover keep mask so hovering a node smoothly illuminates both its links and linked neighbor nodes
+    const hasHoverKeep = effDimMix > 0.005 && effHoverMix > 0.005 && effHoverIdx >= 0 && effHoverIdx < n;
+    if (hasHoverKeep) {
+      this._hoverFocusArr[0] = effHoverIdx;
+      this._hoverKeep = fillFocusKeepMask(doc, this._hoverFocusArr, this._hoverKeep);
     }
 
     // Committed full-strength link highlights.
@@ -477,6 +485,8 @@ export class CanvasRenderer {
 
     const isMutedNode = idx => effDimMix > 0.005 && !this._focusKeep[idx];
     const mutedNodeFillAlpha = theme.nodeAlpha + (theme.nodeMutedAlpha - theme.nodeAlpha) * effDimMix;
+    const nodeDimRatio = theme.nodeAlpha > 0 ? (theme.nodeMutedAlpha / theme.nodeAlpha) : 0.45;
+    const bgEdgeDimScale = 1 + (nodeDimRatio - 1) * effDimMix;
 
     // 1. Classify visible active edges into 3 non-overlapping z-layers:
     //    background (default), hover-eased (maximizes sat/contrast on hover), committed focus (max sat/contrast).
@@ -661,8 +671,12 @@ export class CanvasRenderer {
       const scoreAlphaScale = scoreAlphaAmt > 0
         ? (1 - scoreAlphaAmt) + scoreAlphaAmt * dispScore
         : 1;
-      const restingStrongAlpha = focusMode === 'hover' && !showEdges ? 0 : defaultAlpha * scoreAlphaScale;
-      const restingWeakAlpha = focusMode === 'hover' && !showEdges ? 0 : edgeCfg.weakAlpha;
+      const restingStrongAlpha = focusMode === 'hover' && !showEdges
+        ? 0
+        : defaultAlpha * scoreAlphaScale * bgEdgeDimScale;
+      const restingWeakAlpha = focusMode === 'hover' && !showEdges
+        ? 0
+        : edgeCfg.weakAlpha * bgEdgeDimScale;
 
       const strongSat = edgeCfg.defaultSat + (edgeCfg.focusSat - edgeCfg.defaultSat) * focusMix;
       const strongAlpha = restingStrongAlpha + (edgeCfg.focusAlpha - restingStrongAlpha) * focusMix;
@@ -781,9 +795,14 @@ export class CanvasRenderer {
         const ny = physics.y[idx];
         const radius = nodeRadii[idx];
         const selected = hasSelectedBorder(idx);
-        const muted = !selected && idx !== rawHoveredIdx && isMutedNode(idx);
+        const muted = !selected && isMutedNode(idx);
         const rgb = getNodeRgb(node, view);
-        const fillAlpha = muted ? mutedNodeFillAlpha : theme.nodeAlpha;
+        let fillAlpha = theme.nodeAlpha;
+        if (muted) {
+          fillAlpha = hasHoverKeep && this._hoverKeep[idx] === 1
+            ? mutedNodeFillAlpha + (theme.nodeAlpha - mutedNodeFillAlpha) * effHoverMix
+            : mutedNodeFillAlpha;
+        }
 
         ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha.toFixed(3)})`;
         ctx.beginPath();
@@ -865,10 +884,13 @@ export class CanvasRenderer {
         ctx.fillText(node.label, nx, ny);
       };
 
-      // Priority pass: pinned, dragged, hovered, drawer-focused, and connected focus neighbors render first
+      // Priority pass: pinned, dragged, hovered, drawer-focused, and connected focus/hover neighbors render first
       if (useDecollision) {
         const isPriorityLabel = idx =>
-          hasSelectedBorder(idx) || idx === rawHoveredIdx || (effDimMix > 0.005 && this._focusKeep[idx] === 1);
+          hasSelectedBorder(idx) ||
+          idx === rawHoveredIdx ||
+          (effDimMix > 0.005 && this._focusKeep[idx] === 1) ||
+          (hasHoverKeep && this._hoverKeep[idx] === 1);
         for (let k = 0; k < doc.drawOrder.length; k++) {
           const idx = doc.drawOrder[k];
           if (visibleMask && !visibleMask[idx]) continue;
@@ -1003,7 +1025,7 @@ export class CanvasRenderer {
 
         const textAlpha = entry.tier === 2
           ? 0.92
-          : (entry.tier === 1 ? 0.5 + 0.42 * effHoverMix : (effDimMix > 0.005 ? 0.35 : 0.68));
+          : (entry.tier === 1 ? 0.5 + 0.42 * effHoverMix : 0.68 * bgEdgeDimScale);
         ctx.fillStyle = isTwilight
           ? `rgba(244,241,234,${textAlpha.toFixed(3)})`
           : `rgba(28,28,28,${textAlpha.toFixed(3)})`;
