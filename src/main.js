@@ -16,6 +16,7 @@ import { StudioDialogs } from './dialogs.js';
 import { SessionController } from './session.js';
 import { ChromeController } from './chrome.js';
 import { mountDevVisualsPanel } from './dev-visuals-panel.js';
+import { mountDevEdgePanel } from './dev-edge-panel.js';
 
 function bootApp() {
   document.title = APP_CONFIG.name;
@@ -52,6 +53,7 @@ function bootApp() {
 
   chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, spotlightBell);
   mountDevVisualsPanel(store, canvasCtrl);
+  mountDevEdgePanel(store, canvasCtrl);
 
   // Debounced sessionStorage reload-recovery persistence
   let recoveryTimer = null;

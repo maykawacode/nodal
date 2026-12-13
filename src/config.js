@@ -48,19 +48,20 @@ export const NODE_COLOR_SWATCHES = [
   '#ABA69E', // warm stone
 ];
 
-// Physics & visual encoding constants matching Toxiclibs Verlet defaults
+// Physics & visual encoding constants (tuned for spacious directional & labeled maps)
 export const PHYSICS_DEFAULTS = {
   drag: 0.5,
   alphaDecay: 0.982,
   alphaMin: 0.01,
-  minLen: 65,
+  minLen: 40,
   baseMaxLen: 240,
   lenPerNode: 14,
-  activeStiffness: 0.01,
-  zeroStiffness: 0.001,
+  springStretch: 2.5,
+  activeStiffness: 0.03,
+  zeroStiffness: 0.0046,
   zeroLenMultiplier: 1.5,
   minNodeSize: 12,
   maxNodeSize: 120,
-  minEdgeWeight: 0.8,
-  maxEdgeWeight: 10,
+  minEdgeWeight: 1,
+  maxEdgeWeight: 14,
 };

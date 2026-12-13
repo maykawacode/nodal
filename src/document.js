@@ -3,7 +3,16 @@
 
 import { APP_CONFIG, NODE_COLOR_RAMP, PHYSICS_DEFAULTS } from './config.js';
 import { buildMatrixFromGrid, parseMatrixText, resolveSymmetricEdges } from './csv.js';
-import { hexToRgb, sampleColorRamp } from './visuals.js';
+import {
+  GRAPH_FILTERS,
+  defaultFilterState,
+  edgePassesFilters,
+  getEdgeDisplayScore,
+  hasActiveNodeFilter,
+  hexToRgb,
+  nodePassesFilters,
+  sampleColorRamp,
+} from './visuals.js';
 
 function defaultViewState() {
   return {
@@ -12,10 +21,12 @@ function defaultViewState() {
     showNodes: true,
     showEdges: true,
     showLabels: true,
+    showDirection: true,
     showColors: true,
     uniformSize: false,
     twilight: false,
     pinnedOnly: false,
+    filters: defaultFilterState(),
     minNodeSize: PHYSICS_DEFAULTS.minNodeSize,
     maxNodeSize: PHYSICS_DEFAULTS.maxNodeSize,
     zoom: 1.0,
@@ -43,7 +54,17 @@ export function normalizeViewState(doc) {
     edgeUpper = mid;
   }
 
-  const hasPinned = Array.isArray(doc.nodes) && doc.nodes.some(node => node.locked);
+  const srcFilters = src.filters && typeof src.filters === 'object' ? src.filters : {};
+  const filters = defaultFilterState();
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    const f = GRAPH_FILTERS[i];
+    let rawVal = Boolean(srcFilters[f.id]);
+    // Preserve backward compatibility with legacy view.pinnedOnly field
+    if (f.id === 'pinnedNodes' && srcFilters.pinnedNodes === undefined && src.pinnedOnly !== undefined) {
+      rawVal = Boolean(src.pinnedOnly);
+    }
+    filters[f.id] = f.isAvailable(doc) ? rawVal : false;
+  }
 
   const minNodeSize = Number.isFinite(src.minNodeSize)
     ? Math.max(6, Math.min(48, Math.round(src.minNodeSize)))
@@ -58,10 +79,12 @@ export function normalizeViewState(doc) {
     showNodes: src.showNodes !== undefined ? Boolean(src.showNodes) : defaults.showNodes,
     showEdges: src.showEdges !== undefined ? Boolean(src.showEdges) : defaults.showEdges,
     showLabels: src.showLabels !== undefined ? Boolean(src.showLabels) : defaults.showLabels,
+    showDirection: src.showDirection !== undefined ? Boolean(src.showDirection) : defaults.showDirection,
     showColors: src.showColors !== undefined ? Boolean(src.showColors) : defaults.showColors,
     uniformSize: src.uniformSize !== undefined ? Boolean(src.uniformSize) : defaults.uniformSize,
     twilight: src.twilight !== undefined ? Boolean(src.twilight) : defaults.twilight,
-    pinnedOnly: hasPinned ? Boolean(src.pinnedOnly) : false,
+    pinnedOnly: filters.pinnedNodes,
+    filters,
     minNodeSize,
     maxNodeSize,
     zoom: Number.isFinite(src.zoom) ? Math.max(0.12, Math.min(6.0, src.zoom)) : defaults.zoom,
@@ -69,6 +92,16 @@ export function normalizeViewState(doc) {
     ypan: Number.isFinite(src.ypan) ? src.ypan : defaults.ypan,
   };
   return doc.view;
+}
+
+function resolvePairScore(ab, ba, symmetryMode = 'average') {
+  if (symmetryMode === 'upper') return ab;
+  if (symmetryMode === 'max') return Math.max(ab, ba);
+  return (ab + ba) * 0.5;
+}
+
+function cleanEdgeLabel(raw) {
+  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 96);
 }
 
 /**
@@ -91,17 +124,52 @@ function computeGraphMetrics(doc) {
   const n = doc.nodes.length;
   const adj = Array.from({ length: n }, () => []);
   const degree = new Int32Array(n);
+  const inDegree = new Int32Array(n);
+  const outDegree = new Int32Array(n);
   const strength = new Float32Array(n).fill(1.0);
   const activeEdges = [];
+  let hasDirectionalEdges = false;
+  let hasEdgeLabels = false;
 
   for (let k = 0; k < doc.edges.length; k++) {
     const e = doc.edges[k];
-    adj[e.i].push({ target: e.j, score: e.score });
-    adj[e.j].push({ target: e.i, score: e.score });
-    if (e.score > 0) {
+    if (!Number.isFinite(e.ab)) e.ab = e.score;
+    if (!Number.isFinite(e.ba)) e.ba = e.score;
+    if (typeof e.label !== 'string') {
+      e.label = (typeof e.labelAB === 'string' && e.labelAB)
+        ? e.labelAB
+        : (typeof e.labelBA === 'string' ? e.labelBA : '');
+    }
+
+    if (Math.abs(e.ab - e.ba) > 1e-4) hasDirectionalEdges = true;
+    if (e.label) hasEdgeLabels = true;
+
+    adj[e.i].push({
+      target: e.j,
+      score: e.score,
+      outScore: e.ab,
+      inScore: e.ba,
+      label: e.label,
+    });
+    adj[e.j].push({
+      target: e.i,
+      score: e.score,
+      outScore: e.ba,
+      inScore: e.ab,
+      label: e.label,
+    });
+    if (e.score > 0 || e.ab > 0 || e.ba > 0) {
       activeEdges.push(e);
       degree[e.i]++;
       degree[e.j]++;
+      if (e.ab > 0) {
+        outDegree[e.i]++;
+        inDegree[e.j]++;
+      }
+      if (e.ba > 0) {
+        outDegree[e.j]++;
+        inDegree[e.i]++;
+      }
       strength[e.i] += e.score;
       strength[e.j] += e.score;
     }
@@ -115,7 +183,7 @@ function computeGraphMetrics(doc) {
     metric[i] = m;
     if (m < minMetric) minMetric = m;
     if (m > maxMetric) maxMetric = m;
-    adj[i].sort((a, b) => b.score - a.score);
+    adj[i].sort((a, b) => Math.max(b.outScore, b.inScore, b.score) - Math.max(a.outScore, a.inScore, a.score));
   }
   if (!Number.isFinite(minMetric)) {
     minMetric = 0;
@@ -129,6 +197,8 @@ function computeGraphMetrics(doc) {
     const t = (metric[i] - minMetric) / span; // 0 = peripheral, 1 = strongest hub
     const node = doc.nodes[i];
     node.degree = degree[i];
+    node.inDegree = inDegree[i];
+    node.outDegree = outDegree[i];
     node.strength = strength[i];
     node.importance = metric[i];
     node.importanceNorm = t;
@@ -146,6 +216,8 @@ function computeGraphMetrics(doc) {
     .sort((a, b) => doc.nodes[b].importance - doc.nodes[a].importance);
 
   doc.activeEdges = activeEdges;
+  doc.hasDirectionalEdges = hasDirectionalEdges;
+  doc.hasEdgeLabels = hasEdgeLabels;
   doc.minMetric = minMetric;
   doc.maxMetric = maxMetric;
   normalizeViewState(doc);
@@ -154,7 +226,7 @@ function computeGraphMetrics(doc) {
 
 function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode) {
   const n = parsed.labels.length;
-  const edges = resolveSymmetricEdges(n, parsed.rawMatrix, symmetryMode);
+  const edges = resolveSymmetricEdges(n, parsed.rawMatrix, symmetryMode, parsed.rawLabels || null);
 
   const nodes = parsed.labels.map((label, idx) => ({
     id: `n${idx}`,
@@ -210,12 +282,29 @@ export function createDocumentFromMatrixGrid(
 }
 
 /**
- * Re-apply a different symmetryMode ('average' | 'max' | 'upper') when rawMatrix is available.
+ * Re-apply a different symmetryMode ('average' | 'max' | 'upper') for pair physics/effective scores.
  */
 export function applySymmetryMode(doc, symmetryMode) {
-  if (!doc.rawMatrix || doc.rawMatrix.length !== doc.nodes.length * doc.nodes.length) return doc;
   doc.symmetryMode = symmetryMode;
-  doc.edges = resolveSymmetricEdges(doc.nodes.length, doc.rawMatrix, symmetryMode);
+  if (doc.rawMatrix && doc.rawMatrix.length === doc.nodes.length * doc.nodes.length) {
+    const prevLabels = new Map();
+    for (const e of doc.edges) {
+      if (e.label) prevLabels.set(`${e.i}:${e.j}`, e.label);
+    }
+    doc.edges = resolveSymmetricEdges(doc.nodes.length, doc.rawMatrix, symmetryMode);
+    for (const e of doc.edges) {
+      const saved = prevLabels.get(`${e.i}:${e.j}`);
+      if (saved) e.label = saved;
+    }
+  } else {
+    for (const e of doc.edges) {
+      const ab = Number.isFinite(e.ab) ? e.ab : e.score;
+      const ba = Number.isFinite(e.ba) ? e.ba : e.score;
+      e.ab = ab;
+      e.ba = ba;
+      e.score = resolvePairScore(ab, ba, symmetryMode);
+    }
+  }
   return computeGraphMetrics(doc);
 }
 
@@ -224,6 +313,31 @@ export function applySymmetryMode(doc, symmetryMode) {
  * Pass { pretty: false, includeTimestamp: false } for deterministic, compact undo history entries.
  */
 export function serializeDocument(doc, { pretty = true, includeTimestamp = true } = {}) {
+  const active = doc.activeEdges || doc.edges.filter(e => e.score > 0 || e.ab > 0 || e.ba > 0);
+  const serializedEdges = active.map(e => {
+    const ab = Number.isFinite(e.ab) ? e.ab : e.score;
+    const ba = Number.isFinite(e.ba) ? e.ba : e.score;
+    const label = typeof e.label === 'string' ? e.label : '';
+    const isExtended = Math.abs(ab - ba) > 1e-4 || Boolean(label);
+    if (!isExtended) {
+      return [e.i, e.j, Number(e.score.toFixed(6))];
+    }
+    const meta = {
+      ab: Number(ab.toFixed(6)),
+      ba: Number(ba.toFixed(6)),
+      ...(label ? { label } : {}),
+    };
+    return [e.i, e.j, Number(e.score.toFixed(6)), meta];
+  });
+
+  const baseView = { ...defaultViewState(), ...doc.view };
+  const mergedFilters = { ...defaultFilterState(), ...(doc.view?.filters || {}) };
+  if (baseView.pinnedOnly && !mergedFilters.pinnedNodes) {
+    mergedFilters.pinnedNodes = true;
+  }
+  baseView.pinnedOnly = Boolean(mergedFilters.pinnedNodes);
+  baseView.filters = mergedFilters;
+
   const payload = {
     schemaVersion: APP_CONFIG.schemaVersion,
     app: APP_CONFIG.name,
@@ -240,9 +354,8 @@ export function serializeDocument(doc, { pretty = true, includeTimestamp = true 
       locked: Boolean(n.locked),
       ...(n.customColor ? { customColor: n.customColor } : {}),
     })),
-    edges: (doc.activeEdges || doc.edges.filter(e => e.score > 0))
-      .map(e => [e.i, e.j, Number(e.score.toFixed(6))]),
-    view: { ...defaultViewState(), ...doc.view },
+    edges: serializedEdges,
+    view: baseView,
   };
   return pretty ? JSON.stringify(payload, null, 2) : JSON.stringify(payload);
 }
@@ -263,16 +376,44 @@ export function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal'
   }
 
   const n = parsed.nodes.length;
+  const symMode = parsed.symmetryMode || 'average';
   const scoreMap = new Float64Array(n * n);
+  const abMap = new Float64Array(n * n);
+  const baMap = new Float64Array(n * n);
+  const labelMap = new Array(n * n).fill('');
+  let detectedAsym = false;
+
   if (Array.isArray(parsed.edges)) {
     for (const entry of parsed.edges) {
       const i = Array.isArray(entry) ? entry[0] : entry.i;
       const j = Array.isArray(entry) ? entry[1] : entry.j;
       const s = Array.isArray(entry) ? entry[2] : entry.score;
+      const meta = Array.isArray(entry) ? entry[3] : entry;
       if (Number.isInteger(i) && Number.isInteger(j) && i >= 0 && j >= 0 && i < n && j < n && i !== j) {
         const a = Math.min(i, j);
         const b = Math.max(i, j);
-        scoreMap[a * n + b] = Math.max(0, Math.min(1, Number(s) || 0));
+        const flipped = i > j;
+        const clamped = Math.max(0, Math.min(1, Number(s) || 0));
+        let ab = clamped;
+        let ba = clamped;
+        let lbl = '';
+        if (meta && typeof meta === 'object') {
+          if (Number.isFinite(meta.ab) || Number.isFinite(meta.ba)) {
+            const rawAB = Math.max(0, Math.min(1, Number(meta.ab) || 0));
+            const rawBA = Math.max(0, Math.min(1, Number(meta.ba) || 0));
+            ab = flipped ? rawBA : rawAB;
+            ba = flipped ? rawAB : rawBA;
+          }
+          lbl = cleanEdgeLabel(meta.label || meta.labelAB || meta.labelBA || '');
+        }
+        const slot = a * n + b;
+        abMap[slot] = ab;
+        baMap[slot] = ba;
+        scoreMap[slot] = (meta && typeof meta === 'object' && (Number.isFinite(meta.ab) || Number.isFinite(meta.ba)))
+          ? resolvePairScore(ab, ba, symMode)
+          : clamped;
+        labelMap[slot] = lbl;
+        if (Math.abs(ab - ba) > 1e-4) detectedAsym = true;
       }
     }
   }
@@ -280,7 +421,15 @@ export function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal'
   const edges = [];
   for (let i = 0; i < n - 1; i++) {
     for (let j = i + 1; j < n; j++) {
-      edges.push({ i, j, score: scoreMap[i * n + j] });
+      const slot = i * n + j;
+      edges.push({
+        i,
+        j,
+        score: scoreMap[slot],
+        ab: abMap[slot],
+        ba: baMap[slot],
+        label: labelMap[slot],
+      });
     }
   }
 
@@ -297,8 +446,8 @@ export function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal'
     schemaVersion: parsed.schemaVersion || APP_CONFIG.schemaVersion,
     title: String(parsed.title || ''),
     sourceFileName: String(parsed.sourceFileName || fallbackFileName),
-    symmetryMode: parsed.symmetryMode || 'average',
-    isAsymmetric: Boolean(parsed.isAsymmetric),
+    symmetryMode: symMode,
+    isAsymmetric: Boolean(parsed.isAsymmetric || detectedAsym),
     rawMatrix: null,
     nodes,
     edges,
@@ -318,14 +467,14 @@ export function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal'
 export function computeVisibleMask(doc, rawQuery = '') {
   if (!doc) return null;
   const n = doc.nodes.length;
-  const pinnedOnly = Boolean(doc.view?.pinnedOnly && doc.nodes.some(node => node.locked));
+  const anyNodeFilter = hasActiveNodeFilter(doc);
   const q = String(rawQuery || '').trim().toLowerCase();
-  if (!pinnedOnly && !q) return null;
+  if (!anyNodeFilter && !q) return null;
 
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const node = doc.nodes[i];
-    if (pinnedOnly && !node.locked) continue;
+    if (anyNodeFilter && !nodePassesFilters(doc, node, i)) continue;
     if (q && !node.label.toLowerCase().includes(q)) continue;
     mask[i] = 1;
   }
@@ -374,11 +523,15 @@ export function buildInspectorModel(doc, rawQuery = '') {
 
   const relatedSet = new Set();
   if (pinned.length > 0) {
-    const { edgeLower, edgeUpper } = doc.view;
+    const { edgeLower, edgeUpper, showDirection } = doc.view;
+    const dirOn = showDirection !== false;
     for (const pIdx of pinned) {
       for (const link of doc.nodes[pIdx].links) {
         if (pinnedSet.has(link.target)) continue;
-        if (link.score > 0 && link.score >= edgeLower && link.score <= edgeUpper) {
+        const proxy = { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
+        if (!edgePassesFilters(doc, proxy)) continue;
+        const eff = getEdgeDisplayScore(proxy, dirOn);
+        if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
           relatedSet.add(link.target);
         }
       }
@@ -411,13 +564,16 @@ export function computeEdgeHistogram(doc, bins = 16, visibleMask = null) {
   const counts = new Uint32Array(bins);
   if (!doc) return { counts, maxCount: 0, totalActive: 0 };
   const edges = doc.activeEdges || doc.edges;
+  const showDir = doc.view?.showDirection !== false;
   let maxCount = 0;
   let totalActive = 0;
   for (let k = 0; k < edges.length; k++) {
     const e = edges[k];
-    if (e.score <= 0) continue;
+    if (!edgePassesFilters(doc, e)) continue;
+    const s = getEdgeDisplayScore(e, showDir);
+    if (s <= 0) continue;
     if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
-    const b = Math.min(bins - 1, Math.max(0, Math.floor(e.score * bins)));
+    const b = Math.min(bins - 1, Math.max(0, Math.floor(s * bins)));
     counts[b]++;
     totalActive++;
     if (counts[b] > maxCount) maxCount = counts[b];
@@ -448,7 +604,7 @@ export function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item
   const edges = [];
   for (let i = 0; i < n - 1; i++) {
     for (let j = i + 1; j < n; j++) {
-      edges.push({ i, j, score: 0 });
+      edges.push({ i, j, score: 0, ab: 0, ba: 0, label: '' });
     }
   }
 
@@ -468,48 +624,124 @@ export function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item
 }
 
 /**
- * Look up the relationship score between node indices i and j (0 if invalid or same).
+ * Look up the canonical pair record for nodes i and j (null if invalid or same).
  */
-export function getEdgeScore(doc, i, j) {
-  if (!doc) return 0;
+export function getEdgePair(doc, i, j) {
+  if (!doc) return null;
   const idx = upperTriangleIndex(doc.nodes.length, i, j);
-  if (idx === -1) return 0;
-  const candidate = doc.edges[idx];
+  if (idx === -1) return null;
   const a = i < j ? i : j;
   const b = i < j ? j : i;
-  if (candidate && candidate.i === a && candidate.j === b) {
-    return candidate.score;
-  }
-  const found = doc.edges.find(e => e.i === a && e.j === b);
-  return found ? found.score : 0;
+  const candidate = doc.edges[idx];
+  if (candidate && candidate.i === a && candidate.j === b) return candidate;
+  return doc.edges.find(e => e.i === a && e.j === b) || null;
+}
+
+/**
+ * Look up the symmetric / averaged pair score between node indices i and j (0 if invalid or same).
+ */
+export function getEdgeScore(doc, i, j) {
+  const edge = getEdgePair(doc, i, j);
+  return edge ? edge.score : 0;
+}
+
+/**
+ * Look up the directed score from -> to (0 if invalid or same).
+ */
+export function getDirectedEdgeScore(doc, from, to) {
+  const edge = getEdgePair(doc, from, to);
+  if (!edge) return 0;
+  return from < to ? (Number.isFinite(edge.ab) ? edge.ab : edge.score) : (Number.isFinite(edge.ba) ? edge.ba : edge.score);
+}
+
+/**
+ * Look up the singular free-text relationship label for pair (from, to) ('' if unset).
+ */
+export function getDirectedEdgeLabel(doc, from, to) {
+  const edge = getEdgePair(doc, from, to);
+  return edge ? (edge.label || '') : '';
 }
 
 /**
  * Set the symmetric relationship score (clamped to [0, 1]) between nodes i and j,
- * then recompute graph metrics (node sizes, colors, activeEdges, adjacency lists, draw order).
+ * updating both directions equally and recomputing graph metrics.
  */
 export function setEdgeScore(doc, i, j, score) {
-  if (!doc) return 0;
-  const idx = upperTriangleIndex(doc.nodes.length, i, j);
-  if (idx === -1) return 0;
+  const edge = getEdgePair(doc, i, j);
+  if (!edge) return 0;
 
-  const a = i < j ? i : j;
-  const b = i < j ? j : i;
   const clamped = Number.isFinite(Number(score))
     ? Math.max(0, Math.min(1, Math.round(Number(score) * 1000) / 1000))
     : 0;
 
-  let edge = doc.edges[idx];
-  if (!edge || edge.i !== a || edge.j !== b) {
-    edge = doc.edges.find(e => e.i === a && e.j === b);
-  }
-  if (!edge) return 0;
-
+  edge.ab = clamped;
+  edge.ba = clamped;
   edge.score = clamped;
   doc.rawMatrix = null;
-  doc.isAsymmetric = false;
+  doc.isAsymmetric = doc.edges.some(ed => Math.abs((ed.ab ?? ed.score) - (ed.ba ?? ed.score)) > 1e-4);
   computeGraphMetrics(doc);
   return clamped;
+}
+
+/**
+ * Update a directed score (from -> to) and/or the edge's singular relationship label,
+ * preserving the reverse score unless mirror === true. Typing a non-empty label on an
+ * empty (0) direction auto-seeds score to defaultScoreForLabel (0.5).
+ */
+export function setDirectedEdge(
+  doc,
+  from,
+  to,
+  { score, label, mirror = false, defaultScoreForLabel = 0.5 } = {}
+) {
+  const edge = getEdgePair(doc, from, to);
+  if (!edge) return null;
+
+  const isForward = from < to;
+  if (!Number.isFinite(edge.ab)) edge.ab = edge.score;
+  if (!Number.isFinite(edge.ba)) edge.ba = edge.score;
+  if (typeof edge.label !== 'string') edge.label = '';
+
+  let nextScore = isForward ? edge.ab : edge.ba;
+
+  if (score !== undefined) {
+    nextScore = Number.isFinite(Number(score))
+      ? Math.max(0, Math.min(1, Math.round(Number(score) * 1000) / 1000))
+      : 0;
+  }
+
+  if (label !== undefined) {
+    const nextLabel = cleanEdgeLabel(label);
+    edge.label = nextLabel;
+    if (nextLabel && score === undefined && nextScore <= 0 && edge.ab <= 0 && edge.ba <= 0) {
+      nextScore = defaultScoreForLabel;
+    }
+  }
+
+  if (mirror) {
+    edge.ab = nextScore;
+    edge.ba = nextScore;
+  } else if (isForward) {
+    edge.ab = nextScore;
+  } else {
+    edge.ba = nextScore;
+  }
+
+  edge.score = resolvePairScore(edge.ab, edge.ba, doc.symmetryMode || 'average');
+  doc.rawMatrix = null;
+  doc.isAsymmetric = doc.edges.some(ed => Math.abs((ed.ab ?? ed.score) - (ed.ba ?? ed.score)) > 1e-4);
+  computeGraphMetrics(doc);
+  return edge;
+}
+
+/**
+ * Copy from -> to's score onto to -> from so the pair becomes non-directional.
+ */
+export function mirrorEdgePair(doc, from, to) {
+  const edge = getEdgePair(doc, from, to);
+  if (!edge) return null;
+  const srcScore = getDirectedEdgeScore(doc, from, to);
+  return setDirectedEdge(doc, from, to, { score: srcScore, mirror: true });
 }
 
 /**
@@ -541,9 +773,9 @@ export function addNode(doc, label, position = null) {
   }
 
   const prevN = doc.nodes.length;
-  const scoreMap = new Float64Array(prevN * prevN);
+  const edgeMap = new Map();
   for (const e of doc.edges) {
-    scoreMap[e.i * prevN + e.j] = e.score;
+    edgeMap.set(e.i * prevN + e.j, e);
   }
 
   const newIdx = prevN;
@@ -563,14 +795,23 @@ export function addNode(doc, label, position = null) {
   const edges = [];
   for (let i = 0; i < nextN - 1; i++) {
     for (let j = i + 1; j < nextN; j++) {
-      const s = j < prevN ? scoreMap[i * prevN + j] : 0;
-      edges.push({ i, j, score: s });
+      const prev = j < prevN ? edgeMap.get(i * prevN + j) : null;
+      edges.push(prev
+        ? {
+            i,
+            j,
+            score: prev.score,
+            ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
+            ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
+            label: prev.label || '',
+          }
+        : { i, j, score: 0, ab: 0, ba: 0, label: '' });
     }
   }
 
   doc.edges = edges;
   doc.rawMatrix = null;
-  doc.isAsymmetric = false;
+  doc.isAsymmetric = edges.some(ed => Math.abs(ed.ab - ed.ba) > 1e-4);
   computeGraphMetrics(doc);
   return newIdx;
 }
@@ -589,9 +830,9 @@ export function removeNode(doc, index) {
     throw new Error('Invalid item index.');
   }
 
-  const scoreMap = new Float64Array(prevN * prevN);
+  const edgeMap = new Map();
   for (const e of doc.edges) {
-    scoreMap[e.i * prevN + e.j] = e.score;
+    edgeMap.set(e.i * prevN + e.j, e);
   }
 
   const keptOldIndices = [];
@@ -607,13 +848,23 @@ export function removeNode(doc, index) {
     const oldI = keptOldIndices[i];
     for (let j = i + 1; j < nextN; j++) {
       const oldJ = keptOldIndices[j];
-      edges.push({ i, j, score: scoreMap[oldI * prevN + oldJ] });
+      const prev = edgeMap.get(oldI * prevN + oldJ);
+      edges.push(prev
+        ? {
+            i,
+            j,
+            score: prev.score,
+            ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
+            ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
+            label: prev.label || '',
+          }
+        : { i, j, score: 0, ab: 0, ba: 0, label: '' });
     }
   }
 
   doc.edges = edges;
   doc.rawMatrix = null;
-  doc.isAsymmetric = false;
+  doc.isAsymmetric = edges.some(ed => Math.abs(ed.ab - ed.ba) > 1e-4);
   computeGraphMetrics(doc);
   return doc;
 }

@@ -40,6 +40,8 @@
           <div id="file-examples-sub" class="menu-sub">
             <button id="file-examples" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span>Example files</span><span class="menu-key">◂</span></button>
             <div id="file-examples-menu" class="dropdown-menu surface-card menu-sub-panel hidden" role="menu" aria-label="Example files">
+              <button id="file-ex-kitchen-dir" role="menuitem"><span>Kitchen Staples (Directed)</span><span class="menu-key">30</span></button>
+              <button id="file-ex-directed" role="menuitem"><span>Product Studio</span><span class="menu-key">12</span></button>
               <button id="file-ex-starter" role="menuitem"><span>Kitchen Staples</span><span class="menu-key">30</span></button>
               <button id="file-ex-sample" role="menuitem"><span>Shop</span><span class="menu-key">32</span></button>
             </div>
@@ -72,6 +74,18 @@
     <div class="sidebar-head">
       <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
       <span id="inspector-count" class="inspector-count hidden"></span>
+    </div>
+    <div id="formula-bar" class="formula-bar hidden" aria-label="Relationship formula bar">
+      <div class="formula-pair-wrap">
+        <span id="formula-pair" class="formula-pair is-empty">Select a score cell to edit direction &amp; label</span>
+        <span id="formula-mode-badge" class="formula-mode-badge hidden">Simple</span>
+      </div>
+      <div class="formula-controls">
+        <input id="formula-score" class="field formula-score" type="text" inputmode="decimal" maxlength="6" placeholder="0.0" disabled aria-label="Selected link score" />
+        <input id="formula-label" class="field formula-label" type="text" maxlength="96" placeholder="Describe relationship…" disabled aria-label="Selected link label" />
+        <button id="formula-swap" class="btn btn-sm formula-btn" type="button" disabled title="Jump to reverse direction (B → A)">⇄</button>
+        <button id="formula-mirror" class="btn btn-sm formula-btn" type="button" disabled title="Mirror score to both directions (non-directional)">=</button>
+      </div>
     </div>
     <div id="sidebar-table-wrap" class="sidebar-table-wrap"></div>
   </aside>
@@ -111,7 +125,9 @@
         <div><kbd>N</kbd> Toggle nodes</div>
         <div><kbd>E</kbd> Toggle links</div>
         <div><kbd>L</kbd> Toggle labels</div>
-        <div><kbd>I</kbd> Pinned only</div>
+        <div><kbd>R</kbd> Toggle direction</div>
+        <div><kbd>I</kbd> Filter: pinned</div>
+        <div><kbd>F</kbd> Filter: directed</div>
         <div><kbd>C</kbd> Toggle colors</div>
         <div><kbd>M</kbd> Uniform size</div>
         <div><kbd>V</kbd> Twilight mode</div>
@@ -154,7 +170,16 @@
         <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Nodes</label>
         <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
         <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
-        <label id="lbl-pinned-only" class="check-toggle disabled" title="Pin at least one item to show pinned only (I)"><input id="chk-pinned-only" type="checkbox" disabled /> Pinned Only</label>
+        <label class="check-toggle" title="Show directionality gradients &amp; chevrons (uncheck for Simple averaged view) (R)"><input id="chk-direction" type="checkbox" checked /> Direction</label>
+        <div class="dropdown dropup">
+          <button id="btn-filters" class="btn btn-sm" type="button" aria-haspopup="menu" aria-expanded="false" title="Filter visible items and links">Filters ▾</button>
+          <div id="filters-menu" class="dropdown-menu dropup-menu surface-card filters-menu hidden" role="menu" aria-label="Filters">
+            <div id="filters-list" class="filters-list"></div>
+            <div id="filters-foot" class="filters-foot hidden">
+              <button id="filters-clear" class="btn-link" type="button">Clear filters</button>
+            </div>
+          </div>
+        </div>
         <button id="btn-unpin-all" class="btn btn-sm" type="button" disabled title="Unpin all pinned items">Unpin all</button>
       </div>
 

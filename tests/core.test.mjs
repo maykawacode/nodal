@@ -5,7 +5,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { APP_CONFIG, NODE_COLOR_RAMP } from '../src/config.js';
-import { hexToRgb, sampleColorRamp, lerpHex, getNodeDiameter, getNodeHex } from '../src/visuals.js';
+import {
+  hexToRgb,
+  sampleColorRamp,
+  lerpHex,
+  getNodeDiameter,
+  getNodeHex,
+  truncateEdgeLabel,
+  resolveEdgeDisplayLabel,
+  isDirectionalEdge,
+  computeRimSegment,
+  GRAPH_FILTERS,
+  edgePassesFilters,
+  getActiveFilterIds,
+} from '../src/visuals.js';
 import { parseMatrixText, serializeMatrixToCsv, isEdgeListGrid } from '../src/csv.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
 import {
@@ -14,8 +27,13 @@ import {
   createBlankDocument,
   normalizeViewState,
   upperTriangleIndex,
+  getEdgePair,
   getEdgeScore,
+  getDirectedEdgeScore,
+  getDirectedEdgeLabel,
   setEdgeScore,
+  setDirectedEdge,
+  mirrorEdgePair,
   addNode,
   removeNode,
   renameNode,
@@ -52,6 +70,10 @@ import {
   BLANK_TEMPLATE_CSV,
   SAMPLE_DATASET_CSV,
   SAMPLE_DATASET_NAME,
+  KITCHEN_DIRECTED_CSV,
+  KITCHEN_DIRECTED_NAME,
+  DIRECTED_SAMPLE_CSV,
+  DIRECTED_SAMPLE_NAME,
 } from '../src/sample-data.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1104,4 +1126,149 @@ test('computeEdgeHistogram, figure-framed SVG, live scrubber fast-path, and Spot
   // Encrypted / OLE2 Excel file produces clear user-facing error
   const fakeEncrypted = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
   await assert.rejects(() => parseXlsxWorkbook(fakeEncrypted), /Password-protected/i);
+});
+
+test('mixed directional & non-directional edges, 4-col labeled edge lists, auto-0.5 label seeding, and zero-jolt Simple view', () => {
+  // 1. Bundled Product Studio 4-col edge list parses mixed one-way, asymmetric two-way, and symmetric pairs
+  const doc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME, 'average');
+  assert.equal(doc.nodes.length, 12);
+  assert.equal(doc.isAsymmetric, true);
+  assert.equal(doc.hasDirectionalEdges, true);
+  assert.equal(doc.hasEdgeLabels, true);
+
+  const idxOf = name => doc.nodes.findIndex(n => n.label === name);
+  const proto = idxOf('Prototype');
+  const testIdx = idxOf('Usability Test');
+  const ds = idxOf('Design System');
+  const eng = idxOf('Engineering');
+
+  // Asymmetric two-way with singular relationship label regardless of direction inspected
+  assert.equal(getDirectedEdgeScore(doc, proto, testIdx), 0.95);
+  assert.equal(getDirectedEdgeScore(doc, testIdx, proto), 0.45);
+  assert.equal(getDirectedEdgeLabel(doc, proto, testIdx), 'validates interaction flow');
+  assert.equal(getDirectedEdgeLabel(doc, testIdx, proto), 'validates interaction flow');
+  assert.equal(resolveEdgeDisplayLabel(getEdgePair(doc, proto, testIdx)), 'validates interaction flow');
+  assert.equal(isDirectionalEdge(getEdgePair(doc, proto, testIdx)), true);
+
+  // Bundled 30-item Kitchen Staples (Directed) experimental dataset
+  const kd = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'average');
+  assert.equal(kd.nodes.length, 30);
+  assert.equal(kd.hasDirectionalEdges, true);
+  assert.equal(kd.hasEdgeLabels, true);
+  const kdSymCount = kd.activeEdges.filter(e => !isDirectionalEdge(e)).length;
+  const kdDirCount = kd.activeEdges.filter(e => isDirectionalEdge(e)).length;
+  const kdLblCount = kd.activeEdges.filter(e => Boolean(e.label)).length;
+  assert.ok(kdSymCount >= 20 && kdDirCount >= 20 && kdLblCount >= 20, 'Kitchen Staples (Directed) mixes symmetric, directional, and labeled edges');
+
+  // Symmetric (non-directional) pair inside the exact same document
+  assert.equal(getDirectedEdgeScore(doc, ds, eng), 0.9);
+  assert.equal(getDirectedEdgeScore(doc, eng, ds), 0.9);
+  assert.equal(getDirectedEdgeLabel(doc, ds, eng), 'shared component spec');
+  assert.equal(isDirectionalEdge(getEdgePair(doc, ds, eng)), false);
+
+  // 2. Typing a label on an empty (0) direction auto-seeds 0.5 without altering reverse direction
+  const blank = createBlankDocument('Mix', ['Alpha', 'Beta', 'Gamma']);
+  setDirectedEdge(blank, 0, 1, { label: 'triggers downstream event' });
+  assert.equal(getDirectedEdgeScore(blank, 0, 1), 0.5);
+  assert.equal(getDirectedEdgeScore(blank, 1, 0), 0);
+  assert.equal(getDirectedEdgeLabel(blank, 0, 1), 'triggers downstream event');
+  assert.equal(getEdgeScore(blank, 0, 1), 0.25, 'averaged spring score stays consistent for zero-jolt Simple view');
+
+  // Mirror makes it non-directional
+  mirrorEdgePair(blank, 0, 1);
+  assert.equal(getDirectedEdgeScore(blank, 1, 0), 0.5);
+  assert.equal(getDirectedEdgeLabel(blank, 1, 0), 'triggers downstream event');
+  assert.equal(isDirectionalEdge(getEdgePair(blank, 0, 1)), false);
+
+  // 3. Serialization round-trip preserves directional scores & labels, and addNode/removeNode preserve them
+  setDirectedEdge(blank, 1, 2, { score: 0.85, label: 'feeds into' });
+  const added = addNode(blank, 'Delta');
+  assert.equal(added, 3);
+  assert.equal(getDirectedEdgeScore(blank, 1, 2), 0.85);
+  assert.equal(getDirectedEdgeLabel(blank, 1, 2), 'feeds into');
+
+  const roundTripped = deserializeDocument(serializeDocument(blank, { pretty: false }), 'mix.nodal');
+  assert.equal(getDirectedEdgeScore(roundTripped, 1, 2), 0.85);
+  assert.equal(getDirectedEdgeScore(roundTripped, 2, 1), 0);
+  assert.equal(getDirectedEdgeLabel(roundTripped, 1, 2), 'feeds into');
+  assert.equal(getDirectedEdgeLabel(roundTripped, 0, 1), 'triggers downstream event');
+
+  // 4. Toggling showDirection (Simple View) is non-destructive and pure zero-jolt (keeps physics sleeping)
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(roundTripped, 'mix.nodal', { warmStart: true, isDirty: false });
+  while (!physics.isSleeping()) physics.step();
+  const xBefore = Array.from(physics.x);
+  const yBefore = Array.from(physics.y);
+
+  const histDir = computeEdgeHistogram(store.doc, 16);
+  store.setView({ showDirection: false });
+  const histSimple = computeEdgeHistogram(store.doc, 16);
+  assert.deepEqual(Array.from(histSimple.counts), Array.from(histDir.counts), 'histogram stays steady when toggling Direction under average width mode');
+  assert.equal(physics.isSleeping(), true, 'toggling Simple View never wakes physics');
+  assert.deepEqual(Array.from(physics.x), xBefore);
+  assert.deepEqual(Array.from(physics.y), yBefore);
+  assert.equal(getDirectedEdgeScore(store.doc, 1, 2), 0.85, 'underlying directed score preserved in Simple View');
+  assert.equal(getDirectedEdgeScore(store.doc, 2, 1), 0);
+
+  // 5. Truncation (end & middle) and rim-to-rim segment clipping
+  assert.equal(truncateEdgeLabel('validates interaction flow', 16, 'end'), 'validates inter…');
+  const midTrunc = truncateEdgeLabel('validates interaction flow', 16, 'middle');
+  assert.ok(midTrunc.includes('…') && midTrunc.length <= 16 && midTrunc.endsWith('flow'));
+  assert.equal(resolveEdgeDisplayLabel(getEdgePair(doc, proto, testIdx)), 'validates interaction flow');
+
+  const seg = computeRimSegment(0, 0, 20, 100, 0, 30);
+  assert.equal(seg.rimAx, 20);
+  assert.equal(seg.rimBx, 70);
+  assert.equal(seg.span, 50);
+  assert.equal(seg.midX, 45);
+});
+
+test('composable filter registry filters pinned nodes and directed links across map, histogram, sidebar, and SVG', () => {
+  assert.ok(GRAPH_FILTERS.some(f => f.id === 'pinnedNodes' && f.scope === 'node'));
+  assert.ok(GRAPH_FILTERS.some(f => f.id === 'directedLinks' && f.scope === 'edge'));
+
+  const doc = createBlankDocument('FilterTest', ['A', 'B', 'C']);
+  // A-B is symmetric (non-directional), B->C is directional
+  setEdgeScore(doc, 0, 1, 0.8);
+  setDirectedEdge(doc, 1, 2, { score: 0.9, label: 'feeds' });
+
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(doc, 'filters.nodal', { warmStart: true, isDirty: false });
+
+  // Initially 2 active edges in histogram
+  assert.equal(computeEdgeHistogram(store.doc, 16).totalActive, 2);
+  assert.deepEqual(getActiveFilterIds(store.doc), []);
+
+  // Enable Directed links filter: hides symmetric A-B, keeps directional B->C
+  store.setFilter('directedLinks', true);
+  assert.deepEqual(getActiveFilterIds(store.doc), ['directedLinks']);
+  assert.equal(edgePassesFilters(store.doc, getEdgePair(store.doc, 0, 1)), false);
+  assert.equal(edgePassesFilters(store.doc, getEdgePair(store.doc, 1, 2)), true);
+  assert.equal(computeEdgeHistogram(store.doc, 16).totalActive, 1);
+
+  const svgFiltered = buildSvgString(store.doc, physics, 600, 400, store.runtime.visibleMask);
+  const svgLines = (svgFiltered.match(/<line /g) || []).length;
+  assert.equal(svgLines, 1, 'SVG export honors directedLinks edge filter');
+
+  // Pinned filter auto-stays false when 0 nodes are pinned
+  store.setFilter('pinnedNodes', true);
+  assert.equal(store.doc.view.filters.pinnedNodes, false);
+  assert.equal(store.doc.view.pinnedOnly, false);
+
+  // Pin B and C, then combine both filters simultaneously
+  store.setItemPinned(1, true);
+  store.setItemPinned(2, true);
+  store.setFilter('pinnedNodes', true);
+  assert.deepEqual(getActiveFilterIds(store.doc), ['pinnedNodes', 'directedLinks']);
+  assert.equal(store.doc.view.pinnedOnly, true);
+  assert.equal(store.model.visibleCount, 2);
+
+  // Clear all filters restores full view cleanly
+  store.clearFilters();
+  assert.deepEqual(getActiveFilterIds(store.doc), []);
+  assert.equal(store.doc.view.pinnedOnly, false);
+  assert.equal(store.model.visibleCount, 3);
+  assert.equal(computeEdgeHistogram(store.doc, 16).totalActive, 2);
 });

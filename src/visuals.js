@@ -100,15 +100,283 @@ export function getNodeDiameter(node, view) {
 }
 
 /**
- * Map a normalized relationship score in [0, 1] to stroke width.
+ * Map a normalized relationship score in [0, 1] to stroke width using
+ * tunable min/max bounds and non-linear curve exponent (1.0 = linear, >1 = emphasizes strong links).
  */
 export function scoreToEdgeWeight(score) {
-  const { minEdgeWeight, maxEdgeWeight } = PHYSICS_DEFAULTS;
-  return minEdgeWeight + score * (maxEdgeWeight - minEdgeWeight);
+  const s = Math.max(0, Math.min(1, Number(score) || 0));
+  const minW = Number.isFinite(EDGE_VISUAL_CONFIG.minEdgeWeight)
+    ? EDGE_VISUAL_CONFIG.minEdgeWeight
+    : PHYSICS_DEFAULTS.minEdgeWeight;
+  const maxW = Number.isFinite(EDGE_VISUAL_CONFIG.maxEdgeWeight)
+    ? EDGE_VISUAL_CONFIG.maxEdgeWeight
+    : PHYSICS_DEFAULTS.maxEdgeWeight;
+  const gamma = Number.isFinite(EDGE_VISUAL_CONFIG.edgeWeightCurve)
+    ? Math.max(0.25, EDGE_VISUAL_CONFIG.edgeWeightCurve)
+    : 1.0;
+  return minW + Math.pow(s, gamma) * (maxW - minW);
 }
 
 export const NODE_LABEL_FONT_FAMILY =
   '"SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace';
+
+// Runtime-tunable edge directionality & label visual config (tweaked live via dev-edge-panel.js)
+// Separate link color scheme (default neutral gray):
+// - Non-directional edges & the strong (emitter) side of directional edges share default sat/alpha
+// - The weaker side of directional edges drops saturation and alpha proportionally
+// - A very small chevron sits at the weak side pointing toward the weaker node
+// - Hover / focus maximizes saturation and contrast for all edges of the focused node
+export const EDGE_VISUAL_CONFIG = {
+  gradientPolarity: 'source',      // 'source' (strong = emitter A for A->B) | 'target' (strong = B)
+  directionalWidthMode: 'average', // 'average' | 'max'
+
+  // Relative edge weight scaling (score -> stroke width & optional score-based alpha)
+  minEdgeWeight: PHYSICS_DEFAULTS.minEdgeWeight,
+  maxEdgeWeight: PHYSICS_DEFAULTS.maxEdgeWeight,
+  edgeWeightCurve: 1.1,            // 1.0 = linear; >1 separates weak vs strong links
+  edgeScoreAlpha: 0,               // 0 = uniform resting alpha; >0 fades weaker-value links softly
+
+  // Separate link color scheme (resting links)
+  linkColorLight: '#7D7A74',
+  linkColorTwilight: '#A6A29A',
+  focusColorMode: 'node',          // 'node' (focused node color) | 'link' (same link color scheme)
+
+  // Default (non-directional & stronger/emitter side of directional edges)
+  defaultSat: 0.88,
+  defaultAlphaLight: 0.42,
+  defaultAlphaTwilight: 0.4,
+
+  // Weaker side of directional edges (lower saturation & alpha)
+  weakSat: 0.08,
+  weakAlpha: 0.08,
+
+  // Focused / hovered node edges (maximized saturation & alpha)
+  focusSat: 1,
+  focusAlpha: 0.9,
+  focusContrastBoost: 0.14,
+
+  // Very small open chevron at the weak side pointing toward the weaker node
+  // Width always bridges the edge's link weight (with a tiny floor for hairline links)
+  chevronWidthScale: 1,            // multiplier on link weight (1.0 = exact link width)
+  chevronMinSpan: 6,               // minimum total width in screen px for hairline links
+  chevronAngleDeg: 38,             // half-angle of open chevron
+  chevronGap: 5,                   // clearance from target node rim (screen px)
+  chevronWidth: 1.4,               // chevron stroke width in screen px
+
+  // Physics coupling (default 'average' = pure zero-jolt with Simple View)
+  physicsCoupling: 'average',      // 'average' | 'max'
+
+  // Edge labels (singular per pair, rotated along edge)
+  edgeLabelVisibility: 'auto',     // 'auto' | 'focus' | 'all' | 'off'
+  edgeLabelAutoMax: 28,
+  edgeLabelMaxChars: 20,
+  edgeLabelTruncate: 'end',        // 'end' ("supplies raw…") | 'middle' ("supplies r…al to")
+  edgeLabelAlign: 'edge',          // 'edge' (rotated along link, upright) | 'horizontal'
+  edgeLabelOffset: 0,              // perpendicular screen px offset above edge (0 = centered on link)
+  edgeLabelFontSize: 10,
+  edgeLabelBackdrop: 'halo',       // 'halo' | 'pill' | 'none'
+  edgeLabelMinSpanPx: 42,
+};
+
+/**
+ * Declarative registry of composable map filters (node-scoped and edge-scoped).
+ * Adding a new filter later only requires registering an entry here — the Filter UI,
+ * active-count badge, auto-clearing invariants, Canvas, Histogram, Sidebar, and SVG
+ * all pick it up automatically.
+ */
+export const GRAPH_FILTERS = [
+  {
+    id: 'pinnedNodes',
+    scope: 'node',
+    label: 'Pinned items',
+    shortcut: 'I',
+    isAvailable: doc => Boolean(doc && doc.nodes.some(node => node.locked)),
+    disabledHint: 'Pin at least one item first',
+    matchNode: node => Boolean(node.locked),
+  },
+  {
+    id: 'directedLinks',
+    scope: 'edge',
+    label: 'Directed links',
+    shortcut: 'F',
+    isAvailable: doc => Boolean(doc && doc.hasDirectionalEdges),
+    disabledHint: 'No directional links in this map',
+    matchEdge: edge => isDirectionalEdge(edge),
+  },
+];
+
+/**
+ * Return a fresh default filter-state map ({ [filterId]: false }).
+ */
+export function defaultFilterState() {
+  const out = {};
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    out[GRAPH_FILTERS[i].id] = false;
+  }
+  return out;
+}
+
+/**
+ * Return array of currently active filter IDs for doc.
+ */
+export function getActiveFilterIds(doc) {
+  const filters = doc?.view?.filters;
+  if (!filters) return [];
+  const active = [];
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    const id = GRAPH_FILTERS[i].id;
+    if (filters[id]) active.push(id);
+  }
+  return active;
+}
+
+/**
+ * Return true when at least one node-scope filter is active on doc.
+ */
+export function hasActiveNodeFilter(doc) {
+  const filters = doc?.view?.filters;
+  if (doc?.view?.pinnedOnly && Array.isArray(doc.nodes) && doc.nodes.some(n => n.locked)) {
+    return true;
+  }
+  if (!filters) return false;
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    const f = GRAPH_FILTERS[i];
+    if (f.scope === 'node' && filters[f.id]) return true;
+  }
+  return false;
+}
+
+/**
+ * Evaluate all active node-scope filters for a single node.
+ */
+export function nodePassesFilters(doc, node, idx = -1) {
+  const filters = doc?.view?.filters;
+  if (doc?.view?.pinnedOnly && Array.isArray(doc.nodes) && doc.nodes.some(n => n.locked) && !node.locked) {
+    return false;
+  }
+  if (!filters) return true;
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    const f = GRAPH_FILTERS[i];
+    if (f.scope === 'node' && filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Evaluate all active edge-scope filters for a single edge (independent of strength range).
+ */
+export function edgePassesFilters(doc, edge) {
+  const filters = doc?.view?.filters;
+  if (!filters) return true;
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    const f = GRAPH_FILTERS[i];
+    if (f.scope === 'edge' && filters[f.id] && f.matchEdge && !f.matchEdge(edge, doc)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Return true when an edge has genuinely asymmetric directional scores (ab != ba).
+ */
+export function isDirectionalEdge(edge) {
+  if (!edge) return false;
+  const ab = Number.isFinite(edge.ab) ? edge.ab : edge.score;
+  const ba = Number.isFinite(edge.ba) ? edge.ba : edge.score;
+  return Math.abs(ab - ba) > 1e-4;
+}
+
+/**
+ * Effective edge score for filtering & width:
+ * - Simple View (showDirection === false): averaged pair score
+ * - Directional View (showDirection === true): max(ab, ba) (or average if configured)
+ */
+export function getEdgeDisplayScore(edge, showDirection = true) {
+  if (!edge) return 0;
+  if (!showDirection) return edge.score || 0;
+  const ab = Number.isFinite(edge.ab) ? edge.ab : edge.score;
+  const ba = Number.isFinite(edge.ba) ? edge.ba : edge.score;
+  if (EDGE_VISUAL_CONFIG.directionalWidthMode === 'average') {
+    return (ab + ba) * 0.5;
+  }
+  return Math.max(ab, ba);
+}
+
+/**
+ * Compress a free-text relationship label cleanly with either end ellipsis
+ * ("supplies raw…") or macOS-style middle ellipsis ("supplies r…al to").
+ */
+export function truncateEdgeLabel(
+  text,
+  maxChars = EDGE_VISUAL_CONFIG.edgeLabelMaxChars,
+  mode = EDGE_VISUAL_CONFIG.edgeLabelTruncate
+) {
+  const clean = String(text ?? '').trim();
+  if (!clean) return '';
+  const limit = Math.max(6, Math.round(maxChars || 20));
+  if (clean.length <= limit) return clean;
+  if (mode === 'middle') {
+    const budget = limit - 1;
+    const head = Math.max(3, Math.ceil(budget * 0.58));
+    const tail = Math.max(2, budget - head);
+    return `${clean.slice(0, head).trimEnd()}…${clean.slice(clean.length - tail).trimStart()}`;
+  }
+  return `${clean.slice(0, limit - 1).trimEnd()}…`;
+}
+
+/**
+ * Return the singular relationship label for pair (i, j) regardless of node inspection.
+ */
+export function resolveEdgeDisplayLabel(edge) {
+  if (!edge) return '';
+  return typeof edge.label === 'string' ? edge.label : '';
+}
+
+/**
+ * Compute visible rim-to-rim segment between two node circles (zero GC when out is provided).
+ */
+export function computeRimSegment(xA, yA, rA, xB, yB, rB, out = {}) {
+  const dx = xB - xA;
+  const dy = yB - yA;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= 1e-4) {
+    out.rimAx = xA;
+    out.rimAy = yA;
+    out.rimBx = xB;
+    out.rimBy = yB;
+    out.midX = xA;
+    out.midY = yA;
+    out.span = 0;
+    out.dist = 0;
+    return out;
+  }
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const span = dist - rA - rB;
+  if (span <= 0) {
+    out.rimAx = xA;
+    out.rimAy = yA;
+    out.rimBx = xB;
+    out.rimBy = yB;
+    out.midX = (xA + xB) * 0.5;
+    out.midY = (yA + yB) * 0.5;
+    out.span = 0;
+    out.dist = dist;
+    return out;
+  }
+  out.rimAx = xA + ux * rA;
+  out.rimAy = yA + uy * rA;
+  out.rimBx = xB - ux * rB;
+  out.rimBy = yB - uy * rB;
+  out.midX = (out.rimAx + out.rimBx) * 0.5;
+  out.midY = (out.rimAy + out.rimBy) * 0.5;
+  out.span = span;
+  out.dist = dist;
+  return out;
+}
 
 const LIGHT_THEME_VISUALS = {
   // Edges
@@ -185,7 +453,8 @@ export function fillFocusKeepMask(doc, focusIndices, outMask = null) {
   mask.fill(0, 0, n);
   if (!doc || n === 0) return mask;
 
-  const { edgeLower, edgeUpper } = doc.view;
+  const { edgeLower, edgeUpper, showDirection } = doc.view;
+  const dirOn = showDirection !== false;
   for (let k = 0; k < focusIndices.length; k++) {
     const idx = focusIndices[k];
     if (idx < 0 || idx >= n) continue;
@@ -193,7 +462,10 @@ export function fillFocusKeepMask(doc, focusIndices, outMask = null) {
     const links = doc.nodes[idx].links || [];
     for (let i = 0; i < links.length; i++) {
       const l = links[i];
-      if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
+      const proxy = { score: l.score, ab: l.outScore, ba: l.inScore, label: l.label };
+      if (!edgePassesFilters(doc, proxy)) continue;
+      const eff = getEdgeDisplayScore(proxy, dirOn);
+      if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
         mask[l.target] = 1;
       }
     }

@@ -1,19 +1,25 @@
 // HiDPI HTML5 2D Canvas renderer for Nodal.
-// Renders compact activeEdges with bucketed neutral-edge batching, cached RGB colors,
+// Renders compact activeEdges with unified node-colored rim-to-rim gradients, cached RGB colors,
 // translucent nodes with crisp selection borders, zoom-compensated labels, and exact hit-testing.
 
 import { PHYSICS_DEFAULTS } from './config.js';
 import {
+  EDGE_VISUAL_CONFIG,
   NODE_LABEL_FONT_FAMILY,
+  computeRimSegment,
+  edgePassesFilters,
+  getEdgeDisplayScore,
   getNodeDiameter,
   getNodeRgb,
   getThemeVisuals,
   hasVisiblePinnedNode,
+  hexToRgb,
   fillFocusKeepMask,
+  isDirectionalEdge,
+  resolveEdgeDisplayLabel,
   scoreToEdgeWeight,
+  truncateEdgeLabel,
 } from './visuals.js';
-
-const EDGE_WIDTH_BUCKETS = 16;
 
 /**
  * Compute a comfortable camera { zoom, xpan, ypan } that fits ONLY the currently
@@ -152,13 +158,15 @@ export class CanvasRenderer {
     this.dpr = 1;
 
     // Reusable per-frame scratch buffers (zero GC allocations during draw)
-    this._neutralBuckets = Array.from({ length: EDGE_WIDTH_BUCKETS }, () => []);
+    this._bgEdges = [];
     this._hiEdges = [];
     this._hoverEdges = [];
+    this._labeledEdges = [];
     this._focusIndices = [];
     this._focusKeep = new Uint8Array(0);
     this._placedLabels = [];
     this._labelWidthCache = new Map();
+    this._rimScratch = { rimAx: 0, rimAy: 0, rimBx: 0, rimBy: 0, midX: 0, midY: 0, span: 0, dist: 0 };
   }
 
   resize() {
@@ -278,6 +286,8 @@ export class CanvasRenderer {
     ctx.scale(view.zoom, view.zoom);
 
     const { edgeLower, edgeUpper, showEdges } = view;
+    const showDirection = view.showDirection !== false;
+    const isTwilight = Boolean(view.twilight);
     const n = doc.nodes.length;
     const draggingIdx = runtime.draggingIndex ?? -1;
     const rawHoveredIdx = runtime.hoveredIndex ?? -1;
@@ -351,93 +361,237 @@ export class CanvasRenderer {
     const isMutedNode = idx => effDimMix > 0.005 && !this._focusKeep[idx];
     const mutedNodeFillAlpha = theme.nodeAlpha + (theme.nodeMutedAlpha - theme.nodeAlpha) * effDimMix;
 
-    // 1. Classify visible active edges in a single O(E_active) pass
+    // 1. Classify visible active edges into 3 non-overlapping z-layers:
+    //    background (default), hover-eased (maximizes sat/contrast on hover), committed focus (max sat/contrast).
     const edges = doc.activeEdges || doc.edges;
-    const buckets = this._neutralBuckets;
+    const bgEdges = this._bgEdges;
     const hiEdges = this._hiEdges;
     const hoverEdges = this._hoverEdges;
-    for (let b = 0; b < EDGE_WIDTH_BUCKETS; b++) buckets[b].length = 0;
+    const labeledEdges = this._labeledEdges;
+    bgEdges.length = 0;
     hiEdges.length = 0;
     hoverEdges.length = 0;
+    labeledEdges.length = 0;
 
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
-      if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+      if (!edgePassesFilters(doc, e)) continue;
+      const dispScore = getEdgeDisplayScore(e, showDirection);
+      if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
       if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
 
       const hiA = isCommittedLinks(e.i);
       const hiB = isCommittedLinks(e.j);
       const pairHit = isPairEdge(e.i, e.j);
+      const isHoverHit = effHoverMix > 0.005 && (e.i === effHoverIdx || e.j === effHoverIdx);
+      const hasAnyLabel = Boolean(e.label);
+
       if (hiA || hiB || pairHit) {
         hiEdges.push(e);
-      } else {
-        if (showEdges) {
-          const bIdx = Math.min(EDGE_WIDTH_BUCKETS - 1, (e.score * EDGE_WIDTH_BUCKETS) | 0);
-          buckets[bIdx].push(e);
-        }
-        if (effHoverMix > 0.005 && (e.i === effHoverIdx || e.j === effHoverIdx)) {
-          hoverEdges.push(e);
-        }
+        if (hasAnyLabel) labeledEdges.push({ edge: e, tier: 2 });
+      } else if (isHoverHit) {
+        hoverEdges.push(e);
+        if (hasAnyLabel) labeledEdges.push({ edge: e, tier: 1 });
+      } else if (showEdges) {
+        bgEdges.push(e);
+        if (hasAnyLabel) labeledEdges.push({ edge: e, tier: 0 });
       }
     }
 
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
-    // 1a. Draw neutral gray background edges at steady opacity (never dimmed)
-    if (showEdges) {
-      ctx.strokeStyle = `rgba(${theme.neutralEdgeRgb},${theme.neutralEdgeAlpha})`;
-      for (let b = 0; b < EDGE_WIDTH_BUCKETS; b++) {
-        const list = buckets[b];
-        if (list.length === 0) continue;
-        ctx.lineWidth = scoreToEdgeWeight((b + 0.5) / EDGE_WIDTH_BUCKETS);
-        ctx.beginPath();
-        for (let m = 0; m < list.length; m++) {
-          const e = list[m];
-          ctx.moveTo(physics.x[e.i], physics.y[e.i]);
-          ctx.lineTo(physics.x[e.j], physics.y[e.j]);
+    const edgeCfg = EDGE_VISUAL_CONFIG;
+    const rim = this._rimScratch;
+    const defaultAlpha = isTwilight ? edgeCfg.defaultAlphaTwilight : edgeCfg.defaultAlphaLight;
+    const baseLinkRgb = hexToRgb(isTwilight ? edgeCfg.linkColorTwilight : edgeCfg.linkColorLight);
+    const neutralGray = isTwilight ? 128 : 184;
+    const zScale = Math.max(view.zoom, 0.35);
+    const chevHalfRad = ((Number(edgeCfg.chevronAngleDeg) || 38) * Math.PI) / 180;
+    const chevTan = Math.max(0.25, Math.tan(chevHalfRad));
+
+    const formatStopColor = (rgb, sat, alpha, contrastBoost) => {
+      let r = neutralGray + (rgb.r - neutralGray) * sat;
+      let g = neutralGray + (rgb.g - neutralGray) * sat;
+      let b = neutralGray + (rgb.b - neutralGray) * sat;
+      if (contrastBoost > 0) {
+        if (isTwilight) {
+          r += (255 - r) * contrastBoost;
+          g += (255 - g) * contrastBoost;
+          b += (255 - b) * contrastBoost;
+        } else {
+          const keep = 1 - contrastBoost;
+          r *= keep;
+          g *= keep;
+          b *= keep;
         }
-        ctx.stroke();
       }
-    }
+      return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${alpha.toFixed(3)})`;
+    };
 
-    // 1b. Draw soft-tinted hover preview links smoothly eased by hoverMix
-    if (hoverEdges.length > 0 && effHoverMix > 0.005) {
-      const hc = getNodeRgb(doc.nodes[effHoverIdx], view);
-      const hoverAlpha = theme.hoverEdgeAlpha * effHoverMix;
-      ctx.strokeStyle = `rgba(${hc.r},${hc.g},${hc.b},${hoverAlpha.toFixed(3)})`;
-      for (let m = 0; m < hoverEdges.length; m++) {
-        const e = hoverEdges[m];
-        ctx.lineWidth = scoreToEdgeWeight(e.score);
-        ctx.beginPath();
-        ctx.moveTo(physics.x[e.i], physics.y[e.i]);
-        ctx.lineTo(physics.x[e.j], physics.y[e.j]);
-        ctx.stroke();
+    const resolveFocusRgb = (e, focusMode) => {
+      if (edgeCfg.focusColorMode === 'link') return baseLinkRgb;
+      if (focusMode === 'hover' && effHoverIdx >= 0 && effHoverIdx < n) {
+        return getNodeRgb(doc.nodes[effHoverIdx], view);
       }
-    }
-
-    // 1c. Draw committed highlighted edges on top (drawn even when showEdges === false)
-    for (let m = 0; m < hiEdges.length; m++) {
-      const e = hiEdges[m];
       const hiA = isCommittedLinks(e.i);
       const hiB = isCommittedLinks(e.j);
       const pairHit = isPairEdge(e.i, e.j);
-
-      let rgbStr;
       if (pairHit || (hiA && hiB)) {
         const cA = getNodeRgb(doc.nodes[e.i], view);
         const cB = getNodeRgb(doc.nodes[e.j], view);
-        rgbStr = `${(cA.r + cB.r) >> 1},${(cA.g + cB.g) >> 1},${(cA.b + cB.b) >> 1}`;
-      } else {
-        const c = getNodeRgb(doc.nodes[hiA ? e.i : e.j], view);
-        rgbStr = `${c.r},${c.g},${c.b}`;
+        return { r: (cA.r + cB.r) >> 1, g: (cA.g + cB.g) >> 1, b: (cA.b + cB.b) >> 1 };
+      }
+      return getNodeRgb(doc.nodes[hiA ? e.i : e.j], view);
+    };
+
+    // Separate link color scheme (starts neutral gray):
+    // - Non-directional edges & the strong (emitter) side share default saturation & alpha
+    // - The weaker side of directional edges drops saturation & alpha proportionally
+    // - A very small open chevron sits at the weak side pointing toward the weaker node
+    // - Focus / hover maximizes saturation & contrast on all edges of the focused node
+    const strokeUnifiedEdge = (e, focusMix, focusMode = 'none') => {
+      const xA = physics.x[e.i];
+      const yA = physics.y[e.i];
+      const xB = physics.x[e.j];
+      const yB = physics.y[e.j];
+
+      const isDir = showDirection && isDirectionalEdge(e);
+      let tA = 1;
+      let tB = 1;
+      let weakIsB = true;
+      if (isDir) {
+        const ab = Number.isFinite(e.ab) ? e.ab : e.score;
+        const ba = Number.isFinite(e.ba) ? e.ba : e.score;
+        // 'source' (default): emitter/strong side gets high sat & alpha; weak side gets low + chevron
+        const vA = edgeCfg.gradientPolarity === 'target' ? ba : ab;
+        const vB = edgeCfg.gradientPolarity === 'target' ? ab : ba;
+        const hi = Math.max(vA, vB, 1e-6);
+        tA = vA / hi;
+        tB = vB / hi;
+        weakIsB = vA >= vB;
       }
 
-      ctx.strokeStyle = `rgba(${rgbStr},${theme.highlightEdgeAlpha})`;
-      ctx.lineWidth = scoreToEdgeWeight(e.score);
+      // Blend resting link color smoothly toward focus color (node color or link color)
+      let rgb = baseLinkRgb;
+      if (focusMix > 0.005) {
+        const fRgb = resolveFocusRgb(e, focusMode);
+        if (focusMix >= 0.995) {
+          rgb = fRgb;
+        } else {
+          rgb = {
+            r: baseLinkRgb.r + (fRgb.r - baseLinkRgb.r) * focusMix,
+            g: baseLinkRgb.g + (fRgb.g - baseLinkRgb.g) * focusMix,
+            b: baseLinkRgb.b + (fRgb.b - baseLinkRgb.b) * focusMix,
+          };
+        }
+      }
+
+      const dispScore = getEdgeDisplayScore(e, showDirection);
+      const scoreAlphaAmt = Math.max(0, Math.min(1, Number(edgeCfg.edgeScoreAlpha) || 0));
+      const scoreAlphaScale = scoreAlphaAmt > 0
+        ? (1 - scoreAlphaAmt) + scoreAlphaAmt * dispScore
+        : 1;
+      const restingStrongAlpha = defaultAlpha * scoreAlphaScale;
+
+      const strongSat = edgeCfg.defaultSat + (edgeCfg.focusSat - edgeCfg.defaultSat) * focusMix;
+      const strongAlpha = restingStrongAlpha + (edgeCfg.focusAlpha - restingStrongAlpha) * focusMix;
+      const strongBoost = edgeCfg.focusContrastBoost * focusMix;
+
+      const weakSat = edgeCfg.weakSat + (Math.min(0.30, edgeCfg.weakSat + 0.10) - edgeCfg.weakSat) * focusMix;
+      const weakAlpha = edgeCfg.weakAlpha + (Math.min(0.28, edgeCfg.weakAlpha * 2.2 + 0.06) - edgeCfg.weakAlpha) * focusMix;
+
+      const satA = weakSat + (strongSat - weakSat) * tA;
+      const satB = weakSat + (strongSat - weakSat) * tB;
+      const alphaA = weakAlpha + (strongAlpha - weakAlpha) * tA;
+      const alphaB = weakAlpha + (strongAlpha - weakAlpha) * tB;
+      const boostA = strongBoost * tA;
+      const boostB = strongBoost * tB;
+
+      const stopA = formatStopColor(rgb, satA, alphaA, boostA);
+      const stopB = formatStopColor(rgb, satB, alphaB, boostB);
+
+      const rA = view.showNodes ? getNodeDiameter(doc.nodes[e.i], view) * 0.5 : 0;
+      const rB = view.showNodes ? getNodeDiameter(doc.nodes[e.j], view) * 0.5 : 0;
+      if (isDir) {
+        computeRimSegment(xA, yA, rA, xB, yB, rB, rim);
+      }
+
+      const edgeWeight = scoreToEdgeWeight(dispScore);
+      ctx.lineWidth = edgeWeight;
+      const strongStop = tA >= tB ? stopA : stopB;
+      if (!isDir || rim.span <= 1) {
+        ctx.strokeStyle = strongStop;
+      } else {
+        const grad = ctx.createLinearGradient(rim.rimAx, rim.rimAy, rim.rimBx, rim.rimBy);
+        grad.addColorStop(0, stopA);
+        grad.addColorStop(1, stopB);
+        ctx.strokeStyle = grad;
+      }
+
       ctx.beginPath();
-      ctx.moveTo(physics.x[e.i], physics.y[e.i]);
-      ctx.lineTo(physics.x[e.j], physics.y[e.j]);
+      ctx.moveTo(xA, yA);
+      ctx.lineTo(xB, yB);
       ctx.stroke();
+
+      // Open chevron at the weak side pointing toward the weaker node:
+      // bridges the full width of the edge and matches the strong side's exact color & alpha
+      const widthScale = Number(edgeCfg.chevronWidthScale) || 0;
+      if (isDir && widthScale > 0 && rim.span > 1 && rim.dist > 1e-4) {
+        const halfSpan = Math.max(
+          edgeWeight * 0.5 * widthScale,
+          ((Number(edgeCfg.chevronMinSpan) || 0) * 0.5) / zScale
+        );
+        const backLen = halfSpan / chevTan;
+        const gap = (Number(edgeCfg.chevronGap) || 0) / zScale;
+        if (rim.span > backLen * 1.2 + gap) {
+          // Unit vector pointing FROM strong node TOWARD weak node
+          const ux = (weakIsB ? (xB - xA) : (xA - xB)) / rim.dist;
+          const uy = (weakIsB ? (yB - yA) : (yA - yB)) / rim.dist;
+          const px = -uy;
+          const py = ux;
+          const rimX = weakIsB ? rim.rimBx : rim.rimAx;
+          const rimY = weakIsB ? rim.rimBy : rim.rimAy;
+          const tipX = rimX - ux * gap;
+          const tipY = rimY - uy * gap;
+          const baseX = tipX - ux * backLen;
+          const baseY = tipY - uy * backLen;
+
+          const w1x = baseX + px * halfSpan;
+          const w1y = baseY + py * halfSpan;
+          const w2x = baseX - px * halfSpan;
+          const w2y = baseY - py * halfSpan;
+
+          ctx.strokeStyle = strongStop;
+          ctx.lineWidth = Math.max((Number(edgeCfg.chevronWidth) || 1.4) / zScale, edgeWeight * 0.22);
+          ctx.beginPath();
+          ctx.moveTo(w1x, w1y);
+          ctx.lineTo(tipX, tipY);
+          ctx.lineTo(w2x, w2y);
+          ctx.stroke();
+        }
+      }
+    };
+
+    // 1a. Background edges in separate neutral-gray link scheme
+    if (showEdges && bgEdges.length > 0) {
+      for (let m = 0; m < bgEdges.length; m++) {
+        strokeUnifiedEdge(bgEdges[m], 0, 'none');
+      }
+    }
+
+    // 1b. Hover edges smoothly eased toward maximum saturation & contrast (single pass, no double-draw)
+    if (hoverEdges.length > 0 && effHoverMix > 0.005) {
+      for (let m = 0; m < hoverEdges.length; m++) {
+        strokeUnifiedEdge(hoverEdges[m], effHoverMix, 'hover');
+      }
+    }
+
+    // 1c. Committed focus edges (pinned / dragged / Spotlight / table pair) at maximum saturation & contrast
+    if (hiEdges.length > 0) {
+      for (let m = 0; m < hiEdges.length; m++) {
+        strokeUnifiedEdge(hiEdges[m], 1, 'focus');
+      }
     }
 
     // 2. Draw Nodes
@@ -494,29 +648,24 @@ export class CanvasRenderer {
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
+        const sx = nx * view.zoom + width * 0.5 + view.xpan;
+        const sy = ny * view.zoom + height * 0.5 + view.ypan;
+        const estW = Math.max(24, node.label.length * 6.8);
+        const x0 = sx - 2;
+        const x1 = sx + estW + 4;
+        const y0 = sy - 6.5;
+        const y1 = sy + 6.5;
 
         if (useDecollision && !priority) {
-          const sx = nx * view.zoom + width * 0.5 + view.xpan;
-          const sy = ny * view.zoom + height * 0.5 + view.ypan;
-          const estW = Math.max(24, node.label.length * 6.8);
-          const halfH = 6.5;
-          const x0 = sx - 2;
-          const x1 = sx + estW + 4;
-          const y0 = sy - halfH;
-          const y1 = sy + halfH;
           for (let p = 0; p < placed.length; p++) {
             const box = placed[p];
             if (x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1]) {
               return;
             }
           }
-          placed.push([x0, y0, x1, y1]);
-        } else if (useDecollision && priority) {
-          const sx = nx * view.zoom + width * 0.5 + view.xpan;
-          const sy = ny * view.zoom + height * 0.5 + view.ypan;
-          const estW = Math.max(24, node.label.length * 6.8);
-          placed.push([sx - 2, sy - 6.5, sx + estW + 4, sy + 6.5]);
         }
+        // Always record node label boxes so edge labels never paint over item names
+        placed.push([x0, y0, x1, y1]);
 
         const nextFont = node.locked ? pinnedFont : normalFont;
         if (nextFont !== activeFont) {
@@ -546,6 +695,141 @@ export class CanvasRenderer {
           if (visibleMask && !visibleMask[idx]) continue;
           drawOneLabel(idx, true);
         }
+      }
+    } else {
+      this._placedLabels.length = 0;
+    }
+
+    // 4. Draw singular Edge Labels aligned along each edge at its rim-to-rim midpoint
+    const lblVis = edgeCfg.edgeLabelVisibility;
+    if (view.showLabels && labeledEdges.length > 0 && lblVis !== 'off') {
+      const showNeutralLabels =
+        lblVis === 'all' || (lblVis === 'auto' && labeledEdges.length <= edgeCfg.edgeLabelAutoMax);
+      const zClamped = Math.max(view.zoom, 0.25);
+      const edgeFontPx = Math.max(8, Math.min(14, Number(edgeCfg.edgeLabelFontSize) || 10));
+      const worldFontSize = edgeFontPx / zClamped;
+      const edgeFont = `400 ${worldFontSize.toFixed(2)}px ${NODE_LABEL_FONT_FAMILY}`;
+      const placed = this._placedLabels;
+      const rotateAlongEdge = edgeCfg.edgeLabelAlign !== 'horizontal';
+      const offsetPx = Number(edgeCfg.edgeLabelOffset) || 0;
+
+      // Sort priority tiers descending: committed/pair (2) -> hover (1) -> neutral (0)
+      labeledEdges.sort((a, b) => b.tier - a.tier);
+
+      ctx.font = edgeFont;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const haloStroke = isTwilight ? 'rgba(26,30,42,0.88)' : 'rgba(255,255,255,0.92)';
+      const pillFill = isTwilight ? 'rgba(24,28,39,0.86)' : 'rgba(255,255,255,0.88)';
+      const pillStroke = isTwilight ? 'rgba(255,255,255,0.16)' : 'rgba(20,20,20,0.12)';
+
+      for (let m = 0; m < labeledEdges.length; m++) {
+        const entry = labeledEdges[m];
+        if (entry.tier === 0 && !showNeutralLabels) continue;
+        const e = entry.edge;
+        const isPairHit = isPairEdge(e.i, e.j);
+
+        const rawText = resolveEdgeDisplayLabel(e);
+        if (!rawText) continue;
+
+        const rA = view.showNodes ? getNodeDiameter(doc.nodes[e.i], view) * 0.5 : 0;
+        const rB = view.showNodes ? getNodeDiameter(doc.nodes[e.j], view) * 0.5 : 0;
+        computeRimSegment(physics.x[e.i], physics.y[e.i], rA, physics.x[e.j], physics.y[e.j], rB, rim);
+        const rimSpanPx = rim.span * view.zoom;
+        if (!isPairHit && rimSpanPx < edgeCfg.edgeLabelMinSpanPx) continue;
+
+        // When aligned along the edge, also cap characters to the visible rim-to-rim span so text stays between circles
+        let charBudget = edgeCfg.edgeLabelMaxChars;
+        if (rotateAlongEdge && !isPairHit && rimSpanPx > 0) {
+          const fitChars = Math.floor((rimSpanPx - 10) / (edgeFontPx * 0.62));
+          if (fitChars < 5) continue;
+          charBudget = Math.min(charBudget, fitChars);
+        }
+        const text = truncateEdgeLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
+        if (!text) continue;
+
+        // Edge angle clamped to [-PI/2, +PI/2] so rotated text always reads upright left-to-right
+        let angle = 0;
+        if (rotateAlongEdge && rim.dist > 1e-4) {
+          angle = Math.atan2(physics.y[e.j] - physics.y[e.i], physics.x[e.j] - physics.x[e.i]);
+          if (angle > Math.PI * 0.5) angle -= Math.PI;
+          else if (angle < -Math.PI * 0.5) angle += Math.PI;
+        }
+
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        const worldOffY = -offsetPx / zClamped;
+        const anchorX = rim.midX - sinA * worldOffY;
+        const anchorY = rim.midY + cosA * worldOffY;
+
+        const sx = anchorX * view.zoom + width * 0.5 + view.xpan;
+        const sy = anchorY * view.zoom + height * 0.5 + view.ypan;
+        const halfW = (text.length * (edgeFontPx * 0.62) + 8) * 0.5;
+        const halfH = edgeFontPx * 0.65 + 2;
+        const effHalfW = rotateAlongEdge ? (Math.abs(cosA) * halfW + Math.abs(sinA) * halfH) * 0.85 : halfW;
+        const effHalfH = rotateAlongEdge ? (Math.abs(sinA) * halfW + Math.abs(cosA) * halfH) * 0.85 : halfH;
+        const x0 = sx - effHalfW;
+        const x1 = sx + effHalfW;
+        const y0 = sy - effHalfH;
+        const y1 = sy + effHalfH;
+
+        if (!isPairHit) {
+          let blocked = false;
+          for (let p = 0; p < placed.length; p++) {
+            const box = placed[p];
+            if (x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1]) {
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) continue;
+        }
+        placed.push([x0, y0, x1, y1]);
+
+        ctx.save();
+        ctx.translate(anchorX, anchorY);
+        if (angle !== 0) ctx.rotate(angle);
+
+        const backdrop = edgeCfg.edgeLabelBackdrop;
+        if (backdrop === 'pill') {
+          const padX = 5 / zClamped;
+          const padY = 2.5 / zClamped;
+          const bw = (text.length * edgeFontPx * 0.61) / zClamped + padX * 2;
+          const bh = worldFontSize + padY * 2;
+          const rx = -bw * 0.5;
+          const ry = -bh * 0.5;
+          const rad = Math.min(3 / zClamped, bh * 0.5);
+          ctx.fillStyle = pillFill;
+          ctx.strokeStyle = pillStroke;
+          ctx.lineWidth = 1 / zClamped;
+          ctx.beginPath();
+          ctx.moveTo(rx + rad, ry);
+          ctx.lineTo(rx + bw - rad, ry);
+          ctx.quadraticCurveTo(rx + bw, ry, rx + bw, ry + rad);
+          ctx.lineTo(rx + bw, ry + bh - rad);
+          ctx.quadraticCurveTo(rx + bw, ry + bh, rx + bw - rad, ry + bh);
+          ctx.lineTo(rx + rad, ry + bh);
+          ctx.quadraticCurveTo(rx, ry + bh, rx, ry + bh - rad);
+          ctx.lineTo(rx, ry + rad);
+          ctx.quadraticCurveTo(rx, ry, rx + rad, ry);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (backdrop === 'halo') {
+          ctx.strokeStyle = haloStroke;
+          ctx.lineWidth = 3.5 / zClamped;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(text, 0, 0);
+        }
+
+        const textAlpha = entry.tier === 2
+          ? 0.92
+          : (entry.tier === 1 ? 0.5 + 0.42 * effHoverMix : (effDimMix > 0.005 ? 0.35 : 0.68));
+        ctx.fillStyle = isTwilight
+          ? `rgba(244,241,234,${textAlpha.toFixed(3)})`
+          : `rgba(28,28,28,${textAlpha.toFixed(3)})`;
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
       }
     }
 

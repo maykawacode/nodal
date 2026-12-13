@@ -27,6 +27,10 @@ import {
   STARTER_DATASET_CSV,
   SAMPLE_DATASET_NAME,
   SAMPLE_DATASET_CSV,
+  KITCHEN_DIRECTED_NAME,
+  KITCHEN_DIRECTED_CSV,
+  DIRECTED_SAMPLE_NAME,
+  DIRECTED_SAMPLE_CSV,
 } from './sample-data.js';
 
 function formatRawNumber(v) {
@@ -94,7 +98,7 @@ export class SessionController {
     if (meta?.format === 'edge-list') parts.push('from edge list');
     if (meta?.scale?.normalized) parts.push(`normalized ÷${formatRawNumber(meta.scale.maxRaw)}`);
     if (meta?.trimmedRows > 0) parts.push(`skipped ${meta.trimmedRows} summary row${meta.trimmedRows === 1 ? '' : 's'}`);
-    if (doc.isAsymmetric) parts.push('paired scores averaged');
+    if (doc.isAsymmetric) parts.push('mixed directional links');
     const head = extraLabel ? `${extraLabel}: ` : '';
     return `${prefix} (${head}${parts.join(', ')})`;
   }
@@ -363,6 +367,32 @@ export class SessionController {
       fitFn: (d, p) => this.fitForWarmStart(d, p),
     });
     this.onWhisper('Loaded Kitchen Staples (30 items) — click Table to edit scores');
+  }
+
+  async handleLoadKitchenDirected() {
+    const ok = await this.confirmUnsavedChanges('load Kitchen Staples (Directed)');
+    if (!ok) return;
+    clearActiveHandle();
+    const kdDoc = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'average');
+    this.store.loadDocument(kdDoc, KITCHEN_DIRECTED_NAME, {
+      warmStart: true,
+      isDirty: false,
+      fitFn: (d, p) => this.fitForWarmStart(d, p),
+    });
+    this.onWhisper('Loaded Kitchen Staples (Directed) — 30 items, mixed weights, directionality & labels');
+  }
+
+  async handleLoadDirectedSample() {
+    const ok = await this.confirmUnsavedChanges('load the Product Studio example');
+    if (!ok) return;
+    clearActiveHandle();
+    const dirDoc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME, 'average');
+    this.store.loadDocument(dirDoc, DIRECTED_SAMPLE_NAME, {
+      warmStart: true,
+      isDirty: false,
+      fitFn: (d, p) => this.fitForWarmStart(d, p),
+    });
+    this.onWhisper('Loaded Product Studio (12 items — mixed directional & labeled links)');
   }
 
   async handleLoadSample() {

@@ -4,6 +4,13 @@
 // dialogs.js, and session.js.
 
 import { APP_CONFIG, PHYSICS_DEFAULTS } from './config.js';
+import { getDirectedEdgeScore, getDirectedEdgeLabel, getEdgeScore } from './document.js';
+import {
+  GRAPH_FILTERS,
+  edgePassesFilters,
+  getActiveFilterIds,
+  getEdgeDisplayScore,
+} from './visuals.js';
 import {
   supportsInPlaceSaving,
   sanitizeProjectFilename,
@@ -88,6 +95,8 @@ export class ChromeController {
       fileExamplesSub: document.getElementById('file-examples-sub'),
       fileExamples: document.getElementById('file-examples'),
       fileExamplesMenu: document.getElementById('file-examples-menu'),
+      fileExKitchenDir: document.getElementById('file-ex-kitchen-dir'),
+      fileExDirected: document.getElementById('file-ex-directed'),
       fileExStarter: document.getElementById('file-ex-starter'),
       fileExSample: document.getElementById('file-ex-sample'),
       btnExport: document.getElementById('btn-export'),
@@ -112,8 +121,12 @@ export class ChromeController {
       chkNodes: document.getElementById('chk-nodes'),
       chkEdges: document.getElementById('chk-edges'),
       chkLabels: document.getElementById('chk-labels'),
-      chkPinnedOnly: document.getElementById('chk-pinned-only'),
-      lblPinnedOnly: document.getElementById('lbl-pinned-only'),
+      chkDirection: document.getElementById('chk-direction'),
+      btnFilters: document.getElementById('btn-filters'),
+      filtersMenu: document.getElementById('filters-menu'),
+      filtersList: document.getElementById('filters-list'),
+      filtersFoot: document.getElementById('filters-foot'),
+      filtersClear: document.getElementById('filters-clear'),
       btnUnpinAll: document.getElementById('btn-unpin-all'),
       btnFit: document.getElementById('btn-fit'),
       btnMute: document.getElementById('btn-mute'),
@@ -130,6 +143,8 @@ export class ChromeController {
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
+    this._filterRows = new Map();
+    this._buildFiltersMenu();
     this._syncPlatformLabels();
     this._bindToolbar();
     this._bindInlineTopRename();
@@ -138,6 +153,7 @@ export class ChromeController {
 
     this.store.subscribe(ev => this._onStoreEvent(ev));
     this._syncUIChrome();
+    this._syncFiltersUI();
     this._syncSettingsUI();
   }
 
@@ -228,7 +244,7 @@ export class ChromeController {
     }
 
     this._syncDocChrome();
-    if (type === 'load' || type === 'structure' || type === 'scores' || type === 'filter') {
+    if (type === 'load' || type === 'structure' || type === 'scores' || type === 'filter' || type === 'view') {
       this.scrubber.syncHistogram();
     }
     this.popover.sync();
@@ -271,13 +287,26 @@ export class ChromeController {
 
   _formatTopLinksHint(doc, nodeIdx) {
     const node = doc.nodes[nodeIdx];
-    const { edgeLower, edgeUpper } = doc.view;
+    const { edgeLower, edgeUpper, showDirection } = doc.view;
+    const dirOn = showDirection !== false;
     const mask = this.store.runtime.visibleMask;
     const top = [];
     for (const link of node.links) {
-      if (link.score <= 0 || link.score < edgeLower || link.score > edgeUpper) continue;
+      const proxy = { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
+      if (!edgePassesFilters(doc, proxy)) continue;
+      const eff = getEdgeDisplayScore(proxy, dirOn);
+      if (eff <= 0 || eff < edgeLower || eff > edgeUpper) continue;
       if (mask && !mask[link.target]) continue;
-      top.push(`${doc.nodes[link.target].label} ${link.score.toFixed(2)}`);
+      const targetName = doc.nodes[link.target].label;
+      if (dirOn && doc.hasDirectionalEdges) {
+        const outS = link.outScore ?? link.score;
+        const inS = link.inScore ?? link.score;
+        const arrow = Math.abs(outS - inS) <= 1e-4 ? '—' : (outS > inS ? '→' : '←');
+        const lbl = link.label || '';
+        top.push(lbl ? `${arrow} ${targetName} (${lbl})` : `${arrow} ${targetName} ${eff.toFixed(2)}`);
+      } else {
+        top.push(`${targetName} ${eff.toFixed(2)}`);
+      }
       if (top.length >= 3) break;
     }
     return top.length > 0 ? `  ·  strongest: ${top.join(', ')}` : '';
@@ -296,15 +325,35 @@ export class ChromeController {
     const stem = displayFileStem(this.store.fileName);
     document.title = `${stem} — ${APP_CONFIG.name}`;
 
+    // Show full untruncated pair relationship in top bar when hovering/editing a matrix cell
+    const ef = this.store.runtime.editorFocusIndex;
+    const ep = this.store.runtime.editorPairIndex;
+    if (!this._editingTopName && ef >= 0 && ep >= 0 && ef !== ep && ef < doc.nodes.length && ep < doc.nodes.length) {
+      const dirOn = doc.view.showDirection !== false;
+      const sc = dirOn ? getDirectedEdgeScore(doc, ef, ep) : getEdgeScore(doc, ef, ep);
+      const rev = getDirectedEdgeScore(doc, ep, ef);
+      const lbl = getDirectedEdgeLabel(doc, ef, ep);
+      const arrow = (!dirOn || Math.abs(sc - rev) <= 1e-4) ? '—' : '→';
+      const scorePart = sc > 0 ? ` (${Number(sc.toFixed(3))})` : ' (none)';
+      const lblPart = lbl ? `  ·  "${lbl}"` : '';
+      e.infoFilename.classList.add('hidden');
+      e.infoText.textContent = `${doc.nodes[ef].label} ${arrow} ${doc.nodes[ep].label}${scorePart}${lblPart}`;
+      return;
+    }
+
     const hoverIdx = this.store.runtime.hoveredIndex;
     if (!this._editingTopName && hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
       const node = doc.nodes[hoverIdx];
       const links = node.degree || 0;
+      const dirOn = doc.view.showDirection !== false;
+      const countText = dirOn && doc.hasDirectionalEdges
+        ? `${node.outDegree || 0} out · ${node.inDegree || 0} in`
+        : `${links} ${links === 1 ? 'link' : 'links'}`;
       const topPart = this._formatTopLinksHint(doc, hoverIdx);
       const pinVerb = node.locked ? 'unpin' : 'pin';
       e.infoFilename.classList.add('hidden');
       e.infoText.textContent =
-        `${node.label}  —  ${links} ${links === 1 ? 'link' : 'links'}${topPart}  ·  Dbl-click to ${pinVerb}`;
+        `${node.label}  —  ${countText}${topPart}  ·  Dbl-click to ${pinVerb}`;
       return;
     }
 
@@ -343,19 +392,89 @@ export class ChromeController {
     e.chkNodes.checked = v.showNodes;
     e.chkEdges.checked = v.showEdges;
     e.chkLabels.checked = v.showLabels;
+    if (e.chkDirection) e.chkDirection.checked = v.showDirection !== false;
 
     const hasPinned = this.store.model.pinned.length > 0;
-    e.chkPinnedOnly.disabled = !hasPinned;
-    e.chkPinnedOnly.checked = Boolean(v.pinnedOnly);
-    e.lblPinnedOnly.classList.toggle('disabled', !hasPinned);
-    e.lblPinnedOnly.title = hasPinned
-      ? 'Hide unpinned items on the map (I)'
-      : 'Pin at least one item to show pinned only (I)';
     e.btnUnpinAll.disabled = !hasPinned;
+    this._syncFiltersUI();
 
     document.body.classList.toggle('twilight', v.twilight);
     this.scrubber.sync();
     this._syncSettingsUI();
+  }
+
+  _buildFiltersMenu() {
+    const list = this.els.filtersList;
+    if (!list) return;
+    list.textContent = '';
+    this._filterRows.clear();
+
+    const groups = [
+      { scope: 'node', title: 'Items' },
+      { scope: 'edge', title: 'Links' },
+    ];
+    for (const group of groups) {
+      const items = GRAPH_FILTERS.filter(f => f.scope === group.scope);
+      if (items.length === 0) continue;
+      const hdr = document.createElement('div');
+      hdr.className = 'filters-section-label';
+      hdr.textContent = group.title;
+      list.appendChild(hdr);
+
+      for (const f of items) {
+        const lbl = document.createElement('label');
+        lbl.className = 'filter-option';
+        lbl.setAttribute('role', 'menuitemcheckbox');
+
+        const main = document.createElement('span');
+        main.className = 'filter-option-main';
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.dataset.filterId = f.id;
+        const txt = document.createElement('span');
+        txt.textContent = f.label;
+        main.append(chk, txt);
+        lbl.appendChild(main);
+
+        if (f.shortcut) {
+          const key = document.createElement('span');
+          key.className = 'menu-key';
+          key.textContent = f.shortcut;
+          lbl.appendChild(key);
+        }
+
+        chk.addEventListener('change', () => {
+          this.store.setFilter(f.id, chk.checked);
+        });
+        list.appendChild(lbl);
+        this._filterRows.set(f.id, { filter: f, labelEl: lbl, inputEl: chk });
+      }
+    }
+  }
+
+  _syncFiltersUI() {
+    const doc = this.store.doc;
+    const e = this.els;
+    if (!e.btnFilters) return;
+    const activeIds = doc ? getActiveFilterIds(doc) : [];
+    const count = activeIds.length;
+
+    e.btnFilters.disabled = !doc;
+    e.btnFilters.classList.toggle('active', count > 0);
+    e.btnFilters.textContent = count > 0 ? `Filters · ${count} ▾` : 'Filters ▾';
+    e.filtersFoot?.classList.toggle('hidden', count === 0);
+
+    for (const [id, row] of this._filterRows.entries()) {
+      const avail = Boolean(doc && row.filter.isAvailable(doc));
+      const checked = Boolean(doc && doc.view?.filters?.[id]);
+      row.inputEl.disabled = !avail;
+      row.inputEl.checked = checked;
+      row.labelEl.classList.toggle('disabled', !avail);
+      row.labelEl.setAttribute('aria-checked', checked ? 'true' : 'false');
+      row.labelEl.title = avail
+        ? `${row.filter.label}${row.filter.shortcut ? ` (${row.filter.shortcut})` : ''}`
+        : row.filter.disabledHint;
+    }
   }
 
   _syncSettingsUI() {
@@ -384,9 +503,11 @@ export class ChromeController {
     this.els.fileMenu.classList.add('hidden');
     this.els.fileExamplesMenu.classList.add('hidden');
     this.els.exportMenu.classList.add('hidden');
+    this.els.filtersMenu?.classList.add('hidden');
     this.els.btnFile.setAttribute('aria-expanded', 'false');
     this.els.fileExamples.setAttribute('aria-expanded', 'false');
     this.els.btnExport.setAttribute('aria-expanded', 'false');
+    this.els.btnFilters?.setAttribute('aria-expanded', 'false');
   }
 
   _toggleMenu(menuEl, btnEl) {
@@ -512,6 +633,8 @@ export class ChromeController {
       ev.stopPropagation();
       setExamplesOpen(e.fileExamplesMenu.classList.contains('hidden'));
     });
+    e.fileExKitchenDir?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadKitchenDirected(); });
+    e.fileExDirected?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadDirectedSample(); });
     e.fileExStarter.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadStarter(); });
     e.fileExSample.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadSample(); });
 
@@ -606,8 +729,24 @@ export class ChromeController {
     e.chkNodes.addEventListener('change', () => this.store.setView({ showNodes: e.chkNodes.checked }));
     e.chkEdges.addEventListener('change', () => this.store.setView({ showEdges: e.chkEdges.checked }));
     e.chkLabels.addEventListener('change', () => this.store.setView({ showLabels: e.chkLabels.checked }));
-    e.chkPinnedOnly.addEventListener('change', () => {
-      this.store.setView({ pinnedOnly: e.chkPinnedOnly.checked });
+    e.chkDirection?.addEventListener('change', () => {
+      const next = e.chkDirection.checked;
+      this.store.setView({ showDirection: next });
+      this.showWhisper(
+        next ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
+        { ms: 2200 }
+      );
+    });
+    e.btnFilters?.addEventListener('click', ev => {
+      ev.stopPropagation();
+      this._toggleMenu(e.filtersMenu, e.btnFilters);
+    });
+    e.filtersMenu?.addEventListener('click', ev => {
+      ev.stopPropagation();
+    });
+    e.filtersClear?.addEventListener('click', () => {
+      this.store.clearFilters();
+      this.showWhisper('Cleared all filters', { ms: 1600 });
     });
     e.btnUnpinAll.addEventListener('click', () => this.store.unpinAll());
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
@@ -685,7 +824,11 @@ export class ChromeController {
         const consume = () => { ev.preventDefault(); ev.stopPropagation(); };
         if (this.dialogs.handleEscape()) { consume(); return; }
         if (this.store.runtime.popoverNodeIndex !== -1) { consume(); this.popover.close({ commit: false }); return; }
-        if (!e.fileMenu.classList.contains('hidden') || !e.exportMenu.classList.contains('hidden')) {
+        if (
+          !e.fileMenu.classList.contains('hidden') ||
+          !e.exportMenu.classList.contains('hidden') ||
+          (e.filtersMenu && !e.filtersMenu.classList.contains('hidden'))
+        ) {
           consume();
           this._closeMenus();
           return;
@@ -784,9 +927,24 @@ export class ChromeController {
           ev.preventDefault();
           this.store.setView({ showLabels: !doc.view.showLabels });
           break;
+        case 'r':
+          ev.preventDefault();
+          {
+            const nextDir = doc.view.showDirection === false;
+            this.store.setView({ showDirection: nextDir });
+            this.showWhisper(
+              nextDir ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
+              { ms: 2200 }
+            );
+          }
+          break;
         case 'i':
           ev.preventDefault();
-          this.store.setView({ pinnedOnly: !doc.view.pinnedOnly });
+          this.store.setFilter('pinnedNodes');
+          break;
+        case 'f':
+          ev.preventDefault();
+          this.store.setFilter('directedLinks');
           break;
         case 'c':
           ev.preventDefault();

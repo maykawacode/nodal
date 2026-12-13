@@ -4,6 +4,8 @@
 import { PALETTE } from './config.js';
 import {
   NODE_LABEL_FONT_FAMILY,
+  edgePassesFilters,
+  getEdgeDisplayScore,
   getNodeDiameter,
   getNodeHex,
   getThemeVisuals,
@@ -82,19 +84,22 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
 
   // Two-pass edges matching CanvasRenderer z-order: neutral background first, highlighted on top
   const { edgeLower, edgeUpper, showEdges } = view;
+  const showDir = view.showDirection !== false;
   const edges = doc.activeEdges || doc.edges;
   const hiEdges = [];
 
   for (let k = 0; k < edges.length; k++) {
     const e = edges[k];
-    if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+    if (!edgePassesFilters(doc, e)) continue;
+    const dispScore = getEdgeDisplayScore(e, showDir);
+    if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
     if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
     const na = doc.nodes[e.i];
     const nb = doc.nodes[e.j];
     if (na.locked || nb.locked) {
       hiEdges.push(e);
     } else if (showEdges) {
-      const w = scoreToEdgeWeight(e.score);
+      const w = scoreToEdgeWeight(dispScore);
       lines.push(
         `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
         `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +

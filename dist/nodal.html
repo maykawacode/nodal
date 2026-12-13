@@ -398,6 +398,67 @@ button, input, select, textarea {
   width: 6px;
 }
 
+/* --- Bottom-Bar Dropup Filters Menu --- */
+
+.dropup-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  right: auto;
+  left: 0;
+  min-width: 204px;
+}
+.filters-menu {
+  padding: 6px;
+}
+.filters-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.filters-section-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fg-muted);
+  padding: 4px 6px 2px;
+}
+.filters-section-label:first-child { padding-top: 2px; }
+.filter-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--fg);
+  cursor: pointer;
+}
+.filter-option:hover:not(.disabled) { background: var(--hover); }
+.filter-option.disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.filter-option-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.filter-option input {
+  accent-color: var(--active-bg);
+  margin: 0;
+  cursor: pointer;
+}
+.filter-option.disabled input { cursor: default; }
+.filters-foot {
+  margin-top: 5px;
+  padding: 5px 6px 2px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* --- Bottom Control Bar --- */
 
 .bottom-bar {
@@ -421,11 +482,11 @@ button, input, select, textarea {
 
 .bottom-bar-inner {
   width: 100%;
-  max-width: 840px;
+  max-width: 890px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
 }
 
 .pill-group,
@@ -434,7 +495,7 @@ button, input, select, textarea {
   align-items: center;
 }
 .pill-group { gap: 6px; }
-.toggle-group { gap: 12px; }
+.toggle-group { gap: 10px; }
 
 .check-toggle {
   display: inline-flex;
@@ -594,6 +655,79 @@ button, input, select, textarea {
   flex-shrink: 0;
   background: var(--bg-surface);
   border-color: var(--border);
+}
+
+/* --- Relationship Formula Bar (inside expanded Score Table) --- */
+
+.formula-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.formula-pair-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.formula-pair {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.formula-pair.is-empty {
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+.formula-mode-badge {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--hover);
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.formula-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.formula-score {
+  width: 52px;
+  flex: 0 0 52px;
+  height: 23px;
+  padding: 0 5px;
+  text-align: center;
+  font-size: 11px;
+}
+.formula-label {
+  flex: 1;
+  min-width: 0;
+  height: 23px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+.formula-btn {
+  height: 23px;
+  min-width: 26px;
+  padding: 0 6px;
+  flex-shrink: 0;
+}
+.formula-btn.is-symmetric {
+  background: var(--hover);
+  color: var(--fg-muted);
 }
 
 .sidebar-table-wrap {
@@ -804,6 +938,7 @@ button, input, select, textarea {
 }
 
 .matrix-cell {
+  position: relative;
   width: 52px;
   height: 25px;
   background: var(--bg-cell);
@@ -819,6 +954,21 @@ button, input, select, textarea {
 .matrix-cell.is-cell-related .matrix-input { opacity: 1; }
 .matrix-cell.is-cell-related {
   box-shadow: inset 0 0 0 1.5px var(--accent-related);
+}
+.matrix-cell.is-cell-selected {
+  box-shadow: inset 0 0 0 1.5px var(--active-bg);
+}
+.matrix-cell.has-edge-label::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--fg);
+  opacity: 0.65;
+  pointer-events: none;
 }
 .matrix-cell.is-out-of-range .matrix-input { opacity: 0.32; }
 .matrix-cell.is-out-of-range .matrix-input:focus { opacity: 1; }
@@ -1270,6 +1420,8 @@ button, input, select, textarea {
           <div id="file-examples-sub" class="menu-sub">
             <button id="file-examples" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span>Example files</span><span class="menu-key">◂</span></button>
             <div id="file-examples-menu" class="dropdown-menu surface-card menu-sub-panel hidden" role="menu" aria-label="Example files">
+              <button id="file-ex-kitchen-dir" role="menuitem"><span>Kitchen Staples (Directed)</span><span class="menu-key">30</span></button>
+              <button id="file-ex-directed" role="menuitem"><span>Product Studio</span><span class="menu-key">12</span></button>
               <button id="file-ex-starter" role="menuitem"><span>Kitchen Staples</span><span class="menu-key">30</span></button>
               <button id="file-ex-sample" role="menuitem"><span>Shop</span><span class="menu-key">32</span></button>
             </div>
@@ -1302,6 +1454,18 @@ button, input, select, textarea {
     <div class="sidebar-head">
       <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
       <span id="inspector-count" class="inspector-count hidden"></span>
+    </div>
+    <div id="formula-bar" class="formula-bar hidden" aria-label="Relationship formula bar">
+      <div class="formula-pair-wrap">
+        <span id="formula-pair" class="formula-pair is-empty">Select a score cell to edit direction &amp; label</span>
+        <span id="formula-mode-badge" class="formula-mode-badge hidden">Simple</span>
+      </div>
+      <div class="formula-controls">
+        <input id="formula-score" class="field formula-score" type="text" inputmode="decimal" maxlength="6" placeholder="0.0" disabled aria-label="Selected link score" />
+        <input id="formula-label" class="field formula-label" type="text" maxlength="96" placeholder="Describe relationship…" disabled aria-label="Selected link label" />
+        <button id="formula-swap" class="btn btn-sm formula-btn" type="button" disabled title="Jump to reverse direction (B → A)">⇄</button>
+        <button id="formula-mirror" class="btn btn-sm formula-btn" type="button" disabled title="Mirror score to both directions (non-directional)">=</button>
+      </div>
     </div>
     <div id="sidebar-table-wrap" class="sidebar-table-wrap"></div>
   </aside>
@@ -1341,7 +1505,9 @@ button, input, select, textarea {
         <div><kbd>N</kbd> Toggle nodes</div>
         <div><kbd>E</kbd> Toggle links</div>
         <div><kbd>L</kbd> Toggle labels</div>
-        <div><kbd>I</kbd> Pinned only</div>
+        <div><kbd>R</kbd> Toggle direction</div>
+        <div><kbd>I</kbd> Filter: pinned</div>
+        <div><kbd>F</kbd> Filter: directed</div>
         <div><kbd>C</kbd> Toggle colors</div>
         <div><kbd>M</kbd> Uniform size</div>
         <div><kbd>V</kbd> Twilight mode</div>
@@ -1384,7 +1550,16 @@ button, input, select, textarea {
         <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Nodes</label>
         <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
         <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
-        <label id="lbl-pinned-only" class="check-toggle disabled" title="Pin at least one item to show pinned only (I)"><input id="chk-pinned-only" type="checkbox" disabled /> Pinned Only</label>
+        <label class="check-toggle" title="Show directionality gradients &amp; chevrons (uncheck for Simple averaged view) (R)"><input id="chk-direction" type="checkbox" checked /> Direction</label>
+        <div class="dropdown dropup">
+          <button id="btn-filters" class="btn btn-sm" type="button" aria-haspopup="menu" aria-expanded="false" title="Filter visible items and links">Filters ▾</button>
+          <div id="filters-menu" class="dropdown-menu dropup-menu surface-card filters-menu hidden" role="menu" aria-label="Filters">
+            <div id="filters-list" class="filters-list"></div>
+            <div id="filters-foot" class="filters-foot hidden">
+              <button id="filters-clear" class="btn-link" type="button">Clear filters</button>
+            </div>
+          </div>
+        </div>
         <button id="btn-unpin-all" class="btn btn-sm" type="button" disabled title="Unpin all pinned items">Unpin all</button>
       </div>
 
@@ -1547,21 +1722,22 @@ const NODE_COLOR_SWATCHES = [
   '#ABA69E', // warm stone
 ];
 
-// Physics & visual encoding constants matching Toxiclibs Verlet defaults
+// Physics & visual encoding constants (tuned for spacious directional & labeled maps)
 const PHYSICS_DEFAULTS = {
   drag: 0.5,
   alphaDecay: 0.982,
   alphaMin: 0.01,
-  minLen: 65,
+  minLen: 40,
   baseMaxLen: 240,
   lenPerNode: 14,
-  activeStiffness: 0.01,
-  zeroStiffness: 0.001,
+  springStretch: 2.5,
+  activeStiffness: 0.03,
+  zeroStiffness: 0.0046,
   zeroLenMultiplier: 1.5,
   minNodeSize: 12,
   maxNodeSize: 120,
-  minEdgeWeight: 0.8,
-  maxEdgeWeight: 10,
+  minEdgeWeight: 1,
+  maxEdgeWeight: 14,
 };
 
 // === visuals.js ===
@@ -1665,15 +1841,283 @@ function getNodeDiameter(node, view) {
 }
 
 /**
- * Map a normalized relationship score in [0, 1] to stroke width.
+ * Map a normalized relationship score in [0, 1] to stroke width using
+ * tunable min/max bounds and non-linear curve exponent (1.0 = linear, >1 = emphasizes strong links).
  */
 function scoreToEdgeWeight(score) {
-  const { minEdgeWeight, maxEdgeWeight } = PHYSICS_DEFAULTS;
-  return minEdgeWeight + score * (maxEdgeWeight - minEdgeWeight);
+  const s = Math.max(0, Math.min(1, Number(score) || 0));
+  const minW = Number.isFinite(EDGE_VISUAL_CONFIG.minEdgeWeight)
+    ? EDGE_VISUAL_CONFIG.minEdgeWeight
+    : PHYSICS_DEFAULTS.minEdgeWeight;
+  const maxW = Number.isFinite(EDGE_VISUAL_CONFIG.maxEdgeWeight)
+    ? EDGE_VISUAL_CONFIG.maxEdgeWeight
+    : PHYSICS_DEFAULTS.maxEdgeWeight;
+  const gamma = Number.isFinite(EDGE_VISUAL_CONFIG.edgeWeightCurve)
+    ? Math.max(0.25, EDGE_VISUAL_CONFIG.edgeWeightCurve)
+    : 1.0;
+  return minW + Math.pow(s, gamma) * (maxW - minW);
 }
 
 const NODE_LABEL_FONT_FAMILY =
   '"SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace';
+
+// Runtime-tunable edge directionality & label visual config (tweaked live via dev-edge-panel.js)
+// Separate link color scheme (default neutral gray):
+// - Non-directional edges & the strong (emitter) side of directional edges share default sat/alpha
+// - The weaker side of directional edges drops saturation and alpha proportionally
+// - A very small chevron sits at the weak side pointing toward the weaker node
+// - Hover / focus maximizes saturation and contrast for all edges of the focused node
+const EDGE_VISUAL_CONFIG = {
+  gradientPolarity: 'source',      // 'source' (strong = emitter A for A->B) | 'target' (strong = B)
+  directionalWidthMode: 'average', // 'average' | 'max'
+
+  // Relative edge weight scaling (score -> stroke width & optional score-based alpha)
+  minEdgeWeight: PHYSICS_DEFAULTS.minEdgeWeight,
+  maxEdgeWeight: PHYSICS_DEFAULTS.maxEdgeWeight,
+  edgeWeightCurve: 1.1,            // 1.0 = linear; >1 separates weak vs strong links
+  edgeScoreAlpha: 0,               // 0 = uniform resting alpha; >0 fades weaker-value links softly
+
+  // Separate link color scheme (resting links)
+  linkColorLight: '#7D7A74',
+  linkColorTwilight: '#A6A29A',
+  focusColorMode: 'node',          // 'node' (focused node color) | 'link' (same link color scheme)
+
+  // Default (non-directional & stronger/emitter side of directional edges)
+  defaultSat: 0.88,
+  defaultAlphaLight: 0.42,
+  defaultAlphaTwilight: 0.4,
+
+  // Weaker side of directional edges (lower saturation & alpha)
+  weakSat: 0.08,
+  weakAlpha: 0.08,
+
+  // Focused / hovered node edges (maximized saturation & alpha)
+  focusSat: 1,
+  focusAlpha: 0.9,
+  focusContrastBoost: 0.14,
+
+  // Very small open chevron at the weak side pointing toward the weaker node
+  // Width always bridges the edge's link weight (with a tiny floor for hairline links)
+  chevronWidthScale: 1,            // multiplier on link weight (1.0 = exact link width)
+  chevronMinSpan: 6,               // minimum total width in screen px for hairline links
+  chevronAngleDeg: 38,             // half-angle of open chevron
+  chevronGap: 5,                   // clearance from target node rim (screen px)
+  chevronWidth: 1.4,               // chevron stroke width in screen px
+
+  // Physics coupling (default 'average' = pure zero-jolt with Simple View)
+  physicsCoupling: 'average',      // 'average' | 'max'
+
+  // Edge labels (singular per pair, rotated along edge)
+  edgeLabelVisibility: 'auto',     // 'auto' | 'focus' | 'all' | 'off'
+  edgeLabelAutoMax: 28,
+  edgeLabelMaxChars: 20,
+  edgeLabelTruncate: 'end',        // 'end' ("supplies raw…") | 'middle' ("supplies r…al to")
+  edgeLabelAlign: 'edge',          // 'edge' (rotated along link, upright) | 'horizontal'
+  edgeLabelOffset: 0,              // perpendicular screen px offset above edge (0 = centered on link)
+  edgeLabelFontSize: 10,
+  edgeLabelBackdrop: 'halo',       // 'halo' | 'pill' | 'none'
+  edgeLabelMinSpanPx: 42,
+};
+
+/**
+ * Declarative registry of composable map filters (node-scoped and edge-scoped).
+ * Adding a new filter later only requires registering an entry here — the Filter UI,
+ * active-count badge, auto-clearing invariants, Canvas, Histogram, Sidebar, and SVG
+ * all pick it up automatically.
+ */
+const GRAPH_FILTERS = [
+  {
+    id: 'pinnedNodes',
+    scope: 'node',
+    label: 'Pinned items',
+    shortcut: 'I',
+    isAvailable: doc => Boolean(doc && doc.nodes.some(node => node.locked)),
+    disabledHint: 'Pin at least one item first',
+    matchNode: node => Boolean(node.locked),
+  },
+  {
+    id: 'directedLinks',
+    scope: 'edge',
+    label: 'Directed links',
+    shortcut: 'F',
+    isAvailable: doc => Boolean(doc && doc.hasDirectionalEdges),
+    disabledHint: 'No directional links in this map',
+    matchEdge: edge => isDirectionalEdge(edge),
+  },
+];
+
+/**
+ * Return a fresh default filter-state map ({ [filterId]: false }).
+ */
+function defaultFilterState() {
+  const out = {};
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    out[GRAPH_FILTERS[i].id] = false;
+  }
+  return out;
+}
+
+/**
+ * Return array of currently active filter IDs for doc.
+ */
+function getActiveFilterIds(doc) {
+  const filters = doc?.view?.filters;
+  if (!filters) return [];
+  const active = [];
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    const id = GRAPH_FILTERS[i].id;
+    if (filters[id]) active.push(id);
+  }
+  return active;
+}
+
+/**
+ * Return true when at least one node-scope filter is active on doc.
+ */
+function hasActiveNodeFilter(doc) {
+  const filters = doc?.view?.filters;
+  if (doc?.view?.pinnedOnly && Array.isArray(doc.nodes) && doc.nodes.some(n => n.locked)) {
+    return true;
+  }
+  if (!filters) return false;
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    const f = GRAPH_FILTERS[i];
+    if (f.scope === 'node' && filters[f.id]) return true;
+  }
+  return false;
+}
+
+/**
+ * Evaluate all active node-scope filters for a single node.
+ */
+function nodePassesFilters(doc, node, idx = -1) {
+  const filters = doc?.view?.filters;
+  if (doc?.view?.pinnedOnly && Array.isArray(doc.nodes) && doc.nodes.some(n => n.locked) && !node.locked) {
+    return false;
+  }
+  if (!filters) return true;
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    const f = GRAPH_FILTERS[i];
+    if (f.scope === 'node' && filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Evaluate all active edge-scope filters for a single edge (independent of strength range).
+ */
+function edgePassesFilters(doc, edge) {
+  const filters = doc?.view?.filters;
+  if (!filters) return true;
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    const f = GRAPH_FILTERS[i];
+    if (f.scope === 'edge' && filters[f.id] && f.matchEdge && !f.matchEdge(edge, doc)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Return true when an edge has genuinely asymmetric directional scores (ab != ba).
+ */
+function isDirectionalEdge(edge) {
+  if (!edge) return false;
+  const ab = Number.isFinite(edge.ab) ? edge.ab : edge.score;
+  const ba = Number.isFinite(edge.ba) ? edge.ba : edge.score;
+  return Math.abs(ab - ba) > 1e-4;
+}
+
+/**
+ * Effective edge score for filtering & width:
+ * - Simple View (showDirection === false): averaged pair score
+ * - Directional View (showDirection === true): max(ab, ba) (or average if configured)
+ */
+function getEdgeDisplayScore(edge, showDirection = true) {
+  if (!edge) return 0;
+  if (!showDirection) return edge.score || 0;
+  const ab = Number.isFinite(edge.ab) ? edge.ab : edge.score;
+  const ba = Number.isFinite(edge.ba) ? edge.ba : edge.score;
+  if (EDGE_VISUAL_CONFIG.directionalWidthMode === 'average') {
+    return (ab + ba) * 0.5;
+  }
+  return Math.max(ab, ba);
+}
+
+/**
+ * Compress a free-text relationship label cleanly with either end ellipsis
+ * ("supplies raw…") or macOS-style middle ellipsis ("supplies r…al to").
+ */
+function truncateEdgeLabel(
+  text,
+  maxChars = EDGE_VISUAL_CONFIG.edgeLabelMaxChars,
+  mode = EDGE_VISUAL_CONFIG.edgeLabelTruncate
+) {
+  const clean = String(text ?? '').trim();
+  if (!clean) return '';
+  const limit = Math.max(6, Math.round(maxChars || 20));
+  if (clean.length <= limit) return clean;
+  if (mode === 'middle') {
+    const budget = limit - 1;
+    const head = Math.max(3, Math.ceil(budget * 0.58));
+    const tail = Math.max(2, budget - head);
+    return `${clean.slice(0, head).trimEnd()}…${clean.slice(clean.length - tail).trimStart()}`;
+  }
+  return `${clean.slice(0, limit - 1).trimEnd()}…`;
+}
+
+/**
+ * Return the singular relationship label for pair (i, j) regardless of node inspection.
+ */
+function resolveEdgeDisplayLabel(edge) {
+  if (!edge) return '';
+  return typeof edge.label === 'string' ? edge.label : '';
+}
+
+/**
+ * Compute visible rim-to-rim segment between two node circles (zero GC when out is provided).
+ */
+function computeRimSegment(xA, yA, rA, xB, yB, rB, out = {}) {
+  const dx = xB - xA;
+  const dy = yB - yA;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= 1e-4) {
+    out.rimAx = xA;
+    out.rimAy = yA;
+    out.rimBx = xB;
+    out.rimBy = yB;
+    out.midX = xA;
+    out.midY = yA;
+    out.span = 0;
+    out.dist = 0;
+    return out;
+  }
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const span = dist - rA - rB;
+  if (span <= 0) {
+    out.rimAx = xA;
+    out.rimAy = yA;
+    out.rimBx = xB;
+    out.rimBy = yB;
+    out.midX = (xA + xB) * 0.5;
+    out.midY = (yA + yB) * 0.5;
+    out.span = 0;
+    out.dist = dist;
+    return out;
+  }
+  out.rimAx = xA + ux * rA;
+  out.rimAy = yA + uy * rA;
+  out.rimBx = xB - ux * rB;
+  out.rimBy = yB - uy * rB;
+  out.midX = (out.rimAx + out.rimBx) * 0.5;
+  out.midY = (out.rimAy + out.rimBy) * 0.5;
+  out.span = span;
+  out.dist = dist;
+  return out;
+}
 
 const LIGHT_THEME_VISUALS = {
   // Edges
@@ -1750,7 +2194,8 @@ function fillFocusKeepMask(doc, focusIndices, outMask = null) {
   mask.fill(0, 0, n);
   if (!doc || n === 0) return mask;
 
-  const { edgeLower, edgeUpper } = doc.view;
+  const { edgeLower, edgeUpper, showDirection } = doc.view;
+  const dirOn = showDirection !== false;
   for (let k = 0; k < focusIndices.length; k++) {
     const idx = focusIndices[k];
     if (idx < 0 || idx >= n) continue;
@@ -1758,7 +2203,10 @@ function fillFocusKeepMask(doc, focusIndices, outMask = null) {
     const links = doc.nodes[idx].links || [];
     for (let i = 0; i < links.length; i++) {
       const l = links[i];
-      if (l.score > 0 && l.score >= edgeLower && l.score <= edgeUpper) {
+      const proxy = { score: l.score, ab: l.outScore, ba: l.inScore, label: l.label };
+      if (!edgePassesFilters(doc, proxy)) continue;
+      const eff = getEdgeDisplayScore(proxy, dirOn);
+      if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
         mask[l.target] = 1;
       }
     }
@@ -1815,6 +2263,290 @@ const BLANK_TEMPLATE_CSV = [
 // Bundled larger example extracted from Project Demo/Shop.xlsx (32 workshop activities)
 const SAMPLE_DATASET_NAME = "Shop.csv";
 const SAMPLE_DATASET_CSV = "to what degree are these activities similar?,lay out plans,modify plans,confirm plans,measure materials,identify materials,cut materials,assemble parts,confirm assembly,prototype parts,secure parts,clean tools,adjust tools,clean up debris,finish parts,recycle waste material,store materials,store finished pieces,store prototypes,store tools,train workers,manage workers,assign workers to projects,prototype projects,refine projects,confirm project completion,review projects,store volatiles,store fasteners,locate fasteners,replenish fasteners,replenish materials,test tools\nlay out plans,0.76,0.76,0.51,0.26,0.01,0.51,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nmodify plans,0.76,0.76,0.76,0.26,0.26,0.51,0.51,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.51,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nconfirm plans,0.51,0.76,0.76,0.51,0.51,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nmeasure materials,0.26,0.26,0.51,0.76,0.51,0.76,0.51,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nidentify materials,0.01,0.26,0.51,0.51,0.76,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01\ncut materials,0.51,0.51,0.01,0.76,0.26,0.76,0.26,0.01,0.26,0.01,0.01,0.01,0.26,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nassemble parts,0.01,0.51,0.01,0.51,0.01,0.26,0.76,0.76,0.51,0.51,0.01,0.01,0.01,0.51,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.51,0.01,0.01,0.01,0.26,0.01,0.01,0.01\nconfirm assembly,0.26,0.51,0.26,0.26,0.01,0.01,0.76,0.76,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01\nprototype parts,0.01,0.26,0.26,0.26,0.26,0.26,0.51,0.51,0.76,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nsecure parts,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.76,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.51,0.01,0.01,0.01\nclean tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.26,0.51,0.01,0.26,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26\nadjust tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76\nclean up debris,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.51,0.01,0.76,0.01,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01\nfinish parts,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.26,0.26,0.01,0.01,0.01,0.76,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nrecycle waste material,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.76,0.01,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01\nstore materials,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.26,0.76,0.76,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.01,0.51,0.01\nstore finished pieces,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.76,0.76,0.76,0.51,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.26,0.26,0.01,0.01,0.01,0.01\nstore prototypes,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.76,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.01,0.01,0.01,0.01\nstore tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.01,0.01,0.76,0.51,0.26,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.01,0.01,0.26\ntrain workers,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.26,0.01,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.76,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nmanage workers,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nassign workers to projects,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.76,0.26,0.01,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01\nprototype projects,0.51,0.26,0.26,0.01,0.01,0.01,0.26,0.01,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.51,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nrefine projects,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01\nconfirm project completion,0.01,0.01,0.26,0.01,0.01,0.01,0.51,0.51,0.01,0.26,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.26,0.51,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01\nreview projects,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.51,0.01,0.01,0.01,0.51,0.26,0.51,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01\nstore volatiles,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.51,0.01,0.01,0.01,0.01\nstore fasteners,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.51,0.01,0.01\nlocate fasteners,0.01,0.01,0.01,0.01,0.26,0.01,0.26,0.01,0.01,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.01,0.01\nreplenish fasteners,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.76,0.51,0.01\nreplenish materials,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.01\ntest tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76\n";
+
+// Bundled 30-item experimental dataset built on Kitchen Staples with a full range
+// of edge weights (0.15-0.95), mixed directionality (one-way, asymmetric two-way,
+// and non-directional symmetric pairs), and selective singular relationship labels.
+const KITCHEN_DIRECTED_NAME = "Kitchen Staples (Directed).csv";
+const KITCHEN_DIRECTED_CSV = [
+  "From,To,Score,Label",
+  // Breakfast & coffee cluster
+  "Milk,Espresso,0.9,softens dark roast",
+  "Espresso,Milk,0.35,",
+  "Sugar,Espresso,0.65,cuts bitterness",
+  "Espresso,Sugar,0.15,",
+  "Cinnamon,Espresso,0.4,warm spice accent",
+  "Vanilla,Espresso,0.45,",
+  "Honey,Espresso,0.3,light floral sweet",
+  "Oats,Espresso,0.2,",
+  "Espresso,Oats,0.2,",
+  "Milk,Oats,0.85,hydrates rolled grain",
+  "Oats,Milk,0.45,",
+  "Honey,Oats,0.85,sweetens warm bowl",
+  "Oats,Honey,0.2,",
+  "Yogurt,Oats,0.8,overnight soak base",
+  "Oats,Yogurt,0.8,overnight soak base",
+  "Berries,Oats,0.85,",
+  "Oats,Berries,0.85,",
+  "Cinnamon,Oats,0.75,warms morning bowl",
+  "Sugar,Oats,0.45,",
+  "Butter,Oats,0.4,",
+  "Oats,Butter,0.4,",
+  "Honey,Yogurt,0.9,balances tangy base",
+  "Yogurt,Honey,0.3,",
+  "Berries,Yogurt,0.92,bright fruit pairing",
+  "Yogurt,Berries,0.92,bright fruit pairing",
+  "Milk,Yogurt,0.65,ferments into culture",
+  "Yogurt,Milk,0.2,",
+  "Vanilla,Yogurt,0.5,",
+  "Lemon,Yogurt,0.4,sharpens creaminess",
+  "Honey,Berries,0.7,",
+  "Berries,Honey,0.3,",
+  "Sugar,Berries,0.65,macerates fresh fruit",
+  "Lemon,Berries,0.6,lifts natural acidity",
+  "Vanilla,Berries,0.5,",
+  "Berries,Flour,0.35,",
+  "Flour,Berries,0.35,",
+  "Milk,Honey,0.5,",
+  "Honey,Milk,0.5,",
+  "Cinnamon,Honey,0.6,",
+  "Honey,Cinnamon,0.6,",
+  // Baking cluster
+  "Flour,Butter,0.92,pastry and roux base",
+  "Butter,Flour,0.92,pastry and roux base",
+  "Eggs,Flour,0.9,binds baked structure",
+  "Flour,Eggs,0.5,",
+  "Sugar,Flour,0.88,",
+  "Flour,Sugar,0.88,",
+  "Milk,Flour,0.6,hydrates batter",
+  "Flour,Milk,0.25,",
+  "Cinnamon,Flour,0.55,",
+  "Vanilla,Flour,0.6,",
+  "Salt,Flour,0.65,tightens gluten network",
+  "Flour,Salt,0.15,",
+  "Flour,Sourdough,0.85,feeds starter culture",
+  "Sourdough,Flour,0.3,",
+  "Flour,Pasta,0.6,fresh dough base",
+  "Pasta,Flour,0.25,",
+  "Butter,Eggs,0.85,enriches soft scramble",
+  "Eggs,Butter,0.85,enriches soft scramble",
+  "Butter,Sugar,0.88,creams airy batter",
+  "Sugar,Butter,0.88,creams airy batter",
+  "Butter,Milk,0.7,",
+  "Milk,Butter,0.7,",
+  "Cinnamon,Butter,0.55,",
+  "Vanilla,Butter,0.65,",
+  "Butter,Sourdough,0.9,melts into warm crust",
+  "Butter,Potatoes,0.85,finishes whipped mash",
+  "Potatoes,Butter,0.25,",
+  "Butter,Pasta,0.65,",
+  "Pasta,Butter,0.3,",
+  "Salt,Butter,0.75,",
+  "Butter,Salt,0.75,",
+  "Garlic,Butter,0.7,compound herb spread",
+  "Butter,Garlic,0.35,",
+  "Rosemary,Butter,0.5,",
+  "Lemon,Butter,0.55,pan sauce emulsion",
+  "Butter,Lemon,0.55,pan sauce emulsion",
+  "Honey,Butter,0.45,",
+  "Butter,Honey,0.45,",
+  "Eggs,Sugar,0.82,whips glossy meringue",
+  "Sugar,Eggs,0.82,whips glossy meringue",
+  "Milk,Eggs,0.65,",
+  "Eggs,Milk,0.65,",
+  "Vanilla,Eggs,0.65,",
+  "Eggs,Pasta,0.65,",
+  "Pasta,Eggs,0.3,",
+  "Eggs,Sourdough,0.65,",
+  "Sourdough,Eggs,0.65,",
+  "Salt,Eggs,0.6,",
+  "Black Pepper,Eggs,0.55,",
+  "Eggs,Rice,0.45,",
+  "Rice,Eggs,0.45,",
+  "Scallions,Eggs,0.5,",
+  "Cinnamon,Sugar,0.88,spiced sweet coating",
+  "Sugar,Cinnamon,0.88,spiced sweet coating",
+  "Vanilla,Sugar,0.85,aromatizes sweet base",
+  "Sugar,Vanilla,0.2,",
+  "Cinnamon,Vanilla,0.8,",
+  "Vanilla,Cinnamon,0.8,",
+  "Milk,Sugar,0.5,",
+  "Sugar,Milk,0.5,",
+  "Milk,Vanilla,0.55,",
+  "Vanilla,Milk,0.55,",
+  "Lemon,Sugar,0.55,",
+  "Sugar,Lemon,0.55,",
+  // Mediterranean & savory cluster
+  "Olive Oil,Garlic,0.95,classic aromatic base",
+  "Garlic,Olive Oil,0.95,classic aromatic base",
+  "Olive Oil,Tomatoes,0.88,",
+  "Tomatoes,Olive Oil,0.88,",
+  "Olive Oil,Basil,0.82,pesto oil carrier",
+  "Basil,Olive Oil,0.45,",
+  "Olive Oil,Pasta,0.8,",
+  "Pasta,Olive Oil,0.4,",
+  "Olive Oil,Parmesan,0.65,",
+  "Parmesan,Olive Oil,0.65,",
+  "Olive Oil,Sourdough,0.75,dipping and toasting",
+  "Sourdough,Olive Oil,0.2,",
+  "Olive Oil,Onion,0.8,sweats aromatics gently",
+  "Onion,Olive Oil,0.35,",
+  "Olive Oil,Salt,0.82,",
+  "Salt,Olive Oil,0.82,",
+  "Olive Oil,Black Pepper,0.75,",
+  "Black Pepper,Olive Oil,0.75,",
+  "Olive Oil,Potatoes,0.72,crisps roasted edges",
+  "Potatoes,Olive Oil,0.2,",
+  "Olive Oil,Rosemary,0.85,",
+  "Rosemary,Olive Oil,0.85,",
+  "Lemon,Olive Oil,0.82,emulsifies vinaigrette",
+  "Olive Oil,Lemon,0.82,emulsifies vinaigrette",
+  "Garlic,Tomatoes,0.88,",
+  "Tomatoes,Garlic,0.88,",
+  "Garlic,Basil,0.72,",
+  "Basil,Garlic,0.72,",
+  "Garlic,Pasta,0.82,aromatizes pan sauce",
+  "Pasta,Garlic,0.25,",
+  "Garlic,Parmesan,0.7,",
+  "Parmesan,Garlic,0.7,",
+  "Garlic,Sourdough,0.65,rubbed on warm toast",
+  "Garlic,Onion,0.92,universal mirepoix duo",
+  "Onion,Garlic,0.92,universal mirepoix duo",
+  "Salt,Garlic,0.72,",
+  "Garlic,Salt,0.72,",
+  "Black Pepper,Garlic,0.68,",
+  "Garlic,Black Pepper,0.68,",
+  "Garlic,Potatoes,0.7,",
+  "Potatoes,Garlic,0.25,",
+  "Garlic,Rosemary,0.78,",
+  "Rosemary,Garlic,0.78,",
+  "Lemon,Garlic,0.6,",
+  "Garlic,Lemon,0.6,",
+  "Basil,Tomatoes,0.95,lifts sweet acidity",
+  "Tomatoes,Basil,0.4,",
+  "Tomatoes,Pasta,0.92,coats and binds strands",
+  "Pasta,Tomatoes,0.4,",
+  "Parmesan,Tomatoes,0.8,",
+  "Tomatoes,Parmesan,0.25,",
+  "Tomatoes,Sourdough,0.55,",
+  "Sourdough,Tomatoes,0.55,",
+  "Onion,Tomatoes,0.8,",
+  "Tomatoes,Onion,0.8,",
+  "Salt,Tomatoes,0.75,draws out bright juice",
+  "Black Pepper,Tomatoes,0.6,",
+  "Basil,Pasta,0.85,",
+  "Pasta,Basil,0.35,",
+  "Basil,Parmesan,0.78,",
+  "Parmesan,Basil,0.78,",
+  "Lemon,Basil,0.4,",
+  "Parmesan,Pasta,0.94,finishes savory dish",
+  "Pasta,Parmesan,0.3,",
+  "Salt,Pasta,0.7,seasons boiling water",
+  "Black Pepper,Pasta,0.7,",
+  "Pasta,Black Pepper,0.2,",
+  "Black Pepper,Parmesan,0.78,cacio e pepe core",
+  "Parmesan,Black Pepper,0.78,cacio e pepe core",
+  "Parmesan,Butter,0.55,",
+  "Butter,Parmesan,0.55,",
+  "Parmesan,Eggs,0.45,",
+  "Eggs,Parmesan,0.45,",
+  "Parmesan,Potatoes,0.4,",
+  "Parmesan,Sourdough,0.35,",
+  "Honey,Sourdough,0.45,",
+  "Salt,Sourdough,0.65,",
+  "Rosemary,Sourdough,0.62,scents focaccia crust",
+  "Salt,Black Pepper,0.95,universal seasoning pair",
+  "Black Pepper,Salt,0.95,universal seasoning pair",
+  "Salt,Onion,0.7,",
+  "Onion,Salt,0.7,",
+  "Black Pepper,Onion,0.65,",
+  "Onion,Black Pepper,0.65,",
+  "Onion,Potatoes,0.78,",
+  "Potatoes,Onion,0.78,",
+  "Rosemary,Onion,0.55,",
+  "Salt,Potatoes,0.85,",
+  "Black Pepper,Potatoes,0.8,",
+  "Rosemary,Potatoes,0.88,infuses roasted starch",
+  "Milk,Potatoes,0.35,",
+  "Potatoes,Milk,0.35,",
+  "Salt,Rosemary,0.65,",
+  "Black Pepper,Rosemary,0.55,",
+  "Lemon,Rosemary,0.5,",
+  "Rosemary,Lemon,0.5,",
+  "Salt,Lemon,0.6,",
+  "Lemon,Salt,0.6,",
+  "Black Pepper,Lemon,0.5,",
+  // East Asian aromatics & bridge links
+  "Garlic,Ginger,0.82,stir-fry aromatic base",
+  "Ginger,Garlic,0.82,stir-fry aromatic base",
+  "Soy Sauce,Garlic,0.78,",
+  "Garlic,Soy Sauce,0.78,",
+  "Sesame Oil,Garlic,0.7,",
+  "Garlic,Sesame Oil,0.7,",
+  "Scallions,Garlic,0.75,",
+  "Garlic,Scallions,0.75,",
+  "Ginger,Soy Sauce,0.88,",
+  "Soy Sauce,Ginger,0.45,",
+  "Ginger,Rice,0.65,",
+  "Ginger,Sesame Oil,0.82,",
+  "Sesame Oil,Ginger,0.82,",
+  "Ginger,Scallions,0.86,poaching aromatic duo",
+  "Scallions,Ginger,0.86,poaching aromatic duo",
+  "Ginger,Onion,0.6,",
+  "Onion,Ginger,0.6,",
+  "Honey,Ginger,0.65,soothing tea infusion",
+  "Ginger,Honey,0.65,soothing tea infusion",
+  "Lemon,Ginger,0.72,",
+  "Ginger,Lemon,0.72,",
+  "Soy Sauce,Rice,0.9,seasons steamed grain",
+  "Rice,Soy Sauce,0.2,",
+  "Soy Sauce,Sesame Oil,0.92,umami finishing pair",
+  "Sesame Oil,Soy Sauce,0.92,umami finishing pair",
+  "Scallions,Soy Sauce,0.88,",
+  "Soy Sauce,Scallions,0.88,",
+  "Honey,Soy Sauce,0.45,glazes savory heat",
+  "Soy Sauce,Honey,0.15,",
+  "Soy Sauce,Onion,0.5,",
+  "Onion,Soy Sauce,0.5,",
+  "Sesame Oil,Rice,0.78,fragrant oil drizzle",
+  "Scallions,Rice,0.82,garnishes warm bowl",
+  "Salt,Rice,0.45,",
+  "Onion,Rice,0.45,",
+  "Rice,Onion,0.45,",
+  "Sesame Oil,Scallions,0.9,",
+  "Scallions,Sesame Oil,0.9,",
+  "Scallions,Onion,0.65,",
+  "Onion,Scallions,0.65,",
+].join("\n") + "\n";
+
+// Bundled 12-item mixed directional, non-directional, and labeled example for UI experimentation
+const DIRECTED_SAMPLE_NAME = "Product Studio.csv";
+const DIRECTED_SAMPLE_CSV = [
+  "From,To,Score,Label",
+  "Product Strategy,User Research,0.85,frames inquiry scope",
+  "User Research,Design Brief,0.95,defines core user needs",
+  "Design Brief,Concept Sketch,0.9,guides early exploration",
+  "Concept Sketch,Prototype,0.8,rapid visual iteration",
+  "Prototype,Concept Sketch,0.8,rapid visual iteration",
+  "Prototype,Usability Test,0.95,validates interaction flow",
+  "Usability Test,Prototype,0.45,surfaces friction points",
+  "Usability Test,Design Brief,0.4,refines assumptions",
+  "Design System,Prototype,0.75,supplies UI tokens",
+  "Design System,Engineering,0.9,shared component spec",
+  "Engineering,Design System,0.9,shared component spec",
+  "Prototype,Engineering,0.85,specifies target behavior",
+  "Engineering,QA Review,0.9,delivers release build",
+  "QA Review,Engineering,0.5,reports blocking defects",
+  "QA Review,Launch,0.85,clears ship gate",
+  "Launch,Analytics,0.9,generates usage telemetry",
+  "Launch,Support,0.7,triggers customer questions",
+  "Analytics,Product Strategy,0.8,informs next roadmap cycle",
+  "Support,User Research,0.6,flags recurring pain points",
+  "Support,Engineering,0.45,escalates live bugs",
+  "Product Strategy,Design Brief,0.7,",
+  "Design Brief,Product Strategy,0.7,",
+  "Analytics,Usability Test,0.35,",
+].join("\n") + "\n";
 
 // === csv.js ===
 // Zero-dependency CSV / TSV matrix parser & serializer.
@@ -1910,8 +2642,9 @@ function resolveCellScore(raw, scaleFactor = 1) {
 const SUMMARY_ROW_LABEL_RE = /^(total|totals|sum|sums|average|avg|mean|median|count|notes?|source|summary)$/i;
 
 /**
- * Detect whether a 2D grid represents a 2- or 3-column edge list
- * (e.g., [Source, Target] or [Source, Target, Score]) rather than a square matrix.
+ * Detect whether a 2D grid represents a 2-, 3-, or 4-column edge list
+ * (e.g., [Source, Target], [Source, Target, Score], or [Source, Target, Score, Label])
+ * rather than a square matrix.
  */
 function isEdgeListGrid(rows) {
   if (!Array.isArray(rows) || rows.length < 2) return false;
@@ -1923,22 +2656,56 @@ function isEdgeListGrid(rows) {
     return w;
   });
   const maxWidth = Math.max(...widths);
-  if (maxWidth < 2 || maxWidth > 3) return false;
+  if (maxWidth < 2 || maxWidth > 4) return false;
 
-  // If 3 columns and >= 3 rows, make sure it isn't a valid 2x2 square matrix:
-  // a 2x2 square matrix has 3 rows where header[1..2] match row[1..2][0] and data cells are numeric.
-  if (maxWidth === 3 && rows.length === 3) {
-    const h1 = String(rows[0]?.[1] ?? '').trim().toLowerCase();
-    const h2 = String(rows[0]?.[2] ?? '').trim().toLowerCase();
-    const r1 = String(rows[1]?.[0] ?? '').trim().toLowerCase();
-    const r2 = String(rows[2]?.[0] ?? '').trim().toLowerCase();
-    const looksLike2x2Headers = Boolean(h1 && h2 && h1 === r1 && h2 === r2);
-    const hasNumericMatrixBody =
-      parseRawNumber(rows[1]?.[1]) !== null ||
-      parseRawNumber(rows[1]?.[2]) !== null ||
-      parseRawNumber(rows[2]?.[1]) !== null ||
-      parseRawNumber(rows[2]?.[2]) !== null;
-    if (looksLike2x2Headers && hasNumericMatrixBody) return false;
+  // Guard 2x2 (3 cols x >=3 rows) and 3x3 (4 cols x >=4 rows) square matrices (including trailing summary rows)
+  if ((maxWidth === 3 && rows.length >= 3) || (maxWidth === 4 && rows.length >= 4)) {
+    const dim = maxWidth - 1;
+    let headersMatch = true;
+    for (let k = 1; k <= dim; k++) {
+      const h = String(rows[0]?.[k] ?? '').trim().toLowerCase();
+      const r = String(rows[k]?.[0] ?? '').trim().toLowerCase();
+      if (!h || h !== r) {
+        headersMatch = false;
+        break;
+      }
+    }
+    if (headersMatch) {
+      let hasNumericBody = false;
+      for (let r = 1; r <= dim && !hasNumericBody; r++) {
+        for (let c = 1; c <= dim; c++) {
+          if (parseRawNumber(rows[r]?.[c]) !== null) {
+            hasNumericBody = true;
+            break;
+          }
+        }
+      }
+      if (hasNumericBody) return false;
+    }
+  }
+
+  // For 4-column grids, require either an edge-list header or non-numeric labels in col 3 on data rows
+  // (and reject numeric-matrix bodies where col 1 is all numbers).
+  if (maxWidth === 4) {
+    const first = rows[0] || [];
+    const headerLike =
+      /^(source|from|item\s*a|item\s*1|node\s*a|node\s*1|a)$/i.test(String(first[0] ?? '').trim()) &&
+      /^(target|to|item\s*b|item\s*2|node\s*b|node\s*2|b)$/i.test(String(first[1] ?? '').trim());
+    let nonNumericCol3 = 0;
+    let numericCol1 = 0;
+    let dataCount = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const target = String(rows[i]?.[1] ?? '').trim();
+      const lbl = String(rows[i]?.[3] ?? '').trim();
+      if (target) {
+        dataCount++;
+        if (parseRawNumber(target) !== null) numericCol1++;
+      }
+      if (lbl && parseRawNumber(lbl) === null) nonNumericCol3++;
+    }
+    if (!headerLike && (nonNumericCol3 === 0 || (dataCount > 0 && numericCol1 === dataCount))) {
+      return false;
+    }
   }
 
   // Must have at least one valid pair row (non-empty col 0 and col 1, optional numeric col 2)
@@ -1951,21 +2718,24 @@ function isEdgeListGrid(rows) {
       validPairs++;
     } else {
       const num = parseRawNumber(rows[i]?.[2]);
-      if (num !== null) validPairs++;
+      const hasLabel = maxWidth === 4 && String(rows[i]?.[3] ?? '').trim().length > 0;
+      if (num !== null || hasLabel) validPairs++;
     }
   }
   return validPairs >= 1;
 }
 
 /**
- * Build a square relationship matrix from a 2- or 3-column edge list grid.
- * Supports optional header row (e.g., Source, Target, Weight) and unweighted 2-col lists.
+ * Build a square relationship matrix (plus optional directed edge labels) from a 2-, 3-,
+ * or 4-column edge list grid.
+ * Supports optional header row (e.g., Source, Target, Weight, Label) and unweighted 2-col lists.
  */
 function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
   let startIdx = 0;
   let title = '';
   const first = rows[0] || [];
   const firstHas3 = String(first[2] ?? '').trim() !== '';
+  const firstHas4 = String(first[3] ?? '').trim() !== '';
   const firstThirdNum = parseRawNumber(first[2]);
   const firstPairHeaderLike =
     /^(source|from|item\s*a|item\s*1|node\s*a|node\s*1|a)$/i.test(String(first[0] ?? '').trim()) &&
@@ -1974,6 +2744,17 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
   if ((firstHas3 && firstThirdNum === null) || firstPairHeaderLike) {
     startIdx = 1;
     title = String(first[2] ?? '').trim();
+    if (firstHas4 && /^(score|weight|strength)$/i.test(title)) {
+      title = '';
+    }
+  }
+
+  let hasFourCols = firstHas4;
+  for (let r = startIdx; r < rows.length; r++) {
+    if (String(rows[r]?.[3] ?? '').trim() !== '') {
+      hasFourCols = true;
+      break;
+    }
   }
 
   const labelToIdx = new Map();
@@ -2002,13 +2783,14 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
     if (a < 0 || b < 0 || a === b) continue;
     const rawCell = row[2];
     const hasWeight = rawCell !== undefined && String(rawCell).trim() !== '';
-    const rawNum = hasWeight ? parseRawNumber(rawCell) : 1;
+    const edgeLabel = hasFourCols ? String(row[3] ?? '').trim().slice(0, 96) : '';
+    const rawNum = hasWeight ? parseRawNumber(rawCell) : (edgeLabel ? 0.5 : 1);
     if (rawNum === null) continue;
 
     if (rawNum < minRaw) minRaw = rawNum;
     if (rawNum > maxRaw) maxRaw = rawNum;
     if (rawNum > 1 || rawNum < 0) outOfRangeCount++;
-    pairs.push({ a, b, raw: rawNum });
+    pairs.push({ a, b, raw: rawNum, label: edgeLabel });
   }
 
   const n = labels.length;
@@ -2019,21 +2801,26 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
   const shouldNormalize = Boolean(normalize && maxRaw > 1);
   const scaleFactor = shouldNormalize ? maxRaw : 1;
   const rawMatrix = new Float64Array(n * n);
+  const rawLabels = hasFourCols ? new Array(n * n).fill('') : null;
   const directedSeen = new Uint8Array(n * n);
 
   for (const p of pairs) {
     const score = resolveCellScore(p.raw, scaleFactor);
     rawMatrix[p.a * n + p.b] = score;
+    if (rawLabels && p.label) rawLabels[p.a * n + p.b] = p.label;
     directedSeen[p.a * n + p.b] = 1;
   }
 
-  // Mirror undirected entries where only one direction (a -> b) was provided
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const hasAB = directedSeen[i * n + j];
-      const hasBA = directedSeen[j * n + i];
-      if (hasAB && !hasBA) rawMatrix[j * n + i] = rawMatrix[i * n + j];
-      else if (!hasAB && hasBA) rawMatrix[i * n + j] = rawMatrix[j * n + i];
+  // Mirror undirected entries for classic 2/3-column edge lists where only one direction was provided.
+  // 4-column directed/labeled edge lists preserve explicit one-way vs two-way entries natively.
+  if (!hasFourCols) {
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const hasAB = directedSeen[i * n + j];
+        const hasBA = directedSeen[j * n + i];
+        if (hasAB && !hasBA) rawMatrix[j * n + i] = rawMatrix[i * n + j];
+        else if (!hasAB && hasBA) rawMatrix[i * n + j] = rawMatrix[j * n + i];
+      }
     }
   }
 
@@ -2049,6 +2836,7 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
     title,
     labels,
     rawMatrix,
+    rawLabels,
     isAsymmetric: maxAsymmetry > 1e-4,
     maxAsymmetry,
     format: 'edge-list',
@@ -2168,6 +2956,7 @@ function buildMatrixFromGrid(rows, { normalize = false } = {}) {
     title,
     labels,
     rawMatrix,
+    rawLabels: null,
     isAsymmetric: maxAsymmetry > 1e-4,
     maxAsymmetry,
     format: 'matrix',
@@ -2189,29 +2978,35 @@ function parseMatrixText(rawText, options = {}) {
 }
 
 /**
- * Collapse an n x n rawMatrix into canonical upper-triangle edges according to symmetryMode:
- *   - 'average': (a + b) / 2
- *   - 'max':     Math.max(a, b)
- *   - 'upper':   rawMatrix[i, j] (matches legacy Network_Explorer_1_0.java)
+ * Collapse an n x n rawMatrix into canonical upper-triangle pair records while
+ * preserving directional scores (ab = i->j, ba = j->i) and a singular pair label.
+ * Effective pair `score` follows symmetryMode:
+ *   - 'average': (ab + ba) / 2
+ *   - 'max':     Math.max(ab, ba)
+ *   - 'upper':   ab (matches legacy Network_Explorer_1_0.java)
  */
-function resolveSymmetricEdges(n, rawMatrix, symmetryMode = 'average') {
+function resolveSymmetricEdges(n, rawMatrix, symmetryMode = 'average', rawLabels = null) {
   const edges = [];
   for (let i = 0; i < n - 1; i++) {
     for (let j = i + 1; j < n; j++) {
-      const a = rawMatrix[i * n + j];
-      const b = rawMatrix[j * n + i];
+      const ab = rawMatrix[i * n + j];
+      const ba = rawMatrix[j * n + i];
       let score;
-      if (symmetryMode === 'upper') score = a;
-      else if (symmetryMode === 'max') score = Math.max(a, b);
-      else score = (a + b) * 0.5;
-      edges.push({ i, j, score });
+      if (symmetryMode === 'upper') score = ab;
+      else if (symmetryMode === 'max') score = Math.max(ab, ba);
+      else score = (ab + ba) * 0.5;
+      const lblA = rawLabels ? (rawLabels[i * n + j] || '') : '';
+      const lblB = rawLabels ? (rawLabels[j * n + i] || '') : '';
+      const label = (lblA && lblB) ? (ab >= ba ? lblA : lblB) : (lblA || lblB);
+      edges.push({ i, j, score, ab, ba, label });
     }
   }
   return edges;
 }
 
 /**
- * Serialize labels + edges back to a clean symmetric CSV string.
+ * Serialize labels + edges back to a clean CSV matrix string
+ * (preserving directional ab / ba scores when present).
  */
 function csvEscape(str) {
   const s = String(str ?? '');
@@ -2223,8 +3018,8 @@ function serializeMatrixToCsv(title, labels, edges) {
   const mat = new Float64Array(n * n);
   for (let i = 0; i < n; i++) mat[i * n + i] = 1;
   for (const e of edges) {
-    mat[e.i * n + e.j] = e.score;
-    mat[e.j * n + e.i] = e.score;
+    mat[e.i * n + e.j] = Number.isFinite(e.ab) ? e.ab : e.score;
+    mat[e.j * n + e.i] = Number.isFinite(e.ba) ? e.ba : e.score;
   }
 
   const lines = [];
@@ -2965,10 +3760,12 @@ function defaultViewState() {
     showNodes: true,
     showEdges: true,
     showLabels: true,
+    showDirection: true,
     showColors: true,
     uniformSize: false,
     twilight: false,
     pinnedOnly: false,
+    filters: defaultFilterState(),
     minNodeSize: PHYSICS_DEFAULTS.minNodeSize,
     maxNodeSize: PHYSICS_DEFAULTS.maxNodeSize,
     zoom: 1.0,
@@ -2996,7 +3793,17 @@ function normalizeViewState(doc) {
     edgeUpper = mid;
   }
 
-  const hasPinned = Array.isArray(doc.nodes) && doc.nodes.some(node => node.locked);
+  const srcFilters = src.filters && typeof src.filters === 'object' ? src.filters : {};
+  const filters = defaultFilterState();
+  for (let i = 0; i < GRAPH_FILTERS.length; i++) {
+    const f = GRAPH_FILTERS[i];
+    let rawVal = Boolean(srcFilters[f.id]);
+    // Preserve backward compatibility with legacy view.pinnedOnly field
+    if (f.id === 'pinnedNodes' && srcFilters.pinnedNodes === undefined && src.pinnedOnly !== undefined) {
+      rawVal = Boolean(src.pinnedOnly);
+    }
+    filters[f.id] = f.isAvailable(doc) ? rawVal : false;
+  }
 
   const minNodeSize = Number.isFinite(src.minNodeSize)
     ? Math.max(6, Math.min(48, Math.round(src.minNodeSize)))
@@ -3011,10 +3818,12 @@ function normalizeViewState(doc) {
     showNodes: src.showNodes !== undefined ? Boolean(src.showNodes) : defaults.showNodes,
     showEdges: src.showEdges !== undefined ? Boolean(src.showEdges) : defaults.showEdges,
     showLabels: src.showLabels !== undefined ? Boolean(src.showLabels) : defaults.showLabels,
+    showDirection: src.showDirection !== undefined ? Boolean(src.showDirection) : defaults.showDirection,
     showColors: src.showColors !== undefined ? Boolean(src.showColors) : defaults.showColors,
     uniformSize: src.uniformSize !== undefined ? Boolean(src.uniformSize) : defaults.uniformSize,
     twilight: src.twilight !== undefined ? Boolean(src.twilight) : defaults.twilight,
-    pinnedOnly: hasPinned ? Boolean(src.pinnedOnly) : false,
+    pinnedOnly: filters.pinnedNodes,
+    filters,
     minNodeSize,
     maxNodeSize,
     zoom: Number.isFinite(src.zoom) ? Math.max(0.12, Math.min(6.0, src.zoom)) : defaults.zoom,
@@ -3022,6 +3831,16 @@ function normalizeViewState(doc) {
     ypan: Number.isFinite(src.ypan) ? src.ypan : defaults.ypan,
   };
   return doc.view;
+}
+
+function resolvePairScore(ab, ba, symmetryMode = 'average') {
+  if (symmetryMode === 'upper') return ab;
+  if (symmetryMode === 'max') return Math.max(ab, ba);
+  return (ab + ba) * 0.5;
+}
+
+function cleanEdgeLabel(raw) {
+  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 96);
 }
 
 /**
@@ -3044,17 +3863,52 @@ function computeGraphMetrics(doc) {
   const n = doc.nodes.length;
   const adj = Array.from({ length: n }, () => []);
   const degree = new Int32Array(n);
+  const inDegree = new Int32Array(n);
+  const outDegree = new Int32Array(n);
   const strength = new Float32Array(n).fill(1.0);
   const activeEdges = [];
+  let hasDirectionalEdges = false;
+  let hasEdgeLabels = false;
 
   for (let k = 0; k < doc.edges.length; k++) {
     const e = doc.edges[k];
-    adj[e.i].push({ target: e.j, score: e.score });
-    adj[e.j].push({ target: e.i, score: e.score });
-    if (e.score > 0) {
+    if (!Number.isFinite(e.ab)) e.ab = e.score;
+    if (!Number.isFinite(e.ba)) e.ba = e.score;
+    if (typeof e.label !== 'string') {
+      e.label = (typeof e.labelAB === 'string' && e.labelAB)
+        ? e.labelAB
+        : (typeof e.labelBA === 'string' ? e.labelBA : '');
+    }
+
+    if (Math.abs(e.ab - e.ba) > 1e-4) hasDirectionalEdges = true;
+    if (e.label) hasEdgeLabels = true;
+
+    adj[e.i].push({
+      target: e.j,
+      score: e.score,
+      outScore: e.ab,
+      inScore: e.ba,
+      label: e.label,
+    });
+    adj[e.j].push({
+      target: e.i,
+      score: e.score,
+      outScore: e.ba,
+      inScore: e.ab,
+      label: e.label,
+    });
+    if (e.score > 0 || e.ab > 0 || e.ba > 0) {
       activeEdges.push(e);
       degree[e.i]++;
       degree[e.j]++;
+      if (e.ab > 0) {
+        outDegree[e.i]++;
+        inDegree[e.j]++;
+      }
+      if (e.ba > 0) {
+        outDegree[e.j]++;
+        inDegree[e.i]++;
+      }
       strength[e.i] += e.score;
       strength[e.j] += e.score;
     }
@@ -3068,7 +3922,7 @@ function computeGraphMetrics(doc) {
     metric[i] = m;
     if (m < minMetric) minMetric = m;
     if (m > maxMetric) maxMetric = m;
-    adj[i].sort((a, b) => b.score - a.score);
+    adj[i].sort((a, b) => Math.max(b.outScore, b.inScore, b.score) - Math.max(a.outScore, a.inScore, a.score));
   }
   if (!Number.isFinite(minMetric)) {
     minMetric = 0;
@@ -3082,6 +3936,8 @@ function computeGraphMetrics(doc) {
     const t = (metric[i] - minMetric) / span; // 0 = peripheral, 1 = strongest hub
     const node = doc.nodes[i];
     node.degree = degree[i];
+    node.inDegree = inDegree[i];
+    node.outDegree = outDegree[i];
     node.strength = strength[i];
     node.importance = metric[i];
     node.importanceNorm = t;
@@ -3099,6 +3955,8 @@ function computeGraphMetrics(doc) {
     .sort((a, b) => doc.nodes[b].importance - doc.nodes[a].importance);
 
   doc.activeEdges = activeEdges;
+  doc.hasDirectionalEdges = hasDirectionalEdges;
+  doc.hasEdgeLabels = hasEdgeLabels;
   doc.minMetric = minMetric;
   doc.maxMetric = maxMetric;
   normalizeViewState(doc);
@@ -3107,7 +3965,7 @@ function computeGraphMetrics(doc) {
 
 function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode) {
   const n = parsed.labels.length;
-  const edges = resolveSymmetricEdges(n, parsed.rawMatrix, symmetryMode);
+  const edges = resolveSymmetricEdges(n, parsed.rawMatrix, symmetryMode, parsed.rawLabels || null);
 
   const nodes = parsed.labels.map((label, idx) => ({
     id: `n${idx}`,
@@ -3163,12 +4021,29 @@ function createDocumentFromMatrixGrid(
 }
 
 /**
- * Re-apply a different symmetryMode ('average' | 'max' | 'upper') when rawMatrix is available.
+ * Re-apply a different symmetryMode ('average' | 'max' | 'upper') for pair physics/effective scores.
  */
 function applySymmetryMode(doc, symmetryMode) {
-  if (!doc.rawMatrix || doc.rawMatrix.length !== doc.nodes.length * doc.nodes.length) return doc;
   doc.symmetryMode = symmetryMode;
-  doc.edges = resolveSymmetricEdges(doc.nodes.length, doc.rawMatrix, symmetryMode);
+  if (doc.rawMatrix && doc.rawMatrix.length === doc.nodes.length * doc.nodes.length) {
+    const prevLabels = new Map();
+    for (const e of doc.edges) {
+      if (e.label) prevLabels.set(`${e.i}:${e.j}`, e.label);
+    }
+    doc.edges = resolveSymmetricEdges(doc.nodes.length, doc.rawMatrix, symmetryMode);
+    for (const e of doc.edges) {
+      const saved = prevLabels.get(`${e.i}:${e.j}`);
+      if (saved) e.label = saved;
+    }
+  } else {
+    for (const e of doc.edges) {
+      const ab = Number.isFinite(e.ab) ? e.ab : e.score;
+      const ba = Number.isFinite(e.ba) ? e.ba : e.score;
+      e.ab = ab;
+      e.ba = ba;
+      e.score = resolvePairScore(ab, ba, symmetryMode);
+    }
+  }
   return computeGraphMetrics(doc);
 }
 
@@ -3177,6 +4052,31 @@ function applySymmetryMode(doc, symmetryMode) {
  * Pass { pretty: false, includeTimestamp: false } for deterministic, compact undo history entries.
  */
 function serializeDocument(doc, { pretty = true, includeTimestamp = true } = {}) {
+  const active = doc.activeEdges || doc.edges.filter(e => e.score > 0 || e.ab > 0 || e.ba > 0);
+  const serializedEdges = active.map(e => {
+    const ab = Number.isFinite(e.ab) ? e.ab : e.score;
+    const ba = Number.isFinite(e.ba) ? e.ba : e.score;
+    const label = typeof e.label === 'string' ? e.label : '';
+    const isExtended = Math.abs(ab - ba) > 1e-4 || Boolean(label);
+    if (!isExtended) {
+      return [e.i, e.j, Number(e.score.toFixed(6))];
+    }
+    const meta = {
+      ab: Number(ab.toFixed(6)),
+      ba: Number(ba.toFixed(6)),
+      ...(label ? { label } : {}),
+    };
+    return [e.i, e.j, Number(e.score.toFixed(6)), meta];
+  });
+
+  const baseView = { ...defaultViewState(), ...doc.view };
+  const mergedFilters = { ...defaultFilterState(), ...(doc.view?.filters || {}) };
+  if (baseView.pinnedOnly && !mergedFilters.pinnedNodes) {
+    mergedFilters.pinnedNodes = true;
+  }
+  baseView.pinnedOnly = Boolean(mergedFilters.pinnedNodes);
+  baseView.filters = mergedFilters;
+
   const payload = {
     schemaVersion: APP_CONFIG.schemaVersion,
     app: APP_CONFIG.name,
@@ -3193,9 +4093,8 @@ function serializeDocument(doc, { pretty = true, includeTimestamp = true } = {})
       locked: Boolean(n.locked),
       ...(n.customColor ? { customColor: n.customColor } : {}),
     })),
-    edges: (doc.activeEdges || doc.edges.filter(e => e.score > 0))
-      .map(e => [e.i, e.j, Number(e.score.toFixed(6))]),
-    view: { ...defaultViewState(), ...doc.view },
+    edges: serializedEdges,
+    view: baseView,
   };
   return pretty ? JSON.stringify(payload, null, 2) : JSON.stringify(payload);
 }
@@ -3216,16 +4115,44 @@ function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal') {
   }
 
   const n = parsed.nodes.length;
+  const symMode = parsed.symmetryMode || 'average';
   const scoreMap = new Float64Array(n * n);
+  const abMap = new Float64Array(n * n);
+  const baMap = new Float64Array(n * n);
+  const labelMap = new Array(n * n).fill('');
+  let detectedAsym = false;
+
   if (Array.isArray(parsed.edges)) {
     for (const entry of parsed.edges) {
       const i = Array.isArray(entry) ? entry[0] : entry.i;
       const j = Array.isArray(entry) ? entry[1] : entry.j;
       const s = Array.isArray(entry) ? entry[2] : entry.score;
+      const meta = Array.isArray(entry) ? entry[3] : entry;
       if (Number.isInteger(i) && Number.isInteger(j) && i >= 0 && j >= 0 && i < n && j < n && i !== j) {
         const a = Math.min(i, j);
         const b = Math.max(i, j);
-        scoreMap[a * n + b] = Math.max(0, Math.min(1, Number(s) || 0));
+        const flipped = i > j;
+        const clamped = Math.max(0, Math.min(1, Number(s) || 0));
+        let ab = clamped;
+        let ba = clamped;
+        let lbl = '';
+        if (meta && typeof meta === 'object') {
+          if (Number.isFinite(meta.ab) || Number.isFinite(meta.ba)) {
+            const rawAB = Math.max(0, Math.min(1, Number(meta.ab) || 0));
+            const rawBA = Math.max(0, Math.min(1, Number(meta.ba) || 0));
+            ab = flipped ? rawBA : rawAB;
+            ba = flipped ? rawAB : rawBA;
+          }
+          lbl = cleanEdgeLabel(meta.label || meta.labelAB || meta.labelBA || '');
+        }
+        const slot = a * n + b;
+        abMap[slot] = ab;
+        baMap[slot] = ba;
+        scoreMap[slot] = (meta && typeof meta === 'object' && (Number.isFinite(meta.ab) || Number.isFinite(meta.ba)))
+          ? resolvePairScore(ab, ba, symMode)
+          : clamped;
+        labelMap[slot] = lbl;
+        if (Math.abs(ab - ba) > 1e-4) detectedAsym = true;
       }
     }
   }
@@ -3233,7 +4160,15 @@ function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal') {
   const edges = [];
   for (let i = 0; i < n - 1; i++) {
     for (let j = i + 1; j < n; j++) {
-      edges.push({ i, j, score: scoreMap[i * n + j] });
+      const slot = i * n + j;
+      edges.push({
+        i,
+        j,
+        score: scoreMap[slot],
+        ab: abMap[slot],
+        ba: baMap[slot],
+        label: labelMap[slot],
+      });
     }
   }
 
@@ -3250,8 +4185,8 @@ function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal') {
     schemaVersion: parsed.schemaVersion || APP_CONFIG.schemaVersion,
     title: String(parsed.title || ''),
     sourceFileName: String(parsed.sourceFileName || fallbackFileName),
-    symmetryMode: parsed.symmetryMode || 'average',
-    isAsymmetric: Boolean(parsed.isAsymmetric),
+    symmetryMode: symMode,
+    isAsymmetric: Boolean(parsed.isAsymmetric || detectedAsym),
     rawMatrix: null,
     nodes,
     edges,
@@ -3271,14 +4206,14 @@ function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal') {
 function computeVisibleMask(doc, rawQuery = '') {
   if (!doc) return null;
   const n = doc.nodes.length;
-  const pinnedOnly = Boolean(doc.view?.pinnedOnly && doc.nodes.some(node => node.locked));
+  const anyNodeFilter = hasActiveNodeFilter(doc);
   const q = String(rawQuery || '').trim().toLowerCase();
-  if (!pinnedOnly && !q) return null;
+  if (!anyNodeFilter && !q) return null;
 
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const node = doc.nodes[i];
-    if (pinnedOnly && !node.locked) continue;
+    if (anyNodeFilter && !nodePassesFilters(doc, node, i)) continue;
     if (q && !node.label.toLowerCase().includes(q)) continue;
     mask[i] = 1;
   }
@@ -3327,11 +4262,15 @@ function buildInspectorModel(doc, rawQuery = '') {
 
   const relatedSet = new Set();
   if (pinned.length > 0) {
-    const { edgeLower, edgeUpper } = doc.view;
+    const { edgeLower, edgeUpper, showDirection } = doc.view;
+    const dirOn = showDirection !== false;
     for (const pIdx of pinned) {
       for (const link of doc.nodes[pIdx].links) {
         if (pinnedSet.has(link.target)) continue;
-        if (link.score > 0 && link.score >= edgeLower && link.score <= edgeUpper) {
+        const proxy = { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
+        if (!edgePassesFilters(doc, proxy)) continue;
+        const eff = getEdgeDisplayScore(proxy, dirOn);
+        if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
           relatedSet.add(link.target);
         }
       }
@@ -3364,13 +4303,16 @@ function computeEdgeHistogram(doc, bins = 16, visibleMask = null) {
   const counts = new Uint32Array(bins);
   if (!doc) return { counts, maxCount: 0, totalActive: 0 };
   const edges = doc.activeEdges || doc.edges;
+  const showDir = doc.view?.showDirection !== false;
   let maxCount = 0;
   let totalActive = 0;
   for (let k = 0; k < edges.length; k++) {
     const e = edges[k];
-    if (e.score <= 0) continue;
+    if (!edgePassesFilters(doc, e)) continue;
+    const s = getEdgeDisplayScore(e, showDir);
+    if (s <= 0) continue;
     if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
-    const b = Math.min(bins - 1, Math.max(0, Math.floor(e.score * bins)));
+    const b = Math.min(bins - 1, Math.max(0, Math.floor(s * bins)));
     counts[b]++;
     totalActive++;
     if (counts[b] > maxCount) maxCount = counts[b];
@@ -3401,7 +4343,7 @@ function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item 2', 'I
   const edges = [];
   for (let i = 0; i < n - 1; i++) {
     for (let j = i + 1; j < n; j++) {
-      edges.push({ i, j, score: 0 });
+      edges.push({ i, j, score: 0, ab: 0, ba: 0, label: '' });
     }
   }
 
@@ -3421,48 +4363,124 @@ function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item 2', 'I
 }
 
 /**
- * Look up the relationship score between node indices i and j (0 if invalid or same).
+ * Look up the canonical pair record for nodes i and j (null if invalid or same).
  */
-function getEdgeScore(doc, i, j) {
-  if (!doc) return 0;
+function getEdgePair(doc, i, j) {
+  if (!doc) return null;
   const idx = upperTriangleIndex(doc.nodes.length, i, j);
-  if (idx === -1) return 0;
-  const candidate = doc.edges[idx];
+  if (idx === -1) return null;
   const a = i < j ? i : j;
   const b = i < j ? j : i;
-  if (candidate && candidate.i === a && candidate.j === b) {
-    return candidate.score;
-  }
-  const found = doc.edges.find(e => e.i === a && e.j === b);
-  return found ? found.score : 0;
+  const candidate = doc.edges[idx];
+  if (candidate && candidate.i === a && candidate.j === b) return candidate;
+  return doc.edges.find(e => e.i === a && e.j === b) || null;
+}
+
+/**
+ * Look up the symmetric / averaged pair score between node indices i and j (0 if invalid or same).
+ */
+function getEdgeScore(doc, i, j) {
+  const edge = getEdgePair(doc, i, j);
+  return edge ? edge.score : 0;
+}
+
+/**
+ * Look up the directed score from -> to (0 if invalid or same).
+ */
+function getDirectedEdgeScore(doc, from, to) {
+  const edge = getEdgePair(doc, from, to);
+  if (!edge) return 0;
+  return from < to ? (Number.isFinite(edge.ab) ? edge.ab : edge.score) : (Number.isFinite(edge.ba) ? edge.ba : edge.score);
+}
+
+/**
+ * Look up the singular free-text relationship label for pair (from, to) ('' if unset).
+ */
+function getDirectedEdgeLabel(doc, from, to) {
+  const edge = getEdgePair(doc, from, to);
+  return edge ? (edge.label || '') : '';
 }
 
 /**
  * Set the symmetric relationship score (clamped to [0, 1]) between nodes i and j,
- * then recompute graph metrics (node sizes, colors, activeEdges, adjacency lists, draw order).
+ * updating both directions equally and recomputing graph metrics.
  */
 function setEdgeScore(doc, i, j, score) {
-  if (!doc) return 0;
-  const idx = upperTriangleIndex(doc.nodes.length, i, j);
-  if (idx === -1) return 0;
+  const edge = getEdgePair(doc, i, j);
+  if (!edge) return 0;
 
-  const a = i < j ? i : j;
-  const b = i < j ? j : i;
   const clamped = Number.isFinite(Number(score))
     ? Math.max(0, Math.min(1, Math.round(Number(score) * 1000) / 1000))
     : 0;
 
-  let edge = doc.edges[idx];
-  if (!edge || edge.i !== a || edge.j !== b) {
-    edge = doc.edges.find(e => e.i === a && e.j === b);
-  }
-  if (!edge) return 0;
-
+  edge.ab = clamped;
+  edge.ba = clamped;
   edge.score = clamped;
   doc.rawMatrix = null;
-  doc.isAsymmetric = false;
+  doc.isAsymmetric = doc.edges.some(ed => Math.abs((ed.ab ?? ed.score) - (ed.ba ?? ed.score)) > 1e-4);
   computeGraphMetrics(doc);
   return clamped;
+}
+
+/**
+ * Update a directed score (from -> to) and/or the edge's singular relationship label,
+ * preserving the reverse score unless mirror === true. Typing a non-empty label on an
+ * empty (0) direction auto-seeds score to defaultScoreForLabel (0.5).
+ */
+function setDirectedEdge(
+  doc,
+  from,
+  to,
+  { score, label, mirror = false, defaultScoreForLabel = 0.5 } = {}
+) {
+  const edge = getEdgePair(doc, from, to);
+  if (!edge) return null;
+
+  const isForward = from < to;
+  if (!Number.isFinite(edge.ab)) edge.ab = edge.score;
+  if (!Number.isFinite(edge.ba)) edge.ba = edge.score;
+  if (typeof edge.label !== 'string') edge.label = '';
+
+  let nextScore = isForward ? edge.ab : edge.ba;
+
+  if (score !== undefined) {
+    nextScore = Number.isFinite(Number(score))
+      ? Math.max(0, Math.min(1, Math.round(Number(score) * 1000) / 1000))
+      : 0;
+  }
+
+  if (label !== undefined) {
+    const nextLabel = cleanEdgeLabel(label);
+    edge.label = nextLabel;
+    if (nextLabel && score === undefined && nextScore <= 0 && edge.ab <= 0 && edge.ba <= 0) {
+      nextScore = defaultScoreForLabel;
+    }
+  }
+
+  if (mirror) {
+    edge.ab = nextScore;
+    edge.ba = nextScore;
+  } else if (isForward) {
+    edge.ab = nextScore;
+  } else {
+    edge.ba = nextScore;
+  }
+
+  edge.score = resolvePairScore(edge.ab, edge.ba, doc.symmetryMode || 'average');
+  doc.rawMatrix = null;
+  doc.isAsymmetric = doc.edges.some(ed => Math.abs((ed.ab ?? ed.score) - (ed.ba ?? ed.score)) > 1e-4);
+  computeGraphMetrics(doc);
+  return edge;
+}
+
+/**
+ * Copy from -> to's score onto to -> from so the pair becomes non-directional.
+ */
+function mirrorEdgePair(doc, from, to) {
+  const edge = getEdgePair(doc, from, to);
+  if (!edge) return null;
+  const srcScore = getDirectedEdgeScore(doc, from, to);
+  return setDirectedEdge(doc, from, to, { score: srcScore, mirror: true });
 }
 
 /**
@@ -3494,9 +4512,9 @@ function addNode(doc, label, position = null) {
   }
 
   const prevN = doc.nodes.length;
-  const scoreMap = new Float64Array(prevN * prevN);
+  const edgeMap = new Map();
   for (const e of doc.edges) {
-    scoreMap[e.i * prevN + e.j] = e.score;
+    edgeMap.set(e.i * prevN + e.j, e);
   }
 
   const newIdx = prevN;
@@ -3516,14 +4534,23 @@ function addNode(doc, label, position = null) {
   const edges = [];
   for (let i = 0; i < nextN - 1; i++) {
     for (let j = i + 1; j < nextN; j++) {
-      const s = j < prevN ? scoreMap[i * prevN + j] : 0;
-      edges.push({ i, j, score: s });
+      const prev = j < prevN ? edgeMap.get(i * prevN + j) : null;
+      edges.push(prev
+        ? {
+            i,
+            j,
+            score: prev.score,
+            ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
+            ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
+            label: prev.label || '',
+          }
+        : { i, j, score: 0, ab: 0, ba: 0, label: '' });
     }
   }
 
   doc.edges = edges;
   doc.rawMatrix = null;
-  doc.isAsymmetric = false;
+  doc.isAsymmetric = edges.some(ed => Math.abs(ed.ab - ed.ba) > 1e-4);
   computeGraphMetrics(doc);
   return newIdx;
 }
@@ -3542,9 +4569,9 @@ function removeNode(doc, index) {
     throw new Error('Invalid item index.');
   }
 
-  const scoreMap = new Float64Array(prevN * prevN);
+  const edgeMap = new Map();
   for (const e of doc.edges) {
-    scoreMap[e.i * prevN + e.j] = e.score;
+    edgeMap.set(e.i * prevN + e.j, e);
   }
 
   const keptOldIndices = [];
@@ -3560,13 +4587,23 @@ function removeNode(doc, index) {
     const oldI = keptOldIndices[i];
     for (let j = i + 1; j < nextN; j++) {
       const oldJ = keptOldIndices[j];
-      edges.push({ i, j, score: scoreMap[oldI * prevN + oldJ] });
+      const prev = edgeMap.get(oldI * prevN + oldJ);
+      edges.push(prev
+        ? {
+            i,
+            j,
+            score: prev.score,
+            ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
+            ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
+            label: prev.label || '',
+          }
+        : { i, j, score: 0, ab: 0, ba: 0, label: '' });
     }
   }
 
   doc.edges = edges;
   doc.rawMatrix = null;
-  doc.isAsymmetric = false;
+  doc.isAsymmetric = edges.some(ed => Math.abs(ed.ab - ed.ba) > 1e-4);
   computeGraphMetrics(doc);
   return doc;
 }
@@ -3614,6 +4651,7 @@ class VerletEngine {
     this.minLen = options.minLen ?? PHYSICS_DEFAULTS.minLen;
     this.baseMaxLen = options.baseMaxLen ?? PHYSICS_DEFAULTS.baseMaxLen;
     this.lenPerNode = options.lenPerNode ?? PHYSICS_DEFAULTS.lenPerNode;
+    this.springStretch = options.springStretch ?? PHYSICS_DEFAULTS.springStretch;
     this.activeStiffness = options.activeStiffness ?? PHYSICS_DEFAULTS.activeStiffness;
     this.zeroStiffness = options.zeroStiffness ?? PHYSICS_DEFAULTS.zeroStiffness;
     this.zeroLenMultiplier = options.zeroLenMultiplier ?? PHYSICS_DEFAULTS.zeroLenMultiplier;
@@ -3638,7 +4676,32 @@ class VerletEngine {
   }
 
   scoreToLength(score) {
-    return this.maxLen - score * (this.maxLen - this.minLen);
+    const stretch = this.springStretch || 1.0;
+    const minL = this.minLen * stretch;
+    const maxL = Math.max(minL, this.maxLen * stretch);
+    return maxL - score * (maxL - minL);
+  }
+
+  /**
+   * Recompute all spring rest lengths and stiffnesses in place from the current
+   * parameters without resetting node positions, waking physics smoothly to re-settle.
+   */
+  refreshSprings(edges, { wakeAlpha = 0.85 } = {}) {
+    if (!edges || edges.length !== this.springCount) return false;
+    this.maxLen = Math.max(this.baseMaxLen, this.lenPerNode * this.n);
+    for (let k = 0; k < this.springCount; k++) {
+      const e = edges[k];
+      const baseLen = this.scoreToLength(e.score);
+      if (e.score > 0) {
+        this.sLen[k] = baseLen;
+        this.sStr[k] = this.activeStiffness;
+      } else {
+        this.sLen[k] = baseLen * this.zeroLenMultiplier;
+        this.sStr[k] = this.zeroStiffness;
+      }
+    }
+    this.wake(wakeAlpha);
+    return true;
   }
 
   /**
@@ -4163,6 +5226,7 @@ class HistoryStack {
 // Zero DOM dependencies so all state transitions and edge cases are directly unit-testable.
 
 
+
 class WorkspaceStore {
   constructor(physics, { maxHistory = 40 } = {}) {
     this.physics = physics;
@@ -4430,6 +5494,41 @@ class WorkspaceStore {
     return clamped;
   }
 
+  setDirectedEdge(from, to, opts = {}) {
+    if (!this.doc) return null;
+    const prev = getEdgePair(this.doc, from, to);
+    const prevSpringScore = prev ? prev.score : 0;
+    const updated = setDirectedEdge(this.doc, from, to, opts);
+    if (!updated) return null;
+    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
+      this.physics.updateEdgeScore(from, to, updated.score);
+    }
+    this._recomputeDerived({ pruneRuntime: false });
+    this._markDirty();
+    const key = opts.label !== undefined && opts.score === undefined
+      ? `edge-label:${from}:${to}`
+      : `edge-dir:${from}:${to}`;
+    this._recordHistory(key);
+    this._emit('scores', { i: from, j: to, score: updated.score, directed: true });
+    return updated;
+  }
+
+  mirrorEdge(from, to) {
+    if (!this.doc) return null;
+    const prev = getEdgePair(this.doc, from, to);
+    const prevSpringScore = prev ? prev.score : 0;
+    const updated = mirrorEdgePair(this.doc, from, to);
+    if (!updated) return null;
+    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
+      this.physics.updateEdgeScore(from, to, updated.score);
+    }
+    this._recomputeDerived({ pruneRuntime: false });
+    this._markDirty();
+    this._recordHistory();
+    this._emit('scores', { i: from, j: to, score: updated.score, mirrored: true });
+    return updated;
+  }
+
   addItem(label, position = null) {
     if (!this.doc) throw new Error('No document loaded.');
     this.physics.syncToNodes(this.doc.nodes);
@@ -4599,19 +5698,48 @@ class WorkspaceStore {
 
   setView(patch, { markDirty = true, live = false } = {}) {
     if (!this.doc || !patch) return;
-    const prev = { ...this.doc.view };
-    Object.assign(this.doc.view, patch);
+    const prev = { ...this.doc.view, filters: { ...(this.doc.view.filters || defaultFilterState()) } };
+    const nextFilters = { ...prev.filters, ...(patch.filters || {}) };
+    if ('pinnedOnly' in patch && !(patch.filters && 'pinnedNodes' in patch.filters)) {
+      nextFilters.pinnedNodes = Boolean(patch.pinnedOnly);
+    }
+    Object.assign(this.doc.view, patch, { filters: nextFilters });
     if (live) {
       normalizeViewState(this.doc);
-      const changed = Object.keys(this.doc.view).some(k => this.doc.view[k] !== prev[k]);
+      const changed = Object.keys(this.doc.view).some(k => k !== 'filters' && this.doc.view[k] !== prev[k]);
       if (changed) this._emit('view-live', patch);
       return;
     }
     this._recomputeDerived();
-    const changed = Object.keys(this.doc.view).some(k => this.doc.view[k] !== prev[k]);
+    const filterChanged = Object.keys(this.doc.view.filters).some(k => this.doc.view.filters[k] !== prev.filters[k]);
+    const changed = filterChanged || Object.keys(this.doc.view).some(k => k !== 'filters' && this.doc.view[k] !== prev[k]);
     if (!changed) return;
     if (markDirty) this._markDirty();
     this._emit('view', patch);
+  }
+
+  /**
+   * Enable, disable, or toggle an individual filter by registry ID (e.g. 'pinnedNodes', 'directedLinks').
+   */
+  setFilter(filterId, forceValue = null, { markDirty = true } = {}) {
+    if (!this.doc || !filterId) return false;
+    const cur = Boolean(this.doc.view.filters?.[filterId]);
+    const next = forceValue !== null ? Boolean(forceValue) : !cur;
+    const prev = cur;
+    const patch = { filters: { [filterId]: next } };
+    if (filterId === 'pinnedNodes') patch.pinnedOnly = next;
+    this.setView(patch, { markDirty });
+    return Boolean(this.doc.view.filters?.[filterId]) !== prev;
+  }
+
+  /**
+   * Clear all active node and edge filters cleanly in one step.
+   */
+  clearFilters({ markDirty = true } = {}) {
+    if (!this.doc) return false;
+    const fresh = defaultFilterState();
+    this.setView({ pinnedOnly: false, filters: fresh }, { markDirty });
+    return true;
   }
 
   setEdgeRange(edgeLower, edgeUpper, { markDirty = false, live = false } = {}) {
@@ -5047,11 +6175,9 @@ function readRecoverySnapshot() {
 
 // === renderer.js ===
 // HiDPI HTML5 2D Canvas renderer for Nodal.
-// Renders compact activeEdges with bucketed neutral-edge batching, cached RGB colors,
+// Renders compact activeEdges with unified node-colored rim-to-rim gradients, cached RGB colors,
 // translucent nodes with crisp selection borders, zoom-compensated labels, and exact hit-testing.
 
-
-const EDGE_WIDTH_BUCKETS = 16;
 
 /**
  * Compute a comfortable camera { zoom, xpan, ypan } that fits ONLY the currently
@@ -5190,13 +6316,15 @@ class CanvasRenderer {
     this.dpr = 1;
 
     // Reusable per-frame scratch buffers (zero GC allocations during draw)
-    this._neutralBuckets = Array.from({ length: EDGE_WIDTH_BUCKETS }, () => []);
+    this._bgEdges = [];
     this._hiEdges = [];
     this._hoverEdges = [];
+    this._labeledEdges = [];
     this._focusIndices = [];
     this._focusKeep = new Uint8Array(0);
     this._placedLabels = [];
     this._labelWidthCache = new Map();
+    this._rimScratch = { rimAx: 0, rimAy: 0, rimBx: 0, rimBy: 0, midX: 0, midY: 0, span: 0, dist: 0 };
   }
 
   resize() {
@@ -5316,6 +6444,8 @@ class CanvasRenderer {
     ctx.scale(view.zoom, view.zoom);
 
     const { edgeLower, edgeUpper, showEdges } = view;
+    const showDirection = view.showDirection !== false;
+    const isTwilight = Boolean(view.twilight);
     const n = doc.nodes.length;
     const draggingIdx = runtime.draggingIndex ?? -1;
     const rawHoveredIdx = runtime.hoveredIndex ?? -1;
@@ -5389,93 +6519,237 @@ class CanvasRenderer {
     const isMutedNode = idx => effDimMix > 0.005 && !this._focusKeep[idx];
     const mutedNodeFillAlpha = theme.nodeAlpha + (theme.nodeMutedAlpha - theme.nodeAlpha) * effDimMix;
 
-    // 1. Classify visible active edges in a single O(E_active) pass
+    // 1. Classify visible active edges into 3 non-overlapping z-layers:
+    //    background (default), hover-eased (maximizes sat/contrast on hover), committed focus (max sat/contrast).
     const edges = doc.activeEdges || doc.edges;
-    const buckets = this._neutralBuckets;
+    const bgEdges = this._bgEdges;
     const hiEdges = this._hiEdges;
     const hoverEdges = this._hoverEdges;
-    for (let b = 0; b < EDGE_WIDTH_BUCKETS; b++) buckets[b].length = 0;
+    const labeledEdges = this._labeledEdges;
+    bgEdges.length = 0;
     hiEdges.length = 0;
     hoverEdges.length = 0;
+    labeledEdges.length = 0;
 
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
-      if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+      if (!edgePassesFilters(doc, e)) continue;
+      const dispScore = getEdgeDisplayScore(e, showDirection);
+      if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
       if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
 
       const hiA = isCommittedLinks(e.i);
       const hiB = isCommittedLinks(e.j);
       const pairHit = isPairEdge(e.i, e.j);
+      const isHoverHit = effHoverMix > 0.005 && (e.i === effHoverIdx || e.j === effHoverIdx);
+      const hasAnyLabel = Boolean(e.label);
+
       if (hiA || hiB || pairHit) {
         hiEdges.push(e);
-      } else {
-        if (showEdges) {
-          const bIdx = Math.min(EDGE_WIDTH_BUCKETS - 1, (e.score * EDGE_WIDTH_BUCKETS) | 0);
-          buckets[bIdx].push(e);
-        }
-        if (effHoverMix > 0.005 && (e.i === effHoverIdx || e.j === effHoverIdx)) {
-          hoverEdges.push(e);
-        }
+        if (hasAnyLabel) labeledEdges.push({ edge: e, tier: 2 });
+      } else if (isHoverHit) {
+        hoverEdges.push(e);
+        if (hasAnyLabel) labeledEdges.push({ edge: e, tier: 1 });
+      } else if (showEdges) {
+        bgEdges.push(e);
+        if (hasAnyLabel) labeledEdges.push({ edge: e, tier: 0 });
       }
     }
 
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
-    // 1a. Draw neutral gray background edges at steady opacity (never dimmed)
-    if (showEdges) {
-      ctx.strokeStyle = `rgba(${theme.neutralEdgeRgb},${theme.neutralEdgeAlpha})`;
-      for (let b = 0; b < EDGE_WIDTH_BUCKETS; b++) {
-        const list = buckets[b];
-        if (list.length === 0) continue;
-        ctx.lineWidth = scoreToEdgeWeight((b + 0.5) / EDGE_WIDTH_BUCKETS);
-        ctx.beginPath();
-        for (let m = 0; m < list.length; m++) {
-          const e = list[m];
-          ctx.moveTo(physics.x[e.i], physics.y[e.i]);
-          ctx.lineTo(physics.x[e.j], physics.y[e.j]);
+    const edgeCfg = EDGE_VISUAL_CONFIG;
+    const rim = this._rimScratch;
+    const defaultAlpha = isTwilight ? edgeCfg.defaultAlphaTwilight : edgeCfg.defaultAlphaLight;
+    const baseLinkRgb = hexToRgb(isTwilight ? edgeCfg.linkColorTwilight : edgeCfg.linkColorLight);
+    const neutralGray = isTwilight ? 128 : 184;
+    const zScale = Math.max(view.zoom, 0.35);
+    const chevHalfRad = ((Number(edgeCfg.chevronAngleDeg) || 38) * Math.PI) / 180;
+    const chevTan = Math.max(0.25, Math.tan(chevHalfRad));
+
+    const formatStopColor = (rgb, sat, alpha, contrastBoost) => {
+      let r = neutralGray + (rgb.r - neutralGray) * sat;
+      let g = neutralGray + (rgb.g - neutralGray) * sat;
+      let b = neutralGray + (rgb.b - neutralGray) * sat;
+      if (contrastBoost > 0) {
+        if (isTwilight) {
+          r += (255 - r) * contrastBoost;
+          g += (255 - g) * contrastBoost;
+          b += (255 - b) * contrastBoost;
+        } else {
+          const keep = 1 - contrastBoost;
+          r *= keep;
+          g *= keep;
+          b *= keep;
         }
-        ctx.stroke();
       }
-    }
+      return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${alpha.toFixed(3)})`;
+    };
 
-    // 1b. Draw soft-tinted hover preview links smoothly eased by hoverMix
-    if (hoverEdges.length > 0 && effHoverMix > 0.005) {
-      const hc = getNodeRgb(doc.nodes[effHoverIdx], view);
-      const hoverAlpha = theme.hoverEdgeAlpha * effHoverMix;
-      ctx.strokeStyle = `rgba(${hc.r},${hc.g},${hc.b},${hoverAlpha.toFixed(3)})`;
-      for (let m = 0; m < hoverEdges.length; m++) {
-        const e = hoverEdges[m];
-        ctx.lineWidth = scoreToEdgeWeight(e.score);
-        ctx.beginPath();
-        ctx.moveTo(physics.x[e.i], physics.y[e.i]);
-        ctx.lineTo(physics.x[e.j], physics.y[e.j]);
-        ctx.stroke();
+    const resolveFocusRgb = (e, focusMode) => {
+      if (edgeCfg.focusColorMode === 'link') return baseLinkRgb;
+      if (focusMode === 'hover' && effHoverIdx >= 0 && effHoverIdx < n) {
+        return getNodeRgb(doc.nodes[effHoverIdx], view);
       }
-    }
-
-    // 1c. Draw committed highlighted edges on top (drawn even when showEdges === false)
-    for (let m = 0; m < hiEdges.length; m++) {
-      const e = hiEdges[m];
       const hiA = isCommittedLinks(e.i);
       const hiB = isCommittedLinks(e.j);
       const pairHit = isPairEdge(e.i, e.j);
-
-      let rgbStr;
       if (pairHit || (hiA && hiB)) {
         const cA = getNodeRgb(doc.nodes[e.i], view);
         const cB = getNodeRgb(doc.nodes[e.j], view);
-        rgbStr = `${(cA.r + cB.r) >> 1},${(cA.g + cB.g) >> 1},${(cA.b + cB.b) >> 1}`;
-      } else {
-        const c = getNodeRgb(doc.nodes[hiA ? e.i : e.j], view);
-        rgbStr = `${c.r},${c.g},${c.b}`;
+        return { r: (cA.r + cB.r) >> 1, g: (cA.g + cB.g) >> 1, b: (cA.b + cB.b) >> 1 };
+      }
+      return getNodeRgb(doc.nodes[hiA ? e.i : e.j], view);
+    };
+
+    // Separate link color scheme (starts neutral gray):
+    // - Non-directional edges & the strong (emitter) side share default saturation & alpha
+    // - The weaker side of directional edges drops saturation & alpha proportionally
+    // - A very small open chevron sits at the weak side pointing toward the weaker node
+    // - Focus / hover maximizes saturation & contrast on all edges of the focused node
+    const strokeUnifiedEdge = (e, focusMix, focusMode = 'none') => {
+      const xA = physics.x[e.i];
+      const yA = physics.y[e.i];
+      const xB = physics.x[e.j];
+      const yB = physics.y[e.j];
+
+      const isDir = showDirection && isDirectionalEdge(e);
+      let tA = 1;
+      let tB = 1;
+      let weakIsB = true;
+      if (isDir) {
+        const ab = Number.isFinite(e.ab) ? e.ab : e.score;
+        const ba = Number.isFinite(e.ba) ? e.ba : e.score;
+        // 'source' (default): emitter/strong side gets high sat & alpha; weak side gets low + chevron
+        const vA = edgeCfg.gradientPolarity === 'target' ? ba : ab;
+        const vB = edgeCfg.gradientPolarity === 'target' ? ab : ba;
+        const hi = Math.max(vA, vB, 1e-6);
+        tA = vA / hi;
+        tB = vB / hi;
+        weakIsB = vA >= vB;
       }
 
-      ctx.strokeStyle = `rgba(${rgbStr},${theme.highlightEdgeAlpha})`;
-      ctx.lineWidth = scoreToEdgeWeight(e.score);
+      // Blend resting link color smoothly toward focus color (node color or link color)
+      let rgb = baseLinkRgb;
+      if (focusMix > 0.005) {
+        const fRgb = resolveFocusRgb(e, focusMode);
+        if (focusMix >= 0.995) {
+          rgb = fRgb;
+        } else {
+          rgb = {
+            r: baseLinkRgb.r + (fRgb.r - baseLinkRgb.r) * focusMix,
+            g: baseLinkRgb.g + (fRgb.g - baseLinkRgb.g) * focusMix,
+            b: baseLinkRgb.b + (fRgb.b - baseLinkRgb.b) * focusMix,
+          };
+        }
+      }
+
+      const dispScore = getEdgeDisplayScore(e, showDirection);
+      const scoreAlphaAmt = Math.max(0, Math.min(1, Number(edgeCfg.edgeScoreAlpha) || 0));
+      const scoreAlphaScale = scoreAlphaAmt > 0
+        ? (1 - scoreAlphaAmt) + scoreAlphaAmt * dispScore
+        : 1;
+      const restingStrongAlpha = defaultAlpha * scoreAlphaScale;
+
+      const strongSat = edgeCfg.defaultSat + (edgeCfg.focusSat - edgeCfg.defaultSat) * focusMix;
+      const strongAlpha = restingStrongAlpha + (edgeCfg.focusAlpha - restingStrongAlpha) * focusMix;
+      const strongBoost = edgeCfg.focusContrastBoost * focusMix;
+
+      const weakSat = edgeCfg.weakSat + (Math.min(0.30, edgeCfg.weakSat + 0.10) - edgeCfg.weakSat) * focusMix;
+      const weakAlpha = edgeCfg.weakAlpha + (Math.min(0.28, edgeCfg.weakAlpha * 2.2 + 0.06) - edgeCfg.weakAlpha) * focusMix;
+
+      const satA = weakSat + (strongSat - weakSat) * tA;
+      const satB = weakSat + (strongSat - weakSat) * tB;
+      const alphaA = weakAlpha + (strongAlpha - weakAlpha) * tA;
+      const alphaB = weakAlpha + (strongAlpha - weakAlpha) * tB;
+      const boostA = strongBoost * tA;
+      const boostB = strongBoost * tB;
+
+      const stopA = formatStopColor(rgb, satA, alphaA, boostA);
+      const stopB = formatStopColor(rgb, satB, alphaB, boostB);
+
+      const rA = view.showNodes ? getNodeDiameter(doc.nodes[e.i], view) * 0.5 : 0;
+      const rB = view.showNodes ? getNodeDiameter(doc.nodes[e.j], view) * 0.5 : 0;
+      if (isDir) {
+        computeRimSegment(xA, yA, rA, xB, yB, rB, rim);
+      }
+
+      const edgeWeight = scoreToEdgeWeight(dispScore);
+      ctx.lineWidth = edgeWeight;
+      const strongStop = tA >= tB ? stopA : stopB;
+      if (!isDir || rim.span <= 1) {
+        ctx.strokeStyle = strongStop;
+      } else {
+        const grad = ctx.createLinearGradient(rim.rimAx, rim.rimAy, rim.rimBx, rim.rimBy);
+        grad.addColorStop(0, stopA);
+        grad.addColorStop(1, stopB);
+        ctx.strokeStyle = grad;
+      }
+
       ctx.beginPath();
-      ctx.moveTo(physics.x[e.i], physics.y[e.i]);
-      ctx.lineTo(physics.x[e.j], physics.y[e.j]);
+      ctx.moveTo(xA, yA);
+      ctx.lineTo(xB, yB);
       ctx.stroke();
+
+      // Open chevron at the weak side pointing toward the weaker node:
+      // bridges the full width of the edge and matches the strong side's exact color & alpha
+      const widthScale = Number(edgeCfg.chevronWidthScale) || 0;
+      if (isDir && widthScale > 0 && rim.span > 1 && rim.dist > 1e-4) {
+        const halfSpan = Math.max(
+          edgeWeight * 0.5 * widthScale,
+          ((Number(edgeCfg.chevronMinSpan) || 0) * 0.5) / zScale
+        );
+        const backLen = halfSpan / chevTan;
+        const gap = (Number(edgeCfg.chevronGap) || 0) / zScale;
+        if (rim.span > backLen * 1.2 + gap) {
+          // Unit vector pointing FROM strong node TOWARD weak node
+          const ux = (weakIsB ? (xB - xA) : (xA - xB)) / rim.dist;
+          const uy = (weakIsB ? (yB - yA) : (yA - yB)) / rim.dist;
+          const px = -uy;
+          const py = ux;
+          const rimX = weakIsB ? rim.rimBx : rim.rimAx;
+          const rimY = weakIsB ? rim.rimBy : rim.rimAy;
+          const tipX = rimX - ux * gap;
+          const tipY = rimY - uy * gap;
+          const baseX = tipX - ux * backLen;
+          const baseY = tipY - uy * backLen;
+
+          const w1x = baseX + px * halfSpan;
+          const w1y = baseY + py * halfSpan;
+          const w2x = baseX - px * halfSpan;
+          const w2y = baseY - py * halfSpan;
+
+          ctx.strokeStyle = strongStop;
+          ctx.lineWidth = Math.max((Number(edgeCfg.chevronWidth) || 1.4) / zScale, edgeWeight * 0.22);
+          ctx.beginPath();
+          ctx.moveTo(w1x, w1y);
+          ctx.lineTo(tipX, tipY);
+          ctx.lineTo(w2x, w2y);
+          ctx.stroke();
+        }
+      }
+    };
+
+    // 1a. Background edges in separate neutral-gray link scheme
+    if (showEdges && bgEdges.length > 0) {
+      for (let m = 0; m < bgEdges.length; m++) {
+        strokeUnifiedEdge(bgEdges[m], 0, 'none');
+      }
+    }
+
+    // 1b. Hover edges smoothly eased toward maximum saturation & contrast (single pass, no double-draw)
+    if (hoverEdges.length > 0 && effHoverMix > 0.005) {
+      for (let m = 0; m < hoverEdges.length; m++) {
+        strokeUnifiedEdge(hoverEdges[m], effHoverMix, 'hover');
+      }
+    }
+
+    // 1c. Committed focus edges (pinned / dragged / Spotlight / table pair) at maximum saturation & contrast
+    if (hiEdges.length > 0) {
+      for (let m = 0; m < hiEdges.length; m++) {
+        strokeUnifiedEdge(hiEdges[m], 1, 'focus');
+      }
     }
 
     // 2. Draw Nodes
@@ -5532,29 +6806,24 @@ class CanvasRenderer {
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
+        const sx = nx * view.zoom + width * 0.5 + view.xpan;
+        const sy = ny * view.zoom + height * 0.5 + view.ypan;
+        const estW = Math.max(24, node.label.length * 6.8);
+        const x0 = sx - 2;
+        const x1 = sx + estW + 4;
+        const y0 = sy - 6.5;
+        const y1 = sy + 6.5;
 
         if (useDecollision && !priority) {
-          const sx = nx * view.zoom + width * 0.5 + view.xpan;
-          const sy = ny * view.zoom + height * 0.5 + view.ypan;
-          const estW = Math.max(24, node.label.length * 6.8);
-          const halfH = 6.5;
-          const x0 = sx - 2;
-          const x1 = sx + estW + 4;
-          const y0 = sy - halfH;
-          const y1 = sy + halfH;
           for (let p = 0; p < placed.length; p++) {
             const box = placed[p];
             if (x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1]) {
               return;
             }
           }
-          placed.push([x0, y0, x1, y1]);
-        } else if (useDecollision && priority) {
-          const sx = nx * view.zoom + width * 0.5 + view.xpan;
-          const sy = ny * view.zoom + height * 0.5 + view.ypan;
-          const estW = Math.max(24, node.label.length * 6.8);
-          placed.push([sx - 2, sy - 6.5, sx + estW + 4, sy + 6.5]);
         }
+        // Always record node label boxes so edge labels never paint over item names
+        placed.push([x0, y0, x1, y1]);
 
         const nextFont = node.locked ? pinnedFont : normalFont;
         if (nextFont !== activeFont) {
@@ -5584,6 +6853,141 @@ class CanvasRenderer {
           if (visibleMask && !visibleMask[idx]) continue;
           drawOneLabel(idx, true);
         }
+      }
+    } else {
+      this._placedLabels.length = 0;
+    }
+
+    // 4. Draw singular Edge Labels aligned along each edge at its rim-to-rim midpoint
+    const lblVis = edgeCfg.edgeLabelVisibility;
+    if (view.showLabels && labeledEdges.length > 0 && lblVis !== 'off') {
+      const showNeutralLabels =
+        lblVis === 'all' || (lblVis === 'auto' && labeledEdges.length <= edgeCfg.edgeLabelAutoMax);
+      const zClamped = Math.max(view.zoom, 0.25);
+      const edgeFontPx = Math.max(8, Math.min(14, Number(edgeCfg.edgeLabelFontSize) || 10));
+      const worldFontSize = edgeFontPx / zClamped;
+      const edgeFont = `400 ${worldFontSize.toFixed(2)}px ${NODE_LABEL_FONT_FAMILY}`;
+      const placed = this._placedLabels;
+      const rotateAlongEdge = edgeCfg.edgeLabelAlign !== 'horizontal';
+      const offsetPx = Number(edgeCfg.edgeLabelOffset) || 0;
+
+      // Sort priority tiers descending: committed/pair (2) -> hover (1) -> neutral (0)
+      labeledEdges.sort((a, b) => b.tier - a.tier);
+
+      ctx.font = edgeFont;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const haloStroke = isTwilight ? 'rgba(26,30,42,0.88)' : 'rgba(255,255,255,0.92)';
+      const pillFill = isTwilight ? 'rgba(24,28,39,0.86)' : 'rgba(255,255,255,0.88)';
+      const pillStroke = isTwilight ? 'rgba(255,255,255,0.16)' : 'rgba(20,20,20,0.12)';
+
+      for (let m = 0; m < labeledEdges.length; m++) {
+        const entry = labeledEdges[m];
+        if (entry.tier === 0 && !showNeutralLabels) continue;
+        const e = entry.edge;
+        const isPairHit = isPairEdge(e.i, e.j);
+
+        const rawText = resolveEdgeDisplayLabel(e);
+        if (!rawText) continue;
+
+        const rA = view.showNodes ? getNodeDiameter(doc.nodes[e.i], view) * 0.5 : 0;
+        const rB = view.showNodes ? getNodeDiameter(doc.nodes[e.j], view) * 0.5 : 0;
+        computeRimSegment(physics.x[e.i], physics.y[e.i], rA, physics.x[e.j], physics.y[e.j], rB, rim);
+        const rimSpanPx = rim.span * view.zoom;
+        if (!isPairHit && rimSpanPx < edgeCfg.edgeLabelMinSpanPx) continue;
+
+        // When aligned along the edge, also cap characters to the visible rim-to-rim span so text stays between circles
+        let charBudget = edgeCfg.edgeLabelMaxChars;
+        if (rotateAlongEdge && !isPairHit && rimSpanPx > 0) {
+          const fitChars = Math.floor((rimSpanPx - 10) / (edgeFontPx * 0.62));
+          if (fitChars < 5) continue;
+          charBudget = Math.min(charBudget, fitChars);
+        }
+        const text = truncateEdgeLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
+        if (!text) continue;
+
+        // Edge angle clamped to [-PI/2, +PI/2] so rotated text always reads upright left-to-right
+        let angle = 0;
+        if (rotateAlongEdge && rim.dist > 1e-4) {
+          angle = Math.atan2(physics.y[e.j] - physics.y[e.i], physics.x[e.j] - physics.x[e.i]);
+          if (angle > Math.PI * 0.5) angle -= Math.PI;
+          else if (angle < -Math.PI * 0.5) angle += Math.PI;
+        }
+
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        const worldOffY = -offsetPx / zClamped;
+        const anchorX = rim.midX - sinA * worldOffY;
+        const anchorY = rim.midY + cosA * worldOffY;
+
+        const sx = anchorX * view.zoom + width * 0.5 + view.xpan;
+        const sy = anchorY * view.zoom + height * 0.5 + view.ypan;
+        const halfW = (text.length * (edgeFontPx * 0.62) + 8) * 0.5;
+        const halfH = edgeFontPx * 0.65 + 2;
+        const effHalfW = rotateAlongEdge ? (Math.abs(cosA) * halfW + Math.abs(sinA) * halfH) * 0.85 : halfW;
+        const effHalfH = rotateAlongEdge ? (Math.abs(sinA) * halfW + Math.abs(cosA) * halfH) * 0.85 : halfH;
+        const x0 = sx - effHalfW;
+        const x1 = sx + effHalfW;
+        const y0 = sy - effHalfH;
+        const y1 = sy + effHalfH;
+
+        if (!isPairHit) {
+          let blocked = false;
+          for (let p = 0; p < placed.length; p++) {
+            const box = placed[p];
+            if (x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1]) {
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) continue;
+        }
+        placed.push([x0, y0, x1, y1]);
+
+        ctx.save();
+        ctx.translate(anchorX, anchorY);
+        if (angle !== 0) ctx.rotate(angle);
+
+        const backdrop = edgeCfg.edgeLabelBackdrop;
+        if (backdrop === 'pill') {
+          const padX = 5 / zClamped;
+          const padY = 2.5 / zClamped;
+          const bw = (text.length * edgeFontPx * 0.61) / zClamped + padX * 2;
+          const bh = worldFontSize + padY * 2;
+          const rx = -bw * 0.5;
+          const ry = -bh * 0.5;
+          const rad = Math.min(3 / zClamped, bh * 0.5);
+          ctx.fillStyle = pillFill;
+          ctx.strokeStyle = pillStroke;
+          ctx.lineWidth = 1 / zClamped;
+          ctx.beginPath();
+          ctx.moveTo(rx + rad, ry);
+          ctx.lineTo(rx + bw - rad, ry);
+          ctx.quadraticCurveTo(rx + bw, ry, rx + bw, ry + rad);
+          ctx.lineTo(rx + bw, ry + bh - rad);
+          ctx.quadraticCurveTo(rx + bw, ry + bh, rx + bw - rad, ry + bh);
+          ctx.lineTo(rx + rad, ry + bh);
+          ctx.quadraticCurveTo(rx, ry + bh, rx, ry + bh - rad);
+          ctx.lineTo(rx, ry + rad);
+          ctx.quadraticCurveTo(rx, ry, rx + rad, ry);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (backdrop === 'halo') {
+          ctx.strokeStyle = haloStroke;
+          ctx.lineWidth = 3.5 / zClamped;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(text, 0, 0);
+        }
+
+        const textAlpha = entry.tier === 2
+          ? 0.92
+          : (entry.tier === 1 ? 0.5 + 0.42 * effHoverMix : (effDimMix > 0.005 ? 0.35 : 0.68));
+        ctx.fillStyle = isTwilight
+          ? `rgba(244,241,234,${textAlpha.toFixed(3)})`
+          : `rgba(28,28,28,${textAlpha.toFixed(3)})`;
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
       }
     }
 
@@ -5665,19 +7069,22 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
 
   // Two-pass edges matching CanvasRenderer z-order: neutral background first, highlighted on top
   const { edgeLower, edgeUpper, showEdges } = view;
+  const showDir = view.showDirection !== false;
   const edges = doc.activeEdges || doc.edges;
   const hiEdges = [];
 
   for (let k = 0; k < edges.length; k++) {
     const e = edges[k];
-    if (e.score <= 0 || e.score < edgeLower || e.score > edgeUpper) continue;
+    if (!edgePassesFilters(doc, e)) continue;
+    const dispScore = getEdgeDisplayScore(e, showDir);
+    if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
     if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
     const na = doc.nodes[e.i];
     const nb = doc.nodes[e.j];
     if (na.locked || nb.locked) {
       hiEdges.push(e);
     } else if (showEdges) {
-      const w = scoreToEdgeWeight(e.score);
+      const w = scoreToEdgeWeight(dispScore);
       lines.push(
         `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
         `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
@@ -6829,12 +8236,21 @@ class InspectorPanel {
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
     this._activeRowIdx = -1;
+    this._selectedCell = null;     // { r, c } | null
+    this._cornerLabelEl = null;
     this._patchRafId = null;
 
     this.els = {
       panel: document.getElementById('inspector'),
       search: document.getElementById('inspector-search'),
       count: document.getElementById('inspector-count'),
+      formulaBar: document.getElementById('formula-bar'),
+      formulaPair: document.getElementById('formula-pair'),
+      formulaModeBadge: document.getElementById('formula-mode-badge'),
+      formulaScore: document.getElementById('formula-score'),
+      formulaLabel: document.getElementById('formula-label'),
+      formulaSwap: document.getElementById('formula-swap'),
+      formulaMirror: document.getElementById('formula-mirror'),
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
 
@@ -6856,6 +8272,7 @@ class InspectorPanel {
     }
 
     if (type === 'load') {
+      this._selectedCell = null;
       this.els.search.value = this.store.query;
       this.render({ forceRebuild: true });
       return;
@@ -6865,6 +8282,7 @@ class InspectorPanel {
       this._syncLayoutClasses();
       if (!this.store.ui.sidebarOpen) {
         this.onClearWhisper('score-cap');
+        this._syncFormulaBar();
         return;
       }
       this.render({ forceRebuild: this._domStale || ('scoresOpen' in (detail || {})) });
@@ -6872,6 +8290,7 @@ class InspectorPanel {
     }
 
     if (type === 'structure' || type === 'filter') {
+      if (type === 'structure') this._selectedCell = null;
       if (this.els.search.value !== this.store.query) {
         this.els.search.value = this.store.query;
       }
@@ -7058,6 +8477,7 @@ class InspectorPanel {
     });
 
     wrap.addEventListener('mouseleave', () => {
+      if (this._selectedCell && this.els.formulaBar?.contains(document.activeElement)) return;
       this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
     });
 
@@ -7065,10 +8485,7 @@ class InspectorPanel {
       const inp = ev.target.closest('.matrix-input');
       if (!inp) return;
       inp.select();
-      this.store.setRuntime({
-        editorFocusIndex: Number(inp.dataset.r),
-        editorPairIndex: Number(inp.dataset.c),
-      });
+      this._selectCell(Number(inp.dataset.r), Number(inp.dataset.c));
     });
 
     wrap.addEventListener('focusout', ev => {
@@ -7080,12 +8497,15 @@ class InspectorPanel {
       const c = Number(inp.dataset.c);
       const res = sanitizeMatrixScoreInput(inp.value);
       const score = res.score ?? 0;
-      const prev = getEdgeScore(doc, r, c);
+      const dirOn = this._isDirectionalView(doc);
+      const prev = dirOn ? getDirectedEdgeScore(doc, r, c) : getEdgeScore(doc, r, c);
       if (Math.abs(score - prev) > 1e-6) {
-        this.store.setEdgeScore(r, c, score);
+        if (dirOn) this.store.setDirectedEdge(r, c, { score });
+        else this.store.setEdgeScore(r, c, score);
       }
-      inp.value = formatMatrixScore(getEdgeScore(doc, r, c));
-      if (!wrap.contains(ev.relatedTarget)) {
+      inp.value = formatMatrixScore(this._getCellDisplayScore(doc, r, c));
+      const inFormula = Boolean(this.els.formulaBar && this.els.formulaBar.contains(ev.relatedTarget));
+      if (!wrap.contains(ev.relatedTarget) && !inFormula) {
         this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
       }
     });
@@ -7178,9 +8598,205 @@ class InspectorPanel {
         this._flashInvalid(inp);
       }
       if (res.score !== null) {
-        this.store.setEdgeScore(r, c, res.score);
+        if (this._isDirectionalView(doc)) {
+          this.store.setDirectedEdge(r, c, { score: res.score });
+        } else {
+          this.store.setEdgeScore(r, c, res.score);
+        }
       }
     });
+
+    this._bindFormulaBarEvents();
+  }
+
+  _bindFormulaBarEvents() {
+    const e = this.els;
+    if (!e.formulaBar) return;
+
+    e.formulaBar.addEventListener('focusin', () => {
+      if (this._selectedCell) {
+        this.store.setRuntime({
+          editorFocusIndex: this._selectedCell.r,
+          editorPairIndex: this._selectedCell.c,
+        });
+      }
+    });
+
+    e.formulaBar.addEventListener('focusout', ev => {
+      if (
+        !e.formulaBar.contains(ev.relatedTarget) &&
+        !e.tableWrap.contains(ev.relatedTarget)
+      ) {
+        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
+      }
+    });
+
+    e.formulaScore?.addEventListener('input', () => {
+      const doc = this.store.doc;
+      if (!doc || !this._selectedCell) return;
+      const { r, c } = this._selectedCell;
+      const res = sanitizeMatrixScoreInput(e.formulaScore.value);
+      if (e.formulaScore.value !== res.text) e.formulaScore.value = res.text;
+      if (!res.valid || res.clamped) this._flashInvalid(e.formulaScore);
+      if (res.score !== null) {
+        if (this._isDirectionalView(doc)) {
+          this.store.setDirectedEdge(r, c, { score: res.score });
+        } else {
+          this.store.setEdgeScore(r, c, res.score);
+        }
+      }
+    });
+
+    e.formulaScore?.addEventListener('blur', () => {
+      const doc = this.store.doc;
+      if (!doc || !this._selectedCell) return;
+      const { r, c } = this._selectedCell;
+      e.formulaScore.value = formatMatrixScore(this._getCellDisplayScore(doc, r, c));
+    });
+
+    e.formulaScore?.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        e.formulaLabel?.focus();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        e.formulaScore.blur();
+      }
+    });
+
+    e.formulaLabel?.addEventListener('input', () => {
+      const doc = this.store.doc;
+      if (!doc || !this._selectedCell) return;
+      const { r, c } = this._selectedCell;
+      const dirOn = this._isDirectionalView(doc);
+      this.store.setDirectedEdge(r, c, {
+        label: e.formulaLabel.value,
+        mirror: !dirOn,
+        defaultScoreForLabel: 0.5,
+      });
+    });
+
+    e.formulaLabel?.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (this._selectedCell) {
+          this._focusScoreCell(this._selectedCell.r, this._selectedCell.c);
+        } else {
+          e.formulaLabel.blur();
+        }
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        e.formulaLabel.blur();
+      }
+    });
+
+    e.formulaSwap?.addEventListener('click', () => {
+      const doc = this.store.doc;
+      if (!doc || !this._selectedCell) return;
+      const nextR = this._selectedCell.c;
+      const nextC = this._selectedCell.r;
+      this._selectCell(nextR, nextC);
+      const cell = this._cellRefs.get(`${nextR}:${nextC}`);
+      if (cell) cell.inp.focus();
+    });
+
+    e.formulaMirror?.addEventListener('click', () => {
+      const doc = this.store.doc;
+      if (!doc || !this._selectedCell) return;
+      const { r, c } = this._selectedCell;
+      this.store.mirrorEdge(r, c);
+      this.onWhisper(`Mirrored ${doc.nodes[r].label} — ${doc.nodes[c].label} (non-directional)`, { ms: 2000 });
+    });
+  }
+
+  _isDirectionalView(doc) {
+    return Boolean(doc && doc.view?.showDirection !== false);
+  }
+
+  _getCellDisplayScore(doc, r, c) {
+    return this._isDirectionalView(doc) ? getDirectedEdgeScore(doc, r, c) : getEdgeScore(doc, r, c);
+  }
+
+  _selectCell(r, c) {
+    if (this._selectedCell) {
+      const prev = this._cellRefs.get(`${this._selectedCell.r}:${this._selectedCell.c}`);
+      prev?.td.classList.remove('is-cell-selected');
+    }
+    if (Number.isInteger(r) && Number.isInteger(c) && r !== c) {
+      this._selectedCell = { r, c };
+      const next = this._cellRefs.get(`${r}:${c}`);
+      next?.td.classList.add('is-cell-selected');
+      this.store.setRuntime({ editorFocusIndex: r, editorPairIndex: c });
+    } else {
+      this._selectedCell = null;
+    }
+    this._syncFormulaBar();
+  }
+
+  _syncFormulaBar() {
+    const e = this.els;
+    if (!e.formulaBar) return;
+    const doc = this.store.doc;
+    const visible = Boolean(doc && this.store.ui.sidebarOpen && this._scoresRendered);
+    e.formulaBar.classList.toggle('hidden', !visible);
+    if (!visible) return;
+
+    const dirOn = this._isDirectionalView(doc);
+    e.formulaModeBadge?.classList.toggle('hidden', dirOn);
+
+    const sel = this._selectedCell;
+    const mask = this.store.runtime.visibleMask;
+    const valid = Boolean(
+      sel &&
+      sel.r >= 0 && sel.r < doc.nodes.length &&
+      sel.c >= 0 && sel.c < doc.nodes.length &&
+      sel.r !== sel.c &&
+      (!mask || mask[sel.r])
+    );
+
+    if (!valid) {
+      this._selectedCell = null;
+      e.formulaPair.textContent = 'Select a score cell to edit direction & label';
+      e.formulaPair.classList.add('is-empty');
+      e.formulaScore.disabled = true;
+      e.formulaLabel.disabled = true;
+      e.formulaSwap.disabled = true;
+      e.formulaMirror.disabled = true;
+      e.formulaMirror.classList.remove('is-symmetric');
+      if (document.activeElement !== e.formulaScore) e.formulaScore.value = '';
+      if (document.activeElement !== e.formulaLabel) e.formulaLabel.value = '';
+      return;
+    }
+
+    const { r, c } = sel;
+    const fromLabel = doc.nodes[r].label;
+    const toLabel = doc.nodes[c].label;
+    const ab = getDirectedEdgeScore(doc, r, c);
+    const ba = getDirectedEdgeScore(doc, c, r);
+    const edgeLabel = getDirectedEdgeLabel(doc, r, c);
+    const isSym = Math.abs(ab - ba) <= 1e-4;
+    const arrow = (!dirOn || isSym) ? '—' : '→';
+
+    e.formulaPair.textContent = `${fromLabel} ${arrow} ${toLabel}`;
+    e.formulaPair.title = `${fromLabel} ${arrow} ${toLabel}`;
+    e.formulaPair.classList.remove('is-empty');
+
+    e.formulaScore.disabled = false;
+    e.formulaLabel.disabled = false;
+    e.formulaSwap.disabled = !dirOn;
+    e.formulaMirror.disabled = !dirOn;
+    e.formulaMirror.classList.toggle('is-symmetric', isSym);
+
+    const shownScore = dirOn ? ab : getEdgeScore(doc, r, c);
+    if (document.activeElement !== e.formulaScore) {
+      e.formulaScore.value = formatMatrixScore(shownScore);
+    }
+    if (document.activeElement !== e.formulaLabel) {
+      e.formulaLabel.value = edgeLabel;
+    }
   }
 
   _flashInvalid(inp) {
@@ -7290,21 +8906,33 @@ class InspectorPanel {
     const entry = this._cellRefs.get(`${r}:${c}`);
     if (!entry) return;
     const { edgeLower, edgeUpper } = doc.view;
-    const score = getEdgeScore(doc, r, c);
-    const inRange = score > 0 && score >= edgeLower && score <= edgeUpper;
+    const dirOn = this._isDirectionalView(doc);
+    const pair = getEdgePair(doc, r, c);
+    const score = this._getCellDisplayScore(doc, r, c);
+    const lbl = getDirectedEdgeLabel(doc, r, c);
+    const passesFilter = pair ? edgePassesFilters(doc, pair) : true;
+    const inRange = passesFilter && score > 0 && score >= edgeLower && score <= edgeUpper;
     const isLinkedToPinned = inRange && (model.pinnedSet.has(r) || model.pinnedSet.has(c));
+    const isSelected = Boolean(this._selectedCell && this._selectedCell.r === r && this._selectedCell.c === c);
 
     entry.td.style.background = scoreTintBackground(score, isTwilight, inRange);
+    entry.td.classList.toggle('matrix-lower', !dirOn && r > c);
     entry.td.classList.toggle('is-cell-related', isLinkedToPinned);
+    entry.td.classList.toggle('is-cell-selected', isSelected);
+    entry.td.classList.toggle('has-edge-label', Boolean(lbl));
     entry.td.classList.toggle('is-out-of-range', score > 0 && !inRange);
+    const arrow = dirOn ? '→' : '—';
+    entry.td.title = lbl
+      ? `${doc.nodes[r].label} ${arrow} ${doc.nodes[c].label}: ${lbl}`
+      : `${doc.nodes[r].label} ${arrow} ${doc.nodes[c].label}`;
     if (document.activeElement !== entry.inp) {
       entry.inp.value = formatMatrixScore(score);
     }
   }
 
   /**
-   * Fast O(N) patch when a single pair score (r, c) changes: updates only the two
-   * mirrored cells plus row/column dots and pinned/related classes.
+   * Fast O(N) patch when a single pair score (r, c) changes: updates the pair cells,
+   * row/column dots, pinned/related classes, and active formula bar.
    */
   _patchScorePair(r, c) {
     const doc = this.store.doc;
@@ -7317,6 +8945,7 @@ class InspectorPanel {
     this._patchRowsAndHeaders(doc, model);
     this._patchCell(r, c, doc, model, isTwilight);
     this._patchCell(c, r, doc, model, isTwilight);
+    this._syncFormulaBar();
   }
 
   _getLiveHighlightIndex() {
@@ -7408,6 +9037,7 @@ class InspectorPanel {
     this._addInputEl = null;
     this._scoresBtnEl = null;
     this._unlockAllBtnEl = null;
+    this._cornerLabelEl = null;
 
     if (this.store.ui.scoresOpen && model.overScoreCap) {
       this.onWhisper(
@@ -7420,10 +9050,12 @@ class InspectorPanel {
 
     this._syncItemCount(model, showScores);
     this._syncPanelWidth(doc, showScores);
+    this._syncFormulaBar();
     wrap.textContent = '';
 
     const n = doc.nodes.length;
     const isTwilight = Boolean(doc.view.twilight);
+    const dirOn = this._isDirectionalView(doc);
     const { edgeLower, edgeUpper } = doc.view;
     const canDelete = n > 2 && (showScores || n <= APP_CONFIG.maxInlineEditorItems);
     const canAdd = n < APP_CONFIG.maxInlineEditorItems && !model.query;
@@ -7442,7 +9074,8 @@ class InspectorPanel {
 
     const cornerLabel = document.createElement('span');
     cornerLabel.className = 'matrix-corner-label';
-    cornerLabel.textContent = 'Item';
+    cornerLabel.textContent = showScores && dirOn ? 'From ↓ · To →' : 'Item';
+    this._cornerLabelEl = cornerLabel;
 
     const cornerActions = document.createElement('span');
     cornerActions.className = 'matrix-corner-actions';
@@ -7550,17 +9183,27 @@ class InspectorPanel {
               td.className = 'matrix-cell matrix-diag';
               td.textContent = '—';
             } else {
-              const score = getEdgeScore(doc, i, j);
-              const inRange = score > 0 && score >= edgeLower && score <= edgeUpper;
+              const pair = getEdgePair(doc, i, j);
+              const score = this._getCellDisplayScore(doc, i, j);
+              const lbl = getDirectedEdgeLabel(doc, i, j);
+              const passesFilter = pair ? edgePassesFilters(doc, pair) : true;
+              const inRange = passesFilter && score > 0 && score >= edgeLower && score <= edgeUpper;
               const isLinkedToPinned = inRange && (isPinned || model.pinnedSet.has(j));
-              const isLower = i > j;
+              const isLower = !dirOn && i > j;
+              const isSelected = Boolean(this._selectedCell && this._selectedCell.r === i && this._selectedCell.c === j);
 
               td.className = 'matrix-cell'
                 + (isLower ? ' matrix-lower' : '')
                 + (isLinkedToPinned ? ' is-cell-related' : '')
+                + (isSelected ? ' is-cell-selected' : '')
+                + (lbl ? ' has-edge-label' : '')
                 + (score > 0 && !inRange ? ' is-out-of-range' : '');
               td.dataset.r = String(i);
               td.dataset.c = String(j);
+              const arrow = dirOn ? '→' : '—';
+              td.title = lbl
+                ? `${node.label} ${arrow} ${doc.nodes[j].label}: ${lbl}`
+                : `${node.label} ${arrow} ${doc.nodes[j].label}`;
               td.style.background = scoreTintBackground(score, isTwilight, inRange);
 
               const inp = document.createElement('input');
@@ -7652,6 +9295,10 @@ class InspectorPanel {
   _patchDOM(doc, model, showScores) {
     this._syncPanelWidth(doc, showScores);
     this._patchRowsAndHeaders(doc, model);
+    if (this._cornerLabelEl) {
+      this._cornerLabelEl.textContent = showScores && this._isDirectionalView(doc) ? 'From ↓ · To →' : 'Item';
+    }
+    this._syncFormulaBar();
     if (!showScores) return;
 
     const isTwilight = Boolean(doc.view.twilight);
@@ -8018,7 +9665,7 @@ class SessionController {
     if (meta?.format === 'edge-list') parts.push('from edge list');
     if (meta?.scale?.normalized) parts.push(`normalized ÷${formatRawNumber(meta.scale.maxRaw)}`);
     if (meta?.trimmedRows > 0) parts.push(`skipped ${meta.trimmedRows} summary row${meta.trimmedRows === 1 ? '' : 's'}`);
-    if (doc.isAsymmetric) parts.push('paired scores averaged');
+    if (doc.isAsymmetric) parts.push('mixed directional links');
     const head = extraLabel ? `${extraLabel}: ` : '';
     return `${prefix} (${head}${parts.join(', ')})`;
   }
@@ -8287,6 +9934,32 @@ class SessionController {
       fitFn: (d, p) => this.fitForWarmStart(d, p),
     });
     this.onWhisper('Loaded Kitchen Staples (30 items) — click Table to edit scores');
+  }
+
+  async handleLoadKitchenDirected() {
+    const ok = await this.confirmUnsavedChanges('load Kitchen Staples (Directed)');
+    if (!ok) return;
+    clearActiveHandle();
+    const kdDoc = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'average');
+    this.store.loadDocument(kdDoc, KITCHEN_DIRECTED_NAME, {
+      warmStart: true,
+      isDirty: false,
+      fitFn: (d, p) => this.fitForWarmStart(d, p),
+    });
+    this.onWhisper('Loaded Kitchen Staples (Directed) — 30 items, mixed weights, directionality & labels');
+  }
+
+  async handleLoadDirectedSample() {
+    const ok = await this.confirmUnsavedChanges('load the Product Studio example');
+    if (!ok) return;
+    clearActiveHandle();
+    const dirDoc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME, 'average');
+    this.store.loadDocument(dirDoc, DIRECTED_SAMPLE_NAME, {
+      warmStart: true,
+      isDirty: false,
+      fitFn: (d, p) => this.fitForWarmStart(d, p),
+    });
+    this.onWhisper('Loaded Product Studio (12 items — mixed directional & labeled links)');
   }
 
   async handleLoadSample() {
@@ -8682,6 +10355,8 @@ class NodePopover {
 
 
 
+
+
 function isEditableElement(el) {
   if (!el) return false;
   if (el.isContentEditable) return true;
@@ -8752,6 +10427,8 @@ class ChromeController {
       fileExamplesSub: document.getElementById('file-examples-sub'),
       fileExamples: document.getElementById('file-examples'),
       fileExamplesMenu: document.getElementById('file-examples-menu'),
+      fileExKitchenDir: document.getElementById('file-ex-kitchen-dir'),
+      fileExDirected: document.getElementById('file-ex-directed'),
       fileExStarter: document.getElementById('file-ex-starter'),
       fileExSample: document.getElementById('file-ex-sample'),
       btnExport: document.getElementById('btn-export'),
@@ -8776,8 +10453,12 @@ class ChromeController {
       chkNodes: document.getElementById('chk-nodes'),
       chkEdges: document.getElementById('chk-edges'),
       chkLabels: document.getElementById('chk-labels'),
-      chkPinnedOnly: document.getElementById('chk-pinned-only'),
-      lblPinnedOnly: document.getElementById('lbl-pinned-only'),
+      chkDirection: document.getElementById('chk-direction'),
+      btnFilters: document.getElementById('btn-filters'),
+      filtersMenu: document.getElementById('filters-menu'),
+      filtersList: document.getElementById('filters-list'),
+      filtersFoot: document.getElementById('filters-foot'),
+      filtersClear: document.getElementById('filters-clear'),
       btnUnpinAll: document.getElementById('btn-unpin-all'),
       btnFit: document.getElementById('btn-fit'),
       btnMute: document.getElementById('btn-mute'),
@@ -8794,6 +10475,8 @@ class ChromeController {
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
+    this._filterRows = new Map();
+    this._buildFiltersMenu();
     this._syncPlatformLabels();
     this._bindToolbar();
     this._bindInlineTopRename();
@@ -8802,6 +10485,7 @@ class ChromeController {
 
     this.store.subscribe(ev => this._onStoreEvent(ev));
     this._syncUIChrome();
+    this._syncFiltersUI();
     this._syncSettingsUI();
   }
 
@@ -8892,7 +10576,7 @@ class ChromeController {
     }
 
     this._syncDocChrome();
-    if (type === 'load' || type === 'structure' || type === 'scores' || type === 'filter') {
+    if (type === 'load' || type === 'structure' || type === 'scores' || type === 'filter' || type === 'view') {
       this.scrubber.syncHistogram();
     }
     this.popover.sync();
@@ -8935,13 +10619,26 @@ class ChromeController {
 
   _formatTopLinksHint(doc, nodeIdx) {
     const node = doc.nodes[nodeIdx];
-    const { edgeLower, edgeUpper } = doc.view;
+    const { edgeLower, edgeUpper, showDirection } = doc.view;
+    const dirOn = showDirection !== false;
     const mask = this.store.runtime.visibleMask;
     const top = [];
     for (const link of node.links) {
-      if (link.score <= 0 || link.score < edgeLower || link.score > edgeUpper) continue;
+      const proxy = { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
+      if (!edgePassesFilters(doc, proxy)) continue;
+      const eff = getEdgeDisplayScore(proxy, dirOn);
+      if (eff <= 0 || eff < edgeLower || eff > edgeUpper) continue;
       if (mask && !mask[link.target]) continue;
-      top.push(`${doc.nodes[link.target].label} ${link.score.toFixed(2)}`);
+      const targetName = doc.nodes[link.target].label;
+      if (dirOn && doc.hasDirectionalEdges) {
+        const outS = link.outScore ?? link.score;
+        const inS = link.inScore ?? link.score;
+        const arrow = Math.abs(outS - inS) <= 1e-4 ? '—' : (outS > inS ? '→' : '←');
+        const lbl = link.label || '';
+        top.push(lbl ? `${arrow} ${targetName} (${lbl})` : `${arrow} ${targetName} ${eff.toFixed(2)}`);
+      } else {
+        top.push(`${targetName} ${eff.toFixed(2)}`);
+      }
       if (top.length >= 3) break;
     }
     return top.length > 0 ? `  ·  strongest: ${top.join(', ')}` : '';
@@ -8960,15 +10657,35 @@ class ChromeController {
     const stem = displayFileStem(this.store.fileName);
     document.title = `${stem} — ${APP_CONFIG.name}`;
 
+    // Show full untruncated pair relationship in top bar when hovering/editing a matrix cell
+    const ef = this.store.runtime.editorFocusIndex;
+    const ep = this.store.runtime.editorPairIndex;
+    if (!this._editingTopName && ef >= 0 && ep >= 0 && ef !== ep && ef < doc.nodes.length && ep < doc.nodes.length) {
+      const dirOn = doc.view.showDirection !== false;
+      const sc = dirOn ? getDirectedEdgeScore(doc, ef, ep) : getEdgeScore(doc, ef, ep);
+      const rev = getDirectedEdgeScore(doc, ep, ef);
+      const lbl = getDirectedEdgeLabel(doc, ef, ep);
+      const arrow = (!dirOn || Math.abs(sc - rev) <= 1e-4) ? '—' : '→';
+      const scorePart = sc > 0 ? ` (${Number(sc.toFixed(3))})` : ' (none)';
+      const lblPart = lbl ? `  ·  "${lbl}"` : '';
+      e.infoFilename.classList.add('hidden');
+      e.infoText.textContent = `${doc.nodes[ef].label} ${arrow} ${doc.nodes[ep].label}${scorePart}${lblPart}`;
+      return;
+    }
+
     const hoverIdx = this.store.runtime.hoveredIndex;
     if (!this._editingTopName && hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
       const node = doc.nodes[hoverIdx];
       const links = node.degree || 0;
+      const dirOn = doc.view.showDirection !== false;
+      const countText = dirOn && doc.hasDirectionalEdges
+        ? `${node.outDegree || 0} out · ${node.inDegree || 0} in`
+        : `${links} ${links === 1 ? 'link' : 'links'}`;
       const topPart = this._formatTopLinksHint(doc, hoverIdx);
       const pinVerb = node.locked ? 'unpin' : 'pin';
       e.infoFilename.classList.add('hidden');
       e.infoText.textContent =
-        `${node.label}  —  ${links} ${links === 1 ? 'link' : 'links'}${topPart}  ·  Dbl-click to ${pinVerb}`;
+        `${node.label}  —  ${countText}${topPart}  ·  Dbl-click to ${pinVerb}`;
       return;
     }
 
@@ -9007,19 +10724,89 @@ class ChromeController {
     e.chkNodes.checked = v.showNodes;
     e.chkEdges.checked = v.showEdges;
     e.chkLabels.checked = v.showLabels;
+    if (e.chkDirection) e.chkDirection.checked = v.showDirection !== false;
 
     const hasPinned = this.store.model.pinned.length > 0;
-    e.chkPinnedOnly.disabled = !hasPinned;
-    e.chkPinnedOnly.checked = Boolean(v.pinnedOnly);
-    e.lblPinnedOnly.classList.toggle('disabled', !hasPinned);
-    e.lblPinnedOnly.title = hasPinned
-      ? 'Hide unpinned items on the map (I)'
-      : 'Pin at least one item to show pinned only (I)';
     e.btnUnpinAll.disabled = !hasPinned;
+    this._syncFiltersUI();
 
     document.body.classList.toggle('twilight', v.twilight);
     this.scrubber.sync();
     this._syncSettingsUI();
+  }
+
+  _buildFiltersMenu() {
+    const list = this.els.filtersList;
+    if (!list) return;
+    list.textContent = '';
+    this._filterRows.clear();
+
+    const groups = [
+      { scope: 'node', title: 'Items' },
+      { scope: 'edge', title: 'Links' },
+    ];
+    for (const group of groups) {
+      const items = GRAPH_FILTERS.filter(f => f.scope === group.scope);
+      if (items.length === 0) continue;
+      const hdr = document.createElement('div');
+      hdr.className = 'filters-section-label';
+      hdr.textContent = group.title;
+      list.appendChild(hdr);
+
+      for (const f of items) {
+        const lbl = document.createElement('label');
+        lbl.className = 'filter-option';
+        lbl.setAttribute('role', 'menuitemcheckbox');
+
+        const main = document.createElement('span');
+        main.className = 'filter-option-main';
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.dataset.filterId = f.id;
+        const txt = document.createElement('span');
+        txt.textContent = f.label;
+        main.append(chk, txt);
+        lbl.appendChild(main);
+
+        if (f.shortcut) {
+          const key = document.createElement('span');
+          key.className = 'menu-key';
+          key.textContent = f.shortcut;
+          lbl.appendChild(key);
+        }
+
+        chk.addEventListener('change', () => {
+          this.store.setFilter(f.id, chk.checked);
+        });
+        list.appendChild(lbl);
+        this._filterRows.set(f.id, { filter: f, labelEl: lbl, inputEl: chk });
+      }
+    }
+  }
+
+  _syncFiltersUI() {
+    const doc = this.store.doc;
+    const e = this.els;
+    if (!e.btnFilters) return;
+    const activeIds = doc ? getActiveFilterIds(doc) : [];
+    const count = activeIds.length;
+
+    e.btnFilters.disabled = !doc;
+    e.btnFilters.classList.toggle('active', count > 0);
+    e.btnFilters.textContent = count > 0 ? `Filters · ${count} ▾` : 'Filters ▾';
+    e.filtersFoot?.classList.toggle('hidden', count === 0);
+
+    for (const [id, row] of this._filterRows.entries()) {
+      const avail = Boolean(doc && row.filter.isAvailable(doc));
+      const checked = Boolean(doc && doc.view?.filters?.[id]);
+      row.inputEl.disabled = !avail;
+      row.inputEl.checked = checked;
+      row.labelEl.classList.toggle('disabled', !avail);
+      row.labelEl.setAttribute('aria-checked', checked ? 'true' : 'false');
+      row.labelEl.title = avail
+        ? `${row.filter.label}${row.filter.shortcut ? ` (${row.filter.shortcut})` : ''}`
+        : row.filter.disabledHint;
+    }
   }
 
   _syncSettingsUI() {
@@ -9048,9 +10835,11 @@ class ChromeController {
     this.els.fileMenu.classList.add('hidden');
     this.els.fileExamplesMenu.classList.add('hidden');
     this.els.exportMenu.classList.add('hidden');
+    this.els.filtersMenu?.classList.add('hidden');
     this.els.btnFile.setAttribute('aria-expanded', 'false');
     this.els.fileExamples.setAttribute('aria-expanded', 'false');
     this.els.btnExport.setAttribute('aria-expanded', 'false');
+    this.els.btnFilters?.setAttribute('aria-expanded', 'false');
   }
 
   _toggleMenu(menuEl, btnEl) {
@@ -9176,6 +10965,8 @@ class ChromeController {
       ev.stopPropagation();
       setExamplesOpen(e.fileExamplesMenu.classList.contains('hidden'));
     });
+    e.fileExKitchenDir?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadKitchenDirected(); });
+    e.fileExDirected?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadDirectedSample(); });
     e.fileExStarter.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadStarter(); });
     e.fileExSample.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadSample(); });
 
@@ -9270,8 +11061,24 @@ class ChromeController {
     e.chkNodes.addEventListener('change', () => this.store.setView({ showNodes: e.chkNodes.checked }));
     e.chkEdges.addEventListener('change', () => this.store.setView({ showEdges: e.chkEdges.checked }));
     e.chkLabels.addEventListener('change', () => this.store.setView({ showLabels: e.chkLabels.checked }));
-    e.chkPinnedOnly.addEventListener('change', () => {
-      this.store.setView({ pinnedOnly: e.chkPinnedOnly.checked });
+    e.chkDirection?.addEventListener('change', () => {
+      const next = e.chkDirection.checked;
+      this.store.setView({ showDirection: next });
+      this.showWhisper(
+        next ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
+        { ms: 2200 }
+      );
+    });
+    e.btnFilters?.addEventListener('click', ev => {
+      ev.stopPropagation();
+      this._toggleMenu(e.filtersMenu, e.btnFilters);
+    });
+    e.filtersMenu?.addEventListener('click', ev => {
+      ev.stopPropagation();
+    });
+    e.filtersClear?.addEventListener('click', () => {
+      this.store.clearFilters();
+      this.showWhisper('Cleared all filters', { ms: 1600 });
     });
     e.btnUnpinAll.addEventListener('click', () => this.store.unpinAll());
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
@@ -9349,7 +11156,11 @@ class ChromeController {
         const consume = () => { ev.preventDefault(); ev.stopPropagation(); };
         if (this.dialogs.handleEscape()) { consume(); return; }
         if (this.store.runtime.popoverNodeIndex !== -1) { consume(); this.popover.close({ commit: false }); return; }
-        if (!e.fileMenu.classList.contains('hidden') || !e.exportMenu.classList.contains('hidden')) {
+        if (
+          !e.fileMenu.classList.contains('hidden') ||
+          !e.exportMenu.classList.contains('hidden') ||
+          (e.filtersMenu && !e.filtersMenu.classList.contains('hidden'))
+        ) {
           consume();
           this._closeMenus();
           return;
@@ -9448,9 +11259,24 @@ class ChromeController {
           ev.preventDefault();
           this.store.setView({ showLabels: !doc.view.showLabels });
           break;
+        case 'r':
+          ev.preventDefault();
+          {
+            const nextDir = doc.view.showDirection === false;
+            this.store.setView({ showDirection: nextDir });
+            this.showWhisper(
+              nextDir ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
+              { ms: 2200 }
+            );
+          }
+          break;
         case 'i':
           ev.preventDefault();
-          this.store.setView({ pinnedOnly: !doc.view.pinnedOnly });
+          this.store.setFilter('pinnedNodes');
+          break;
+        case 'f':
+          ev.preventDefault();
+          this.store.setFilter('directedLinks');
           break;
         case 'c':
           ev.preventDefault();
@@ -10050,11 +11876,742 @@ function mountDevVisualsPanel(store, canvasCtrl) {
   syncControls();
 }
 
+// === dev-edge-panel.js ===
+// TEMPORARY isolated developer helper for live-tweaking single-line directional
+// gradients, contrast/saturation curves, and compressed edge label visuals.
+// Removal footprint: delete this file, remove its entry in build.py, and remove
+// the 2-line import/call in main.js.
+
+
+function mountDevEdgePanel(store, canvasCtrl) {
+  if (typeof document === 'undefined') return null;
+
+  const defaults = { ...EDGE_VISUAL_CONFIG };
+  const physDefaults = {
+    springStretch: PHYSICS_DEFAULTS.springStretch,
+    minLen: PHYSICS_DEFAULTS.minLen,
+    activeStiffness: PHYSICS_DEFAULTS.activeStiffness,
+    zeroStiffness: PHYSICS_DEFAULTS.zeroStiffness,
+    zeroLenMultiplier: PHYSICS_DEFAULTS.zeroLenMultiplier,
+  };
+  let isOpen = false;
+  let dragState = null;
+  let copyTimer = null;
+
+  const applyPhysicsParam = (key, val) => {
+    const p = store.physics;
+    if (!p) return;
+    p[key] = val;
+    if (store.doc) {
+      p.refreshSprings(store.doc.edges, { wakeAlpha: 0.9 });
+    }
+    canvasCtrl.requestRender();
+  };
+
+  const styleEl = document.createElement('style');
+  styleEl.textContent = `
+    .dev-edge-trigger {
+      position: fixed;
+      right: 108px;
+      bottom: 48px;
+      z-index: 50;
+      padding: 3px 8px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: var(--bg-surface);
+      color: var(--fg);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      box-shadow: var(--shadow-float);
+      cursor: pointer;
+      opacity: 0.85;
+      transition: bottom 0.18s ease, opacity 0.12s ease;
+    }
+    .dev-edge-trigger:hover, .dev-edge-trigger.active { opacity: 1; }
+    .dev-edge-trigger.active {
+      background: var(--active-bg);
+      color: var(--active-fg);
+      border-color: var(--active-bg);
+    }
+    .dev-edge-trigger.bar-hidden { bottom: 12px; }
+
+    .dev-edge-panel {
+      position: fixed;
+      top: 48px;
+      right: 300px;
+      width: 288px;
+      max-height: calc(100vh - 96px);
+      display: flex;
+      flex-direction: column;
+      z-index: 58;
+      overflow: hidden;
+    }
+    .dev-edge-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      cursor: grab;
+    }
+    .dev-edge-head:active { cursor: grabbing; }
+    .dev-edge-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .dev-edge-close {
+      background: none;
+      border: none;
+      color: var(--fg-muted);
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 3px;
+    }
+    .dev-edge-close:hover { color: var(--fg); }
+    .dev-edge-body {
+      padding: 8px 10px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .dev-edge-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .dev-edge-group-title {
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--fg-muted);
+      padding-bottom: 2px;
+      border-bottom: 1px solid var(--border);
+    }
+    .dev-edge-row {
+      display: grid;
+      grid-template-columns: 86px 1fr 42px;
+      align-items: center;
+      gap: 6px;
+      font-size: 10.5px;
+    }
+    .dev-edge-row.is-select {
+      grid-template-columns: 86px 1fr;
+    }
+    .dev-edge-row label {
+      color: var(--fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dev-edge-row input[type="range"] {
+      width: 100%;
+      margin: 0;
+      accent-color: var(--active-bg);
+      cursor: pointer;
+    }
+    .dev-edge-row input[type="color"] {
+      width: 100%;
+      height: 20px;
+      padding: 1px;
+      border: 1px solid var(--border-strong);
+      border-radius: 3px;
+      background: var(--bg-input);
+      cursor: pointer;
+    }
+    .dev-edge-row select {
+      width: 100%;
+      height: 22px;
+      padding: 0 5px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      background: var(--bg-input);
+      color: var(--fg);
+      border: 1px solid var(--border-strong);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    .dev-edge-val {
+      text-align: right;
+      font-size: 10px;
+      color: var(--fg-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .dev-edge-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px;
+      border-top: 1px solid var(--border);
+    }
+    @media print {
+      .dev-edge-trigger, .dev-edge-panel { display: none !important; }
+    }
+  `;
+  document.head.appendChild(styleEl);
+
+  const triggerBtn = document.createElement('button');
+  triggerBtn.type = 'button';
+  triggerBtn.className = 'dev-edge-trigger';
+  triggerBtn.textContent = 'Dev Edges';
+  triggerBtn.title = 'Toggle Edge Direction & Label Tweaker';
+  document.body.appendChild(triggerBtn);
+
+  const panel = document.createElement('aside');
+  panel.className = 'surface-card dev-edge-panel hidden';
+  panel.setAttribute('aria-label', 'Developer Edge Visuals Tweaker');
+
+  const head = document.createElement('div');
+  head.className = 'dev-edge-head';
+  const titleEl = document.createElement('span');
+  titleEl.className = 'dev-edge-title';
+  titleEl.textContent = 'Dev · Edge Direction & Labels';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'dev-edge-close';
+  closeBtn.textContent = '×';
+  closeBtn.setAttribute('aria-label', 'Close edge visuals popover');
+  head.append(titleEl, closeBtn);
+
+  const body = document.createElement('div');
+  body.className = 'dev-edge-body';
+
+  const isTwilight = () => Boolean(store.doc?.view?.twilight);
+
+  const GROUPS = [
+    {
+      title: 'Link Color & Direction',
+      fields: [
+        {
+          key: 'linkColor',
+          label: 'Link color',
+          type: 'color',
+          get: () => (isTwilight() ? EDGE_VISUAL_CONFIG.linkColorTwilight : EDGE_VISUAL_CONFIG.linkColorLight),
+          set: v => {
+            if (isTwilight()) EDGE_VISUAL_CONFIG.linkColorTwilight = v;
+            else EDGE_VISUAL_CONFIG.linkColorLight = v;
+          },
+          fmt: v => String(v).toUpperCase(),
+        },
+        {
+          key: 'focusColorMode',
+          label: 'Focus color',
+          type: 'select',
+          options: [
+            ['node', 'Focused node'],
+            ['link', 'Link color'],
+          ],
+        },
+        {
+          key: 'gradientPolarity',
+          label: 'Strong end',
+          type: 'select',
+          options: [
+            ['source', 'Emitter (A)'],
+            ['target', 'Target (B)'],
+          ],
+        },
+        {
+          key: 'directionalWidthMode',
+          label: 'Line width',
+          type: 'select',
+          options: [
+            ['max', 'Max(ab, ba)'],
+            ['average', 'Average'],
+          ],
+        },
+        {
+          key: 'defaultSat',
+          label: 'Default Sat',
+          type: 'range',
+          min: 0.0,
+          max: 1.0,
+          step: 0.02,
+          fmt: v => v.toFixed(2),
+        },
+        {
+          key: 'defaultAlpha',
+          label: 'Default α',
+          type: 'range',
+          min: 0.1,
+          max: 0.9,
+          step: 0.02,
+          get: () => (isTwilight() ? EDGE_VISUAL_CONFIG.defaultAlphaTwilight : EDGE_VISUAL_CONFIG.defaultAlphaLight),
+          set: v => {
+            if (isTwilight()) EDGE_VISUAL_CONFIG.defaultAlphaTwilight = v;
+            else EDGE_VISUAL_CONFIG.defaultAlphaLight = v;
+          },
+          fmt: v => v.toFixed(2),
+        },
+        {
+          key: 'weakSat',
+          label: 'Weak Sat',
+          type: 'range',
+          min: 0.0,
+          max: 0.8,
+          step: 0.02,
+          fmt: v => v.toFixed(2),
+        },
+        {
+          key: 'weakAlpha',
+          label: 'Weak α',
+          type: 'range',
+          min: 0.0,
+          max: 0.4,
+          step: 0.01,
+          fmt: v => v.toFixed(2),
+        },
+        {
+          key: 'focusSat',
+          label: 'Focus Sat',
+          type: 'range',
+          min: 0.5,
+          max: 1.0,
+          step: 0.02,
+          fmt: v => v.toFixed(2),
+        },
+        {
+          key: 'focusAlpha',
+          label: 'Focus α',
+          type: 'range',
+          min: 0.4,
+          max: 1.0,
+          step: 0.02,
+          fmt: v => v.toFixed(2),
+        },
+        {
+          key: 'focusContrastBoost',
+          label: 'Focus Depth',
+          type: 'range',
+          min: 0.0,
+          max: 0.35,
+          step: 0.02,
+          fmt: v => v.toFixed(2),
+        },
+      ],
+    },
+    {
+      title: 'Edge Weight Scaling',
+      fields: [
+        {
+          key: 'edgeWeightCurve',
+          label: 'Curve (γ)',
+          type: 'range',
+          min: 0.5,
+          max: 4.0,
+          step: 0.1,
+          fmt: v => v.toFixed(1),
+        },
+        {
+          key: 'minEdgeWeight',
+          label: 'Min weight',
+          type: 'range',
+          min: 0.2,
+          max: 4.0,
+          step: 0.1,
+          fmt: v => `${v.toFixed(1)}px`,
+        },
+        {
+          key: 'maxEdgeWeight',
+          label: 'Max weight',
+          type: 'range',
+          min: 4.0,
+          max: 24.0,
+          step: 0.5,
+          fmt: v => `${v.toFixed(1)}px`,
+        },
+        {
+          key: 'edgeScoreAlpha',
+          label: 'Score → α',
+          type: 'range',
+          min: 0.0,
+          max: 1.0,
+          step: 0.05,
+          fmt: v => v.toFixed(2),
+        },
+      ],
+    },
+    {
+      title: 'Weak-Side Chevron',
+      fields: [
+        {
+          key: 'chevronWidthScale',
+          label: 'Edge width ×',
+          type: 'range',
+          min: 0,
+          max: 2.0,
+          step: 0.1,
+          fmt: v => `${v.toFixed(1)}×`,
+        },
+        {
+          key: 'chevronMinSpan',
+          label: 'Min width',
+          type: 'range',
+          min: 0,
+          max: 10,
+          step: 0.5,
+          fmt: v => `${v.toFixed(1)}px`,
+        },
+        {
+          key: 'chevronWidth',
+          label: 'Stroke',
+          type: 'range',
+          min: 0.6,
+          max: 3.0,
+          step: 0.1,
+          fmt: v => `${v.toFixed(1)}px`,
+        },
+        {
+          key: 'chevronGap',
+          label: 'Rim gap',
+          type: 'range',
+          min: 0,
+          max: 12,
+          step: 0.5,
+          fmt: v => `${v.toFixed(1)}px`,
+        },
+      ],
+    },
+    {
+      title: 'Edge Labels',
+      fields: [
+        {
+          key: 'edgeLabelVisibility',
+          label: 'Visibility',
+          type: 'select',
+          options: [
+            ['auto', 'Auto (≤28)'],
+            ['focus', 'Focus only'],
+            ['all', 'Always'],
+            ['off', 'Off'],
+          ],
+        },
+        {
+          key: 'edgeLabelAlign',
+          label: 'Alignment',
+          type: 'select',
+          options: [
+            ['edge', 'Along edge'],
+            ['horizontal', 'Horizontal'],
+          ],
+        },
+        {
+          key: 'edgeLabelOffset',
+          label: 'Line offset',
+          type: 'range',
+          min: 0,
+          max: 14,
+          step: 1,
+          fmt: v => `${Math.round(v)}px`,
+        },
+        {
+          key: 'edgeLabelTruncate',
+          label: 'Ellipsis',
+          type: 'select',
+          options: [
+            ['end', 'End (abc…)'],
+            ['middle', 'Middle (a…z)'],
+          ],
+        },
+        {
+          key: 'edgeLabelMaxChars',
+          label: 'Max chars',
+          type: 'range',
+          min: 8,
+          max: 40,
+          step: 1,
+          fmt: v => `${Math.round(v)}`,
+        },
+        {
+          key: 'edgeLabelBackdrop',
+          label: 'Backdrop',
+          type: 'select',
+          options: [
+            ['halo', 'Halo'],
+            ['pill', 'Pill'],
+            ['none', 'None'],
+          ],
+        },
+        {
+          key: 'edgeLabelFontSize',
+          label: 'Font size',
+          type: 'range',
+          min: 8,
+          max: 14,
+          step: 0.5,
+          fmt: v => `${v.toFixed(1)}px`,
+        },
+        {
+          key: 'edgeLabelMinSpanPx',
+          label: 'Min span',
+          type: 'range',
+          min: 0,
+          max: 120,
+          step: 4,
+          fmt: v => `${Math.round(v)}px`,
+        },
+      ],
+    },
+    {
+      title: 'Spring Physics',
+      fields: [
+        {
+          key: 'springStretch',
+          label: 'Stretch',
+          type: 'range',
+          min: 0.5,
+          max: 3.5,
+          step: 0.05,
+          get: () => store.physics?.springStretch ?? PHYSICS_DEFAULTS.springStretch,
+          set: v => applyPhysicsParam('springStretch', v),
+          fmt: v => `${v.toFixed(2)}×`,
+        },
+        {
+          key: 'minLen',
+          label: 'Min length',
+          type: 'range',
+          min: 20,
+          max: 260,
+          step: 5,
+          get: () => store.physics?.minLen ?? PHYSICS_DEFAULTS.minLen,
+          set: v => applyPhysicsParam('minLen', v),
+          fmt: v => `${Math.round(v)}px`,
+        },
+        {
+          key: 'activeStiffness',
+          label: 'Link pull',
+          type: 'range',
+          min: 0.002,
+          max: 0.05,
+          step: 0.001,
+          get: () => store.physics?.activeStiffness ?? PHYSICS_DEFAULTS.activeStiffness,
+          set: v => applyPhysicsParam('activeStiffness', v),
+          fmt: v => v.toFixed(3),
+        },
+        {
+          key: 'zeroStiffness',
+          label: 'Zero push',
+          type: 'range',
+          min: 0.0002,
+          max: 0.008,
+          step: 0.0002,
+          get: () => store.physics?.zeroStiffness ?? PHYSICS_DEFAULTS.zeroStiffness,
+          set: v => applyPhysicsParam('zeroStiffness', v),
+          fmt: v => v.toFixed(4),
+        },
+        {
+          key: 'zeroLenMultiplier',
+          label: 'Zero reach',
+          type: 'range',
+          min: 1.0,
+          max: 3.0,
+          step: 0.1,
+          get: () => store.physics?.zeroLenMultiplier ?? PHYSICS_DEFAULTS.zeroLenMultiplier,
+          set: v => applyPhysicsParam('zeroLenMultiplier', v),
+          fmt: v => `${v.toFixed(1)}×`,
+        },
+        {
+          key: 'physicsCoupling',
+          label: 'Spring rule',
+          type: 'select',
+          options: [
+            ['average', 'Average (zero-jolt)'],
+            ['max', 'Max(ab, ba)'],
+          ],
+          onChange: v => {
+            if (store.doc) store.setSymmetryMode(v);
+          },
+        },
+      ],
+    },
+  ];
+
+  const controls = [];
+
+  for (const group of GROUPS) {
+    const gEl = document.createElement('div');
+    gEl.className = 'dev-edge-group';
+    const gTitle = document.createElement('div');
+    gTitle.className = 'dev-edge-group-title';
+    gTitle.textContent = group.title;
+    gEl.appendChild(gTitle);
+
+    for (const f of group.fields) {
+      const row = document.createElement('div');
+      row.className = 'dev-edge-row' + (f.type === 'select' ? ' is-select' : '');
+      const lbl = document.createElement('label');
+      lbl.textContent = f.label;
+      row.appendChild(lbl);
+
+      if (f.type === 'select') {
+        const sel = document.createElement('select');
+        for (const [val, text] of f.options) {
+          const opt = document.createElement('option');
+          opt.value = val;
+          opt.textContent = text;
+          sel.appendChild(opt);
+        }
+        sel.addEventListener('change', () => {
+          EDGE_VISUAL_CONFIG[f.key] = sel.value;
+          if (f.onChange) f.onChange(sel.value);
+          canvasCtrl.requestRender();
+        });
+        row.appendChild(sel);
+        controls.push({ field: f, input: sel, valEl: null });
+      } else if (f.type === 'color') {
+        const inp = document.createElement('input');
+        inp.type = 'color';
+        const valEl = document.createElement('span');
+        valEl.className = 'dev-edge-val';
+        inp.addEventListener('input', () => {
+          if (f.set) f.set(inp.value);
+          else EDGE_VISUAL_CONFIG[f.key] = inp.value;
+          valEl.textContent = f.fmt(inp.value);
+          canvasCtrl.requestRender();
+        });
+        row.append(inp, valEl);
+        controls.push({ field: f, input: inp, valEl });
+      } else {
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.min = String(f.min);
+        inp.max = String(f.max);
+        inp.step = String(f.step);
+        const valEl = document.createElement('span');
+        valEl.className = 'dev-edge-val';
+        inp.addEventListener('input', () => {
+          const v = Number(inp.value);
+          if (f.set) f.set(v);
+          else EDGE_VISUAL_CONFIG[f.key] = v;
+          valEl.textContent = f.fmt(v);
+          canvasCtrl.requestRender();
+        });
+        row.append(inp, valEl);
+        controls.push({ field: f, input: inp, valEl });
+      }
+      gEl.appendChild(row);
+    }
+    body.appendChild(gEl);
+  }
+
+  const foot = document.createElement('div');
+  foot.className = 'dev-edge-foot';
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.className = 'btn btn-sm';
+  resetBtn.textContent = 'Reset';
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'btn btn-sm btn-primary';
+  copyBtn.textContent = 'Copy Config';
+  foot.append(resetBtn, copyBtn);
+
+  panel.append(head, body, foot);
+  document.body.appendChild(panel);
+
+  function syncControls() {
+    for (const c of controls) {
+      const val = c.field.get ? c.field.get() : EDGE_VISUAL_CONFIG[c.field.key];
+      c.input.value = String(val);
+      if (c.valEl) {
+        c.valEl.textContent = c.field.type === 'color' ? c.field.fmt(val) : c.field.fmt(Number(val));
+      }
+    }
+  }
+
+  function setOpen(next) {
+    isOpen = Boolean(next);
+    panel.classList.toggle('hidden', !isOpen);
+    triggerBtn.classList.toggle('active', isOpen);
+    if (isOpen) syncControls();
+  }
+
+  triggerBtn.addEventListener('click', () => setOpen(!isOpen));
+  closeBtn.addEventListener('click', () => setOpen(false));
+
+  resetBtn.addEventListener('click', () => {
+    Object.assign(EDGE_VISUAL_CONFIG, defaults);
+    if (store.physics) {
+      Object.assign(store.physics, physDefaults);
+      if (store.doc) store.physics.refreshSprings(store.doc.edges, { wakeAlpha: 0.9 });
+    }
+    if (store.doc && store.doc.symmetryMode !== defaults.physicsCoupling) {
+      store.setSymmetryMode(defaults.physicsCoupling);
+    }
+    syncControls();
+    canvasCtrl.requestRender();
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    const p = store.physics;
+    const physSnap = p
+      ? {
+          springStretch: p.springStretch,
+          minLen: p.minLen,
+          activeStiffness: p.activeStiffness,
+          zeroStiffness: p.zeroStiffness,
+          zeroLenMultiplier: p.zeroLenMultiplier,
+        }
+      : physDefaults;
+    const snippet =
+      `export const EDGE_VISUAL_CONFIG = ${JSON.stringify(EDGE_VISUAL_CONFIG, null, 2)};\n\n` +
+      `// Tuned physics:\nconst PHYSICS_TUNING = ${JSON.stringify(physSnap, null, 2)};`;
+    try {
+      await navigator.clipboard?.writeText(snippet);
+      copyBtn.textContent = 'Copied!';
+    } catch {
+      copyBtn.textContent = 'See Console';
+      console.log(snippet);
+    }
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { copyBtn.textContent = 'Copy Config'; }, 1400);
+  });
+
+  // Draggable header
+  head.addEventListener('pointerdown', ev => {
+    if (ev.target.closest('button')) return;
+    const rect = panel.getBoundingClientRect();
+    dragState = { dx: ev.clientX - rect.left, dy: ev.clientY - rect.top };
+    panel.style.right = 'auto';
+    panel.style.left = `${rect.left}px`;
+    panel.style.top = `${rect.top}px`;
+    head.setPointerCapture?.(ev.pointerId);
+  });
+  head.addEventListener('pointermove', ev => {
+    if (!dragState) return;
+    const maxL = Math.max(8, window.innerWidth - panel.offsetWidth - 8);
+    const maxT = Math.max(40, window.innerHeight - panel.offsetHeight - 8);
+    panel.style.left = `${Math.max(8, Math.min(maxL, ev.clientX - dragState.dx))}px`;
+    panel.style.top = `${Math.max(40, Math.min(maxT, ev.clientY - dragState.dy))}px`;
+  });
+  head.addEventListener('pointerup', () => { dragState = null; });
+
+  store.subscribe(ev => {
+    if (ev.type === 'ui') {
+      triggerBtn.classList.toggle('bar-hidden', !store.ui.controlsVisible);
+    } else if (ev.type === 'view' || ev.type === 'load') {
+      if (isOpen) syncControls();
+    }
+  });
+
+  syncControls();
+  return { setOpen };
+}
+
 // === main.js ===
 // Thin composition root for Nodal.
 // Wires WorkspaceStore, VerletEngine, CanvasRenderer, CanvasController,
 // InspectorPanel, StudioDialogs, SessionController, ChromeController,
 // and sessionStorage reload recovery.
+
 
 
 
@@ -10103,6 +12660,7 @@ function bootApp() {
 
   chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, spotlightBell);
   mountDevVisualsPanel(store, canvasCtrl);
+  mountDevEdgePanel(store, canvasCtrl);
 
   // Debounced sessionStorage reload-recovery persistence
   let recoveryTimer = null;

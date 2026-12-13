@@ -16,6 +16,7 @@ export class VerletEngine {
     this.minLen = options.minLen ?? PHYSICS_DEFAULTS.minLen;
     this.baseMaxLen = options.baseMaxLen ?? PHYSICS_DEFAULTS.baseMaxLen;
     this.lenPerNode = options.lenPerNode ?? PHYSICS_DEFAULTS.lenPerNode;
+    this.springStretch = options.springStretch ?? PHYSICS_DEFAULTS.springStretch;
     this.activeStiffness = options.activeStiffness ?? PHYSICS_DEFAULTS.activeStiffness;
     this.zeroStiffness = options.zeroStiffness ?? PHYSICS_DEFAULTS.zeroStiffness;
     this.zeroLenMultiplier = options.zeroLenMultiplier ?? PHYSICS_DEFAULTS.zeroLenMultiplier;
@@ -40,7 +41,32 @@ export class VerletEngine {
   }
 
   scoreToLength(score) {
-    return this.maxLen - score * (this.maxLen - this.minLen);
+    const stretch = this.springStretch || 1.0;
+    const minL = this.minLen * stretch;
+    const maxL = Math.max(minL, this.maxLen * stretch);
+    return maxL - score * (maxL - minL);
+  }
+
+  /**
+   * Recompute all spring rest lengths and stiffnesses in place from the current
+   * parameters without resetting node positions, waking physics smoothly to re-settle.
+   */
+  refreshSprings(edges, { wakeAlpha = 0.85 } = {}) {
+    if (!edges || edges.length !== this.springCount) return false;
+    this.maxLen = Math.max(this.baseMaxLen, this.lenPerNode * this.n);
+    for (let k = 0; k < this.springCount; k++) {
+      const e = edges[k];
+      const baseLen = this.scoreToLength(e.score);
+      if (e.score > 0) {
+        this.sLen[k] = baseLen;
+        this.sStr[k] = this.activeStiffness;
+      } else {
+        this.sLen[k] = baseLen * this.zeroLenMultiplier;
+        this.sStr[k] = this.zeroStiffness;
+      }
+    }
+    this.wake(wakeAlpha);
+    return true;
   }
 
   /**

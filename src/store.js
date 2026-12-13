@@ -1,13 +1,17 @@
 // Centralized workspace state, invariants, semantic commands, and history policy.
 // Zero DOM dependencies so all state transitions and edge cases are directly unit-testable.
 
+import { defaultFilterState } from './visuals.js';
 import {
   normalizeViewState,
   applySymmetryMode,
   serializeDocument,
   deserializeDocument,
   buildInspectorModel,
+  getEdgePair,
   setEdgeScore,
+  setDirectedEdge,
+  mirrorEdgePair,
   addNode,
   removeNode,
   renameNode,
@@ -282,6 +286,41 @@ export class WorkspaceStore {
     return clamped;
   }
 
+  setDirectedEdge(from, to, opts = {}) {
+    if (!this.doc) return null;
+    const prev = getEdgePair(this.doc, from, to);
+    const prevSpringScore = prev ? prev.score : 0;
+    const updated = setDirectedEdge(this.doc, from, to, opts);
+    if (!updated) return null;
+    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
+      this.physics.updateEdgeScore(from, to, updated.score);
+    }
+    this._recomputeDerived({ pruneRuntime: false });
+    this._markDirty();
+    const key = opts.label !== undefined && opts.score === undefined
+      ? `edge-label:${from}:${to}`
+      : `edge-dir:${from}:${to}`;
+    this._recordHistory(key);
+    this._emit('scores', { i: from, j: to, score: updated.score, directed: true });
+    return updated;
+  }
+
+  mirrorEdge(from, to) {
+    if (!this.doc) return null;
+    const prev = getEdgePair(this.doc, from, to);
+    const prevSpringScore = prev ? prev.score : 0;
+    const updated = mirrorEdgePair(this.doc, from, to);
+    if (!updated) return null;
+    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
+      this.physics.updateEdgeScore(from, to, updated.score);
+    }
+    this._recomputeDerived({ pruneRuntime: false });
+    this._markDirty();
+    this._recordHistory();
+    this._emit('scores', { i: from, j: to, score: updated.score, mirrored: true });
+    return updated;
+  }
+
   addItem(label, position = null) {
     if (!this.doc) throw new Error('No document loaded.');
     this.physics.syncToNodes(this.doc.nodes);
@@ -451,19 +490,48 @@ export class WorkspaceStore {
 
   setView(patch, { markDirty = true, live = false } = {}) {
     if (!this.doc || !patch) return;
-    const prev = { ...this.doc.view };
-    Object.assign(this.doc.view, patch);
+    const prev = { ...this.doc.view, filters: { ...(this.doc.view.filters || defaultFilterState()) } };
+    const nextFilters = { ...prev.filters, ...(patch.filters || {}) };
+    if ('pinnedOnly' in patch && !(patch.filters && 'pinnedNodes' in patch.filters)) {
+      nextFilters.pinnedNodes = Boolean(patch.pinnedOnly);
+    }
+    Object.assign(this.doc.view, patch, { filters: nextFilters });
     if (live) {
       normalizeViewState(this.doc);
-      const changed = Object.keys(this.doc.view).some(k => this.doc.view[k] !== prev[k]);
+      const changed = Object.keys(this.doc.view).some(k => k !== 'filters' && this.doc.view[k] !== prev[k]);
       if (changed) this._emit('view-live', patch);
       return;
     }
     this._recomputeDerived();
-    const changed = Object.keys(this.doc.view).some(k => this.doc.view[k] !== prev[k]);
+    const filterChanged = Object.keys(this.doc.view.filters).some(k => this.doc.view.filters[k] !== prev.filters[k]);
+    const changed = filterChanged || Object.keys(this.doc.view).some(k => k !== 'filters' && this.doc.view[k] !== prev[k]);
     if (!changed) return;
     if (markDirty) this._markDirty();
     this._emit('view', patch);
+  }
+
+  /**
+   * Enable, disable, or toggle an individual filter by registry ID (e.g. 'pinnedNodes', 'directedLinks').
+   */
+  setFilter(filterId, forceValue = null, { markDirty = true } = {}) {
+    if (!this.doc || !filterId) return false;
+    const cur = Boolean(this.doc.view.filters?.[filterId]);
+    const next = forceValue !== null ? Boolean(forceValue) : !cur;
+    const prev = cur;
+    const patch = { filters: { [filterId]: next } };
+    if (filterId === 'pinnedNodes') patch.pinnedOnly = next;
+    this.setView(patch, { markDirty });
+    return Boolean(this.doc.view.filters?.[filterId]) !== prev;
+  }
+
+  /**
+   * Clear all active node and edge filters cleanly in one step.
+   */
+  clearFilters({ markDirty = true } = {}) {
+    if (!this.doc) return false;
+    const fresh = defaultFilterState();
+    this.setView({ pinnedOnly: false, filters: fresh }, { markDirty });
+    return true;
   }
 
   setEdgeRange(edgeLower, edgeUpper, { markDirty = false, live = false } = {}) {

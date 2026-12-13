@@ -390,6 +390,67 @@ button, input, select, textarea {
   width: 6px;
 }
 
+/* --- Bottom-Bar Dropup Filters Menu --- */
+
+.dropup-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  right: auto;
+  left: 0;
+  min-width: 204px;
+}
+.filters-menu {
+  padding: 6px;
+}
+.filters-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.filters-section-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fg-muted);
+  padding: 4px 6px 2px;
+}
+.filters-section-label:first-child { padding-top: 2px; }
+.filter-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--fg);
+  cursor: pointer;
+}
+.filter-option:hover:not(.disabled) { background: var(--hover); }
+.filter-option.disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.filter-option-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.filter-option input {
+  accent-color: var(--active-bg);
+  margin: 0;
+  cursor: pointer;
+}
+.filter-option.disabled input { cursor: default; }
+.filters-foot {
+  margin-top: 5px;
+  padding: 5px 6px 2px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* --- Bottom Control Bar --- */
 
 .bottom-bar {
@@ -413,11 +474,11 @@ button, input, select, textarea {
 
 .bottom-bar-inner {
   width: 100%;
-  max-width: 840px;
+  max-width: 890px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
 }
 
 .pill-group,
@@ -426,7 +487,7 @@ button, input, select, textarea {
   align-items: center;
 }
 .pill-group { gap: 6px; }
-.toggle-group { gap: 12px; }
+.toggle-group { gap: 10px; }
 
 .check-toggle {
   display: inline-flex;
@@ -586,6 +647,79 @@ button, input, select, textarea {
   flex-shrink: 0;
   background: var(--bg-surface);
   border-color: var(--border);
+}
+
+/* --- Relationship Formula Bar (inside expanded Score Table) --- */
+
+.formula-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.formula-pair-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.formula-pair {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.formula-pair.is-empty {
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+.formula-mode-badge {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--hover);
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.formula-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.formula-score {
+  width: 52px;
+  flex: 0 0 52px;
+  height: 23px;
+  padding: 0 5px;
+  text-align: center;
+  font-size: 11px;
+}
+.formula-label {
+  flex: 1;
+  min-width: 0;
+  height: 23px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+.formula-btn {
+  height: 23px;
+  min-width: 26px;
+  padding: 0 6px;
+  flex-shrink: 0;
+}
+.formula-btn.is-symmetric {
+  background: var(--hover);
+  color: var(--fg-muted);
 }
 
 .sidebar-table-wrap {
@@ -796,6 +930,7 @@ button, input, select, textarea {
 }
 
 .matrix-cell {
+  position: relative;
   width: 52px;
   height: 25px;
   background: var(--bg-cell);
@@ -811,6 +946,21 @@ button, input, select, textarea {
 .matrix-cell.is-cell-related .matrix-input { opacity: 1; }
 .matrix-cell.is-cell-related {
   box-shadow: inset 0 0 0 1.5px var(--accent-related);
+}
+.matrix-cell.is-cell-selected {
+  box-shadow: inset 0 0 0 1.5px var(--active-bg);
+}
+.matrix-cell.has-edge-label::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--fg);
+  opacity: 0.65;
+  pointer-events: none;
 }
 .matrix-cell.is-out-of-range .matrix-input { opacity: 0.32; }
 .matrix-cell.is-out-of-range .matrix-input:focus { opacity: 1; }

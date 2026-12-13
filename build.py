@@ -33,6 +33,7 @@ MODULE_ORDER = [
     "widgets.js",
     "chrome.js",
     "dev-visuals-panel.js",
+    "dev-edge-panel.js",
     "main.js",
 ]
 
