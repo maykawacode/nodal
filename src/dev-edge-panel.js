@@ -464,15 +464,6 @@ export function mountDevEdgePanel(store, canvasCtrl) {
           ],
         },
         {
-          key: 'edgeLabelFontSize',
-          label: 'Font size',
-          type: 'range',
-          min: 8,
-          max: 14,
-          step: 0.5,
-          fmt: v => `${v.toFixed(1)}px`,
-        },
-        {
           key: 'edgeLabelMinSpanPx',
           label: 'Min span',
           type: 'range',

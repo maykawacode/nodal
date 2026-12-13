@@ -19,6 +19,8 @@ import {
   edgePassesFilters,
   getActiveFilterIds,
   hasCommittedFocus,
+  LABEL_ZOOM_CONFIG,
+  computeLabelFontPx,
 } from '../src/visuals.js';
 import { parseMatrixText, serializeMatrixToCsv, isEdgeListGrid } from '../src/csv.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
@@ -62,7 +64,7 @@ import { HistoryStack } from '../src/history.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString, computeFigureFrame } from '../src/exporter.js';
-import { computeFitView, CanvasRenderer } from '../src/renderer.js';
+import { computeFitView, CanvasRenderer, obbIntersects } from '../src/renderer.js';
 import {
   classifyWheelEvent,
   isPointerOutsideWindow,
@@ -1568,4 +1570,43 @@ test('inline EdgePopover backend: setEdgePair live preview/commit/orientation an
   const edgePopAlphas = captureNodeAlphas({ ...store.runtime, popoverEdge: { i: 0, j: 1 } }, { hoverNodeIdx: -1, hoverMix: 0 });
   assert.deepEqual(tablePairAlphas, edgePopAlphas, 'table pair selection and map EdgePopover produce identical dimming');
   assert.ok(tablePairAlphas.some(a => a < 0.5), 'unrelated node 2 dims uniformly on pair focus');
+
+  // 8. Dampened label zoom curve grows smoothly on zoom-in, stays readable on zoom-out, and respects floor/ceiling
+  const zOut = computeLabelFontPx(0.25, 'node');
+  const zMid = computeLabelFontPx(1.0, 'node');
+  const zIn = computeLabelFontPx(2.0, 'node');
+  const zMax = computeLabelFontPx(6.0, 'node');
+  assert.ok(zOut >= LABEL_ZOOM_CONFIG.nodeMinPx && zOut < zMid, 'zoom-out gently tapers while honoring minPx floor');
+  assert.equal(zMid, LABEL_ZOOM_CONFIG.nodeBasePx, 'zoom=1.0 hits exact nodeBasePx');
+  assert.ok(zIn > zMid && zIn < zMax, 'zoom-in grows label size smoothly');
+  assert.equal(zMax, LABEL_ZOOM_CONFIG.nodeMaxPx, 'extreme zoom-in clamps cleanly to maxPx ceiling');
+  assert.ok(computeLabelFontPx(2.0, 'link') > computeLabelFontPx(1.0, 'link'));
+
+  // 9. Oriented bounding box (OBB) SAT collision avoids phantom AABB corner collisions on diagonal labels
+  const d45 = Math.SQRT1_2;
+  // Two parallel 45° labels (100px x 14px) separated perpendicularly by 24px:
+  // their AABBs overlap heavily, but their actual rotated strips have 10px of clear whitespace
+  assert.equal(
+    obbIntersects(0, 0, d45, d45, 50, 7, -24 * d45, 24 * d45, d45, d45, 50, 7),
+    false,
+    'parallel diagonal labels with clear whitespace do not falsely collide'
+  );
+  // Same parallel 45° labels moved closer (10px perpendicular separation < 14px combined height) DO collide
+  assert.equal(
+    obbIntersects(0, 0, d45, d45, 50, 7, -10 * d45, 10 * d45, d45, d45, 50, 7),
+    true,
+    'overlapping parallel diagonal labels collide'
+  );
+  // Crossing +45° and -45° labels at the same center collide
+  assert.equal(
+    obbIntersects(0, 0, d45, d45, 50, 7, 0, 0, d45, -d45, 50, 7),
+    true,
+    'crossing diagonal labels at shared midpoint collide'
+  );
+  // Horizontal node label sitting cleanly inside the empty upper-left AABB corner of a 45° diagonal link label
+  assert.equal(
+    obbIntersects(0, 0, d45, d45, 50, 7, -25, 25, 1, 0, 15, 7),
+    false,
+    'horizontal node label in empty diagonal corner does not drop the link label'
+  );
 });

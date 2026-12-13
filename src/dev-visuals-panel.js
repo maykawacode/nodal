@@ -4,7 +4,7 @@
 // the 2-line import/call in main.js.
 
 import { PHYSICS_DEFAULTS } from './config.js';
-import { getThemeVisuals, hexToRgb } from './visuals.js';
+import { LABEL_ZOOM_CONFIG, getThemeVisuals, hexToRgb } from './visuals.js';
 
 export function mountDevVisualsPanel(store, canvasCtrl) {
   if (typeof document === 'undefined') return null;
@@ -14,6 +14,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
   const defaults = {
     light: { ...light },
     twilight: { ...twilight },
+    labelZoom: { ...LABEL_ZOOM_CONFIG },
   };
 
   let activeMode = 'light'; // 'light' | 'twilight'
@@ -340,6 +341,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     }
     store.setView({ minNodeSize: lo, maxNodeSize: hi }, { live, markDirty: !live });
     syncNodeSizeControls();
+    syncLabelZoomControls();
     if (!codeBox.classList.contains('hidden')) {
       codeBox.value = formatVisualsSnippet();
     }
@@ -372,6 +374,67 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     sizeControlMap.set(field.key, { field, row, inp, valEl });
   }
   body.appendChild(sizeGroup);
+
+  // --- Label Zoom Sizing (dampened power curve shared by Canvas, Fit, and SVG) ---
+  const labelZoomGroup = document.createElement('div');
+  labelZoomGroup.className = 'dev-vis-group';
+  const labelZoomTitle = document.createElement('div');
+  labelZoomTitle.className = 'dev-vis-group-title';
+  labelZoomTitle.textContent = 'Label Zoom Sizing';
+  labelZoomGroup.appendChild(labelZoomTitle);
+
+  const LABEL_ZOOM_FIELDS = [
+    { key: 'nodeBasePx', label: 'Node Base', min: 8, max: 18, step: 0.5, fmt: v => `${v.toFixed(1)}px` },
+    { key: 'nodeMinPx', label: 'Node Min', min: 6, max: 14, step: 0.5, fmt: v => `${v.toFixed(1)}px` },
+    { key: 'nodeMaxPx', label: 'Node Max', min: 12, max: 32, step: 1, fmt: v => `${Math.round(v)}px` },
+    { key: 'linkBasePx', label: 'Link Base', min: 7, max: 16, step: 0.5, fmt: v => `${v.toFixed(1)}px` },
+    { key: 'linkMinPx', label: 'Link Min', min: 6, max: 12, step: 0.5, fmt: v => `${v.toFixed(1)}px` },
+    { key: 'linkMaxPx', label: 'Link Max', min: 10, max: 24, step: 1, fmt: v => `${Math.round(v)}px` },
+    { key: 'zoomInCurve', label: 'Zoom In β', min: 0, max: 1, step: 0.02, fmt: v => v.toFixed(2) },
+    { key: 'zoomOutCurve', label: 'Zoom Out β', min: 0, max: 1, step: 0.02, fmt: v => v.toFixed(2) },
+  ];
+  const labelZoomControlMap = new Map();
+
+  for (const field of LABEL_ZOOM_FIELDS) {
+    const row = document.createElement('div');
+    row.className = 'dev-vis-row';
+    const id = `dev-vis-lz-${field.key}`;
+
+    const lbl = document.createElement('label');
+    lbl.htmlFor = id;
+    lbl.textContent = field.label;
+
+    const inp = document.createElement('input');
+    inp.id = id;
+    inp.type = 'range';
+    inp.min = String(field.min);
+    inp.max = String(field.max);
+    inp.step = String(field.step);
+
+    const valEl = document.createElement('span');
+    valEl.className = 'dev-vis-val';
+
+    inp.addEventListener('input', () => {
+      const num = Number(inp.value);
+      if (!Number.isFinite(num)) return;
+      LABEL_ZOOM_CONFIG[field.key] = num;
+      if (field.key === 'nodeMinPx' && LABEL_ZOOM_CONFIG.nodeMaxPx < num) {
+        LABEL_ZOOM_CONFIG.nodeMaxPx = num;
+      } else if (field.key === 'linkMinPx' && LABEL_ZOOM_CONFIG.linkMaxPx < num) {
+        LABEL_ZOOM_CONFIG.linkMaxPx = num;
+      }
+      syncLabelZoomControls();
+      canvasCtrl.requestRender();
+      if (!codeBox.classList.contains('hidden')) {
+        codeBox.value = formatVisualsSnippet();
+      }
+    });
+
+    row.append(lbl, inp, valEl);
+    labelZoomGroup.appendChild(row);
+    labelZoomControlMap.set(field.key, { field, inp, valEl });
+  }
+  body.appendChild(labelZoomGroup);
 
   const codeBox = document.createElement('textarea');
   codeBox.className = 'dev-vis-code hidden';
@@ -442,7 +505,16 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
       `// minNodeSize: ${minNodeSize},`,
       `// maxNodeSize: ${maxNodeSize},`,
     ].join('\n');
-    return `${formatThemeBlock('LIGHT_THEME_VISUALS', light)}\n\n${formatThemeBlock('TWILIGHT_THEME_VISUALS', twilight)}\n\n${sizeBlock}`;
+    const labelZoomBlock = `export const LABEL_ZOOM_CONFIG = ${JSON.stringify(LABEL_ZOOM_CONFIG, null, 2)};`;
+    return `${formatThemeBlock('LIGHT_THEME_VISUALS', light)}\n\n${formatThemeBlock('TWILIGHT_THEME_VISUALS', twilight)}\n\n${labelZoomBlock}\n\n${sizeBlock}`;
+  }
+
+  function syncLabelZoomControls() {
+    for (const [key, { field, inp, valEl }] of labelZoomControlMap.entries()) {
+      const val = Number(LABEL_ZOOM_CONFIG[key]);
+      inp.value = String(val);
+      valEl.textContent = field.fmt(val);
+    }
   }
 
   function syncNodeSizeControls() {
@@ -475,6 +547,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
       }
     }
     syncNodeSizeControls();
+    syncLabelZoomControls();
     if (!codeBox.classList.contains('hidden')) {
       codeBox.value = formatVisualsSnippet();
     }
@@ -513,6 +586,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     const target = getActiveTheme();
     const src = defaults[activeMode];
     Object.assign(target, src);
+    Object.assign(LABEL_ZOOM_CONFIG, defaults.labelZoom);
     if (store.doc) {
       store.setView({
         minNodeSize: PHYSICS_DEFAULTS.minNodeSize,

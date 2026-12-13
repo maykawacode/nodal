@@ -5,6 +5,7 @@ import { PALETTE } from './config.js';
 import {
   EDGE_VISUAL_CONFIG,
   NODE_LABEL_FONT_FAMILY,
+  computeLabelFontPx,
   edgePassesFilters,
   getEdgeDisplayScore,
   getNodeDiameter,
@@ -165,8 +166,8 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
 
   // Labels (drawer monospace stack, 400 normal / 600 bold when pinned, matching CanvasRenderer)
   if (view.showLabels) {
-    const zClamped = Math.max(z, 0.25);
-    const fontSize = (11 / zClamped).toFixed(2);
+    const zSafe = Math.max(z, 0.05);
+    const fontSize = (computeLabelFontPx(zSafe, 'node') / zSafe).toFixed(2);
     const svgFontFamily = xmlEscape(NODE_LABEL_FONT_FAMILY);
     for (const idx of doc.drawOrder) {
       if (visibleMask && !visibleMask[idx]) continue;

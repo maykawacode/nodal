@@ -6,6 +6,7 @@ import { PHYSICS_DEFAULTS } from './config.js';
 import {
   EDGE_VISUAL_CONFIG,
   NODE_LABEL_FONT_FAMILY,
+  computeLabelFontPx,
   computeRimSegment,
   edgePassesFilters,
   getEdgeDisplayScore,
@@ -90,8 +91,9 @@ export function computeFitView(doc, physics, viewport, options = {}) {
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
-    const labelScale = z < 0.25 ? z / 0.25 : 1;
-    const lh = labelHalfH * labelScale;
+    const nodeScreenPx = showLabels ? computeLabelFontPx(z, 'node') : 0;
+    const labelScale = nodeScreenPx / 11;
+    const lh = showLabels ? nodeScreenPx * 0.65 : 0;
     for (let k = 0; k < items.length; k++) {
       const it = items[k];
       const sx = it.x * z;
@@ -164,6 +166,23 @@ function pointToSegmentDistSq(px, py, ax, ay, bx, by) {
   return ex * ex + ey * ey;
 }
 
+/**
+ * 2D Oriented Bounding Box (OBB) overlap test via the Separating Axis Theorem (SAT).
+ * Each box is defined by center (cx, cy), unit local X axis (ux, uy), and half-extents (hw, hh).
+ */
+export function obbIntersects(cx1, cy1, ux1, uy1, hw1, hh1, cx2, cy2, ux2, uy2, hw2, hh2) {
+  const dx = cx2 - cx1;
+  const dy = cy2 - cy1;
+  const c = Math.abs(ux1 * ux2 + uy1 * uy2);
+  const s = Math.abs(-ux1 * uy2 + uy1 * ux2);
+
+  if (Math.abs(dx * ux1 + dy * uy1) >= hw1 + hw2 * c + hh2 * s) return false;
+  if (Math.abs(-dx * uy1 + dy * ux1) >= hh1 + hw2 * s + hh2 * c) return false;
+  if (Math.abs(dx * ux2 + dy * uy2) >= hw2 + hw1 * c + hh1 * s) return false;
+  if (Math.abs(-dx * uy2 + dy * ux2) >= hh2 + hw1 * s + hh1 * c) return false;
+  return true;
+}
+
 export class CanvasRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -184,7 +203,7 @@ export class CanvasRenderer {
     this._hoverKeep = new Uint8Array(0);
     this._hoverFocusArr = [0];
     this._nodeRadii = new Float32Array(0);
-    this._placedBoxes = new Float32Array(256); // flat 4-stride [x0, y0, x1, y1, ...]
+    this._placedBoxes = new Float32Array(64 * 7); // flat 7-stride OBBs: [cx, cy, ux, uy, hw, hh, radius, ...]
     this._placedCount = 0;
     this._labelWidthCache = new Map();
     this._rimScratch = { rimAx: 0, rimAy: 0, rimBx: 0, rimBy: 0, midX: 0, midY: 0, span: 0, dist: 0 };
@@ -788,37 +807,50 @@ export class CanvasRenderer {
       }
     }
 
-    // Flat zero-GC label box registry (4-stride Float32Array: [x0, y0, x1, y1, ...])
+    // Flat zero-GC oriented bounding-box (OBB) registry (7-stride Float32Array: [cx, cy, ux, uy, hw, hh, r, ...])
+    // Uses a fast bounding-circle reject followed by exact 4-axis 2D SAT so diagonal link labels
+    // only block their actual tight text strip instead of an inflated axis-aligned square.
     this._placedCount = 0;
-    const isBoxBlocked = (x0, y0, x1, y1) => {
+    const isBoxBlocked = (cx, cy, ux, uy, hw, hh) => {
       const boxes = this._placedBoxes;
-      const end = this._placedCount * 4;
-      for (let p = 0; p < end; p += 4) {
-        if (x0 < boxes[p + 2] && x1 > boxes[p] && y0 < boxes[p + 3] && y1 > boxes[p + 1]) {
+      const end = this._placedCount * 7;
+      const r1 = Math.hypot(hw, hh);
+      for (let p = 0; p < end; p += 7) {
+        const bx = boxes[p];
+        const by = boxes[p + 1];
+        const dx = bx - cx;
+        const dy = by - cy;
+        const rSum = r1 + boxes[p + 6];
+        if (dx * dx + dy * dy >= rSum * rSum) continue;
+        if (obbIntersects(cx, cy, ux, uy, hw, hh, bx, by, boxes[p + 2], boxes[p + 3], boxes[p + 4], boxes[p + 5])) {
           return true;
         }
       }
       return false;
     };
-    const pushBox = (x0, y0, x1, y1) => {
-      const off = this._placedCount * 4;
-      if (off + 4 > this._placedBoxes.length) {
+    const pushBox = (cx, cy, ux, uy, hw, hh) => {
+      const off = this._placedCount * 7;
+      if (off + 7 > this._placedBoxes.length) {
         const grown = new Float32Array(this._placedBoxes.length * 2);
         grown.set(this._placedBoxes);
         this._placedBoxes = grown;
       }
       const boxes = this._placedBoxes;
-      boxes[off] = x0;
-      boxes[off + 1] = y0;
-      boxes[off + 2] = x1;
-      boxes[off + 3] = y1;
+      boxes[off] = cx;
+      boxes[off + 1] = cy;
+      boxes[off + 2] = ux;
+      boxes[off + 3] = uy;
+      boxes[off + 4] = hw;
+      boxes[off + 5] = hh;
+      boxes[off + 6] = Math.hypot(hw, hh);
       this._placedCount++;
     };
 
-    // 3. Draw Labels on top (drawer monospace stack, 400 normal / 600 bold when pinned, zoom-compensated)
+    // 3. Draw Labels on top (drawer monospace stack, 400 normal / 600 bold when pinned, dampened zoom curve)
     if (view.showLabels) {
-      const zClamped = Math.max(view.zoom, 0.25);
-      const fontSize = (11 / zClamped).toFixed(2);
+      const zSafe = Math.max(view.zoom, 0.05);
+      const nodeScreenPx = computeLabelFontPx(zSafe, 'node');
+      const fontSize = (nodeScreenPx / zSafe).toFixed(2);
       const normalFont = `400 ${fontSize}px ${NODE_LABEL_FONT_FAMILY}`;
       const pinnedFont = `600 ${fontSize}px ${NODE_LABEL_FONT_FAMILY}`;
       let activeFont = '';
@@ -827,6 +859,8 @@ export class CanvasRenderer {
       ctx.fillStyle = theme.labelFill;
 
       const useDecollision = visibleCount > 40;
+      const charW = nodeScreenPx * 0.62;
+      const halfH = nodeScreenPx * 0.6;
 
       const drawOneLabel = (idx, priority) => {
         const node = doc.nodes[idx];
@@ -834,17 +868,15 @@ export class CanvasRenderer {
         const ny = physics.y[idx];
         const sx = nx * view.zoom + width * 0.5 + view.xpan;
         const sy = ny * view.zoom + height * 0.5 + view.ypan;
-        const estW = Math.max(24, node.label.length * 6.8);
-        const x0 = sx - 2;
-        const x1 = sx + estW + 4;
-        const y0 = sy - 6.5;
-        const y1 = sy + 6.5;
+        const estW = Math.max(24, node.label.length * charW);
+        const hw = (estW + 6) * 0.5;
+        const cx = sx - 2 + hw;
 
-        if (useDecollision && !priority && isBoxBlocked(x0, y0, x1, y1)) {
+        if (useDecollision && !priority && isBoxBlocked(cx, sy, 1, 0, hw, halfH)) {
           return;
         }
         // Always record node label boxes so edge labels never paint over item names
-        pushBox(x0, y0, x1, y1);
+        pushBox(cx, sy, 1, 0, hw, halfH);
 
         const nextFont = node.locked ? pinnedFont : normalFont;
         if (nextFont !== activeFont) {
@@ -884,8 +916,8 @@ export class CanvasRenderer {
     if (view.showEdgeLabels !== false && labeledEdges.length > 0 && lblVis !== 'off') {
       const showNeutralLabels =
         lblVis === 'all' || (lblVis === 'auto' && labeledEdges.length <= edgeCfg.edgeLabelAutoMax);
-      const zClamped = Math.max(view.zoom, 0.25);
-      const edgeFontPx = Math.max(8, Math.min(14, Number(edgeCfg.edgeLabelFontSize) || 10));
+      const zClamped = Math.max(view.zoom, 0.05);
+      const edgeFontPx = computeLabelFontPx(zClamped, 'link');
       const worldFontSize = edgeFontPx / zClamped;
       const edgeFont = `400 ${worldFontSize.toFixed(2)}px ${NODE_LABEL_FONT_FAMILY}`;
       const rotateAlongEdge = edgeCfg.edgeLabelAlign !== 'horizontal';
@@ -897,7 +929,8 @@ export class CanvasRenderer {
       ctx.font = edgeFont;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const haloStroke = isTwilight ? 'rgba(26,30,42,0.88)' : 'rgba(255,255,255,0.92)';
+      const haloRgb = isTwilight ? '26,30,42' : '255,255,255';
+      const haloBaseAlpha = isTwilight ? 0.70 : 0.74;
       const pillFill = isTwilight ? 'rgba(24,28,39,0.86)' : 'rgba(255,255,255,0.88)';
       const pillStroke = isTwilight ? 'rgba(255,255,255,0.16)' : 'rgba(20,20,20,0.12)';
 
@@ -942,23 +975,22 @@ export class CanvasRenderer {
 
         const sx = anchorX * view.zoom + width * 0.5 + view.xpan;
         const sy = anchorY * view.zoom + height * 0.5 + view.ypan;
-        const halfW = (text.length * (edgeFontPx * 0.62) + 8) * 0.5;
-        const halfH = edgeFontPx * 0.65 + 2;
-        const effHalfW = rotateAlongEdge ? (Math.abs(cosA) * halfW + Math.abs(sinA) * halfH) * 0.85 : halfW;
-        const effHalfH = rotateAlongEdge ? (Math.abs(sinA) * halfW + Math.abs(cosA) * halfH) * 0.85 : halfH;
-        const x0 = sx - effHalfW;
-        const x1 = sx + effHalfW;
-        const y0 = sy - effHalfH;
-        const y1 = sy + effHalfH;
+        const isPill = edgeCfg.edgeLabelBackdrop === 'pill';
+        const halfW = text.length * (edgeFontPx * 0.30) + (isPill ? 5 : 2);
+        const halfH = edgeFontPx * 0.5 + (isPill ? 2.5 : 1.5);
 
-        if (!isPairHit && isBoxBlocked(x0, y0, x1, y1)) {
+        if (!isPairHit && isBoxBlocked(sx, sy, cosA, sinA, halfW, halfH)) {
           continue;
         }
-        pushBox(x0, y0, x1, y1);
+        pushBox(sx, sy, cosA, sinA, halfW, halfH);
 
         ctx.save();
         ctx.translate(anchorX, anchorY);
         if (angle !== 0) ctx.rotate(angle);
+
+        const restingLabelAlpha = 0.68 * bgEdgeDimScale;
+        const labelFocus = entry.tier === 2 ? 1 : (entry.tier === 1 ? effHoverMix : 0);
+        const textAlpha = restingLabelAlpha + (0.92 - restingLabelAlpha) * labelFocus;
 
         const backdrop = edgeCfg.edgeLabelBackdrop;
         if (backdrop === 'pill') {
@@ -986,15 +1018,14 @@ export class CanvasRenderer {
           ctx.fill();
           ctx.stroke();
         } else if (backdrop === 'halo') {
-          ctx.strokeStyle = haloStroke;
-          ctx.lineWidth = 3.5 / zClamped;
+          const haloAlpha = haloBaseAlpha * Math.min(1, textAlpha / 0.68);
+          ctx.strokeStyle = `rgba(${haloRgb},${haloAlpha.toFixed(3)})`;
+          ctx.lineWidth = 2.6 / zClamped;
           ctx.lineJoin = 'round';
+          ctx.miterLimit = 2;
           ctx.strokeText(text, 0, 0);
         }
 
-        const restingLabelAlpha = 0.68 * bgEdgeDimScale;
-        const labelFocus = entry.tier === 2 ? 1 : (entry.tier === 1 ? effHoverMix : 0);
-        const textAlpha = restingLabelAlpha + (0.92 - restingLabelAlpha) * labelFocus;
         ctx.fillStyle = isTwilight
           ? `rgba(244,241,234,${textAlpha.toFixed(3)})`
           : `rgba(28,28,28,${textAlpha.toFixed(3)})`;

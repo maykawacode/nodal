@@ -120,6 +120,34 @@ export function scoreToEdgeWeight(score) {
 export const NODE_LABEL_FONT_FAMILY =
   '"SF Mono", ui-monospace, "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", Menlo, Monaco, Consolas, monospace';
 
+// Continuous dampened zoom-curve sizing for node & link labels (tuned live via dev-visuals-panel.js):
+// screenPx(z) = clamp(basePx * z^beta, minPx, maxPx), using zoomInCurve for z >= 1 and zoomOutCurve for z < 1.
+export const LABEL_ZOOM_CONFIG = {
+  nodeBasePx: 14,
+  nodeMinPx: 9,
+  nodeMaxPx: 28,
+  linkBasePx: 12,
+  linkMinPx: 9,
+  linkMaxPx: 20,
+  zoomInCurve: 0.45,
+  zoomOutCurve: 0.18,
+};
+
+/**
+ * Compute on-screen CSS pixel font size for node or link labels at a given zoom level.
+ * Shared across Canvas2D labels, label decollision boxes, computeFitView, and vector SVG export.
+ */
+export function computeLabelFontPx(zoom, kind = 'node', cfg = LABEL_ZOOM_CONFIG) {
+  const z = Math.max(0.05, Number(zoom) || 1);
+  const isLink = kind === 'link';
+  const base = isLink ? (Number(cfg.linkBasePx) || 12) : (Number(cfg.nodeBasePx) || 14);
+  const lo = isLink ? (Number(cfg.linkMinPx) || 9) : (Number(cfg.nodeMinPx) || 9);
+  const hi = Math.max(lo, isLink ? (Number(cfg.linkMaxPx) || 20) : (Number(cfg.nodeMaxPx) || 28));
+  const beta = Math.max(0, Math.min(1, Number(z >= 1 ? cfg.zoomInCurve : cfg.zoomOutCurve) || 0));
+  const raw = base * Math.pow(z, beta);
+  return Math.max(lo, Math.min(hi, raw));
+}
+
 // Runtime-tunable edge directionality & label visual config (tweaked live via dev-edge-panel.js)
 // Separate link color scheme (default neutral gray):
 // - Non-directional edges & the strong (emitter) side of directional edges share default sat/alpha
@@ -167,13 +195,12 @@ export const EDGE_VISUAL_CONFIG = {
   physicsCoupling: 'average',      // 'average' | 'max'
 
   // Edge labels (singular per pair, rotated along edge)
-  edgeLabelVisibility: 'auto',     // 'auto' | 'focus' | 'all' | 'off'
+  edgeLabelVisibility: 'all',      // 'auto' | 'focus' | 'all' | 'off'
   edgeLabelAutoMax: 28,
   edgeLabelMaxChars: 20,
   edgeLabelTruncate: 'end',        // 'end' ("supplies raw…") | 'middle' ("supplies r…al to")
   edgeLabelAlign: 'edge',          // 'edge' (rotated along link, upright) | 'horizontal'
   edgeLabelOffset: 0,              // perpendicular screen px offset above edge (0 = centered on link)
-  edgeLabelFontSize: 10,
   edgeLabelBackdrop: 'halo',       // 'halo' | 'pill' | 'none'
   edgeLabelMinSpanPx: 42,
 };
