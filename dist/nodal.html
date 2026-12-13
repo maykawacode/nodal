@@ -298,17 +298,6 @@ button, input, select, textarea {
   color: var(--fg-muted);
 }
 
-.symmetry-select {
-  background: var(--bg-input);
-  color: var(--fg);
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  font-size: 11px;
-  padding: 2px 6px;
-  cursor: pointer;
-}
-.symmetry-select option { color: var(--fg); background: var(--bg-input); }
-
 .top-actions {
   display: flex;
   align-items: center;
@@ -1398,11 +1387,6 @@ button, input, select, textarea {
       <span id="info-filename" class="info-filename hidden" title="Double-click to rename"></span>
       <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
       <span id="dirty-dot" class="dirty-flag hidden" title="Unsaved changes">unsaved</span>
-      <select id="symmetry-select" class="symmetry-select hidden" title="This table has different A→B and B→A scores — choose how to combine them">
-        <option value="average">Paired scores: Average</option>
-        <option value="max">Paired scores: Higher</option>
-        <option value="upper">Paired scores: Upper half</option>
-      </select>
     </div>
 
     <div class="top-actions">
@@ -7375,9 +7359,10 @@ const HOVER_FADE_IN_MS = 80;
 const HOVER_FADE_OUT_MS = 100;
 const FOCUS_DIM_EASE_MS = 110;
 const PRESS_VISUAL_DELAY_MS = 150;
-const BLOOM_DURATION_MS = 720;
-const BLOOM_STAGGER_MS = 160;
-const BLOOM_SWIRL_RAD = 1.15;
+const BLOOM_DURATION_MS = 860;
+const BLOOM_STAGGER_MS = 95;
+const BLOOM_SPRING_DECAY = 5.4;
+const BLOOM_SPRING_OMEGA = 9.0;
 
 /**
  * Advance one ping-pong step along a largest-to-smallest visible node order
@@ -8065,7 +8050,7 @@ class CanvasController {
       this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
     }
 
-    // 5. Render frame (apply spiral-bloom visual projection on load/reload)
+    // 5. Render frame (apply center-explosion damped-spring projection on load/reload)
     let renderPhysics = physics;
     if (this._bloom && physics.n > 0) {
       const elapsed = tNow - this._bloom.startMs;
@@ -8086,15 +8071,15 @@ class CanvasController {
           if (idx >= n) continue;
           const delay = (k / denom) * BLOOM_STAGGER_MS;
           const u = Math.max(0, Math.min(1, (elapsed - delay) / span));
-          const inv = 1 - u;
-          const easeR = 1 - inv * inv * inv * inv;
-          const theta = -(inv * inv * inv) * BLOOM_SWIRL_RAD;
-          const cosT = Math.cos(theta);
-          const sinT = Math.sin(theta);
-          const dx = physics.x[idx] - cx;
-          const dy = physics.y[idx] - cy;
-          this._bloomX[idx] = cx + (dx * cosT - dy * sinT) * easeR;
-          this._bloomY[idx] = cy + (dx * sinT + dy * cosT) * easeR;
+          // Slight deterministic per-node spring frequency variation so nodes burst & settle organically
+          const freqScale = 1 + (((idx * 7) % 11) - 5) * 0.025;
+          const decay = Math.exp(-BLOOM_SPRING_DECAY * u);
+          const ang = BLOOM_SPRING_OMEGA * freqScale * u;
+          const wave = Math.cos(ang) + 0.42 * Math.sin(ang);
+          const tail = 1 - u * u * u;
+          const scaleR = 1 - decay * wave * tail;
+          this._bloomX[idx] = cx + (physics.x[idx] - cx) * scaleR;
+          this._bloomY[idx] = cy + (physics.y[idx] - cy) * scaleR;
         }
         renderPhysics = { n, x: this._bloomX, y: this._bloomY };
       }
@@ -10414,7 +10399,6 @@ class ChromeController {
       infoFilename: document.getElementById('info-filename'),
       infoText: document.getElementById('info-text'),
       dirtyDot: document.getElementById('dirty-dot'),
-      symmetrySelect: document.getElementById('symmetry-select'),
       btnFile: document.getElementById('btn-file'),
       fileMenu: document.getElementById('file-menu'),
       fileNew: document.getElementById('file-new'),
@@ -10716,10 +10700,6 @@ class ChromeController {
     e.dirtyDot.classList.toggle('hidden', !this.store.dirty);
     this._updateTopInfoText();
     this._syncSpotlightControls();
-
-    const canSwitchSym = Boolean(doc.isAsymmetric && doc.rawMatrix);
-    e.symmetrySelect.classList.toggle('hidden', !canSwitchSym);
-    if (canSwitchSym) e.symmetrySelect.value = doc.symmetryMode || 'average';
 
     e.chkNodes.checked = v.showNodes;
     e.chkEdges.checked = v.showEdges;
@@ -11050,13 +11030,6 @@ class ChromeController {
       this.store.setUI({ helpOpen: !this.store.ui.helpOpen });
     });
     e.whisperDismiss.addEventListener('click', () => this.hideWhisper());
-
-    e.symmetrySelect.addEventListener('change', () => {
-      if (!this.store.doc) return;
-      this.store.setSymmetryMode(e.symmetrySelect.value);
-      const label = e.symmetrySelect.options[e.symmetrySelect.selectedIndex].text.replace('Paired scores: ', '');
-      this.showWhisper(`Paired scores: ${label}`);
-    });
 
     e.chkNodes.addEventListener('change', () => this.store.setView({ showNodes: e.chkNodes.checked }));
     e.chkEdges.addEventListener('change', () => this.store.setView({ showEdges: e.chkEdges.checked }));

@@ -17,9 +17,10 @@ const HOVER_FADE_IN_MS = 80;
 const HOVER_FADE_OUT_MS = 100;
 const FOCUS_DIM_EASE_MS = 110;
 const PRESS_VISUAL_DELAY_MS = 150;
-const BLOOM_DURATION_MS = 720;
-const BLOOM_STAGGER_MS = 160;
-const BLOOM_SWIRL_RAD = 1.15;
+const BLOOM_DURATION_MS = 860;
+const BLOOM_STAGGER_MS = 95;
+const BLOOM_SPRING_DECAY = 5.4;
+const BLOOM_SPRING_OMEGA = 9.0;
 
 /**
  * Advance one ping-pong step along a largest-to-smallest visible node order
@@ -707,7 +708,7 @@ export class CanvasController {
       this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
     }
 
-    // 5. Render frame (apply spiral-bloom visual projection on load/reload)
+    // 5. Render frame (apply center-explosion damped-spring projection on load/reload)
     let renderPhysics = physics;
     if (this._bloom && physics.n > 0) {
       const elapsed = tNow - this._bloom.startMs;
@@ -728,15 +729,15 @@ export class CanvasController {
           if (idx >= n) continue;
           const delay = (k / denom) * BLOOM_STAGGER_MS;
           const u = Math.max(0, Math.min(1, (elapsed - delay) / span));
-          const inv = 1 - u;
-          const easeR = 1 - inv * inv * inv * inv;
-          const theta = -(inv * inv * inv) * BLOOM_SWIRL_RAD;
-          const cosT = Math.cos(theta);
-          const sinT = Math.sin(theta);
-          const dx = physics.x[idx] - cx;
-          const dy = physics.y[idx] - cy;
-          this._bloomX[idx] = cx + (dx * cosT - dy * sinT) * easeR;
-          this._bloomY[idx] = cy + (dx * sinT + dy * cosT) * easeR;
+          // Slight deterministic per-node spring frequency variation so nodes burst & settle organically
+          const freqScale = 1 + (((idx * 7) % 11) - 5) * 0.025;
+          const decay = Math.exp(-BLOOM_SPRING_DECAY * u);
+          const ang = BLOOM_SPRING_OMEGA * freqScale * u;
+          const wave = Math.cos(ang) + 0.42 * Math.sin(ang);
+          const tail = 1 - u * u * u;
+          const scaleR = 1 - decay * wave * tail;
+          this._bloomX[idx] = cx + (physics.x[idx] - cx) * scaleR;
+          this._bloomY[idx] = cy + (physics.y[idx] - cy) * scaleR;
         }
         renderPhysics = { n, x: this._bloomX, y: this._bloomY };
       }

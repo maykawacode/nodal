@@ -82,7 +82,6 @@ export class ChromeController {
       infoFilename: document.getElementById('info-filename'),
       infoText: document.getElementById('info-text'),
       dirtyDot: document.getElementById('dirty-dot'),
-      symmetrySelect: document.getElementById('symmetry-select'),
       btnFile: document.getElementById('btn-file'),
       fileMenu: document.getElementById('file-menu'),
       fileNew: document.getElementById('file-new'),
@@ -384,10 +383,6 @@ export class ChromeController {
     e.dirtyDot.classList.toggle('hidden', !this.store.dirty);
     this._updateTopInfoText();
     this._syncSpotlightControls();
-
-    const canSwitchSym = Boolean(doc.isAsymmetric && doc.rawMatrix);
-    e.symmetrySelect.classList.toggle('hidden', !canSwitchSym);
-    if (canSwitchSym) e.symmetrySelect.value = doc.symmetryMode || 'average';
 
     e.chkNodes.checked = v.showNodes;
     e.chkEdges.checked = v.showEdges;
@@ -718,13 +713,6 @@ export class ChromeController {
       this.store.setUI({ helpOpen: !this.store.ui.helpOpen });
     });
     e.whisperDismiss.addEventListener('click', () => this.hideWhisper());
-
-    e.symmetrySelect.addEventListener('change', () => {
-      if (!this.store.doc) return;
-      this.store.setSymmetryMode(e.symmetrySelect.value);
-      const label = e.symmetrySelect.options[e.symmetrySelect.selectedIndex].text.replace('Paired scores: ', '');
-      this.showWhisper(`Paired scores: ${label}`);
-    });
 
     e.chkNodes.addEventListener('change', () => this.store.setView({ showNodes: e.chkNodes.checked }));
     e.chkEdges.addEventListener('change', () => this.store.setView({ showEdges: e.chkEdges.checked }));

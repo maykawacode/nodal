@@ -290,17 +290,6 @@ button, input, select, textarea {
   color: var(--fg-muted);
 }
 
-.symmetry-select {
-  background: var(--bg-input);
-  color: var(--fg);
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  font-size: 11px;
-  padding: 2px 6px;
-  cursor: pointer;
-}
-.symmetry-select option { color: var(--fg); background: var(--bg-input); }
-
 .top-actions {
   display: flex;
   align-items: center;
