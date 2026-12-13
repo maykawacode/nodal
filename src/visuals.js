@@ -188,7 +188,7 @@ export const GRAPH_FILTERS = [
   {
     id: 'pinnedNodes',
     scope: 'node',
-    label: 'Pinned items',
+    label: 'Pinned only',
     shortcut: 'I',
     isAvailable: doc => Boolean(doc && doc.nodes.some(node => node.locked)),
     disabledHint: 'Pin at least one item first',
@@ -197,7 +197,7 @@ export const GRAPH_FILTERS = [
   {
     id: 'directedLinks',
     scope: 'edge',
-    label: 'Directed links',
+    label: 'Show Directed links only',
     shortcut: 'F',
     isAvailable: doc => Boolean(doc && doc.hasDirectionalEdges),
     disabledHint: 'No directional links in this map',
@@ -462,9 +462,9 @@ export function fillFocusKeepMask(doc, focusIndices, outMask = null) {
     const links = doc.nodes[idx].links || [];
     for (let i = 0; i < links.length; i++) {
       const l = links[i];
-      const proxy = { score: l.score, ab: l.outScore, ba: l.inScore, label: l.label };
-      if (!edgePassesFilters(doc, proxy)) continue;
-      const eff = getEdgeDisplayScore(proxy, dirOn);
+      const edge = l.edge || { score: l.score, ab: l.outScore, ba: l.inScore, label: l.label };
+      if (!edgePassesFilters(doc, edge)) continue;
+      const eff = getEdgeDisplayScore(edge, dirOn);
       if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
         mask[l.target] = 1;
       }

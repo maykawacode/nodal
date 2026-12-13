@@ -21,6 +21,7 @@ function defaultViewState() {
     showNodes: true,
     showEdges: true,
     showLabels: true,
+    showEdgeLabels: true,
     showDirection: true,
     showColors: true,
     uniformSize: false,
@@ -79,6 +80,7 @@ export function normalizeViewState(doc) {
     showNodes: src.showNodes !== undefined ? Boolean(src.showNodes) : defaults.showNodes,
     showEdges: src.showEdges !== undefined ? Boolean(src.showEdges) : defaults.showEdges,
     showLabels: src.showLabels !== undefined ? Boolean(src.showLabels) : defaults.showLabels,
+    showEdgeLabels: src.showEdgeLabels !== undefined ? Boolean(src.showEdgeLabels) : defaults.showEdgeLabels,
     showDirection: src.showDirection !== undefined ? Boolean(src.showDirection) : defaults.showDirection,
     showColors: src.showColors !== undefined ? Boolean(src.showColors) : defaults.showColors,
     uniformSize: src.uniformSize !== undefined ? Boolean(src.uniformSize) : defaults.uniformSize,
@@ -150,6 +152,7 @@ function computeGraphMetrics(doc) {
       outScore: e.ab,
       inScore: e.ba,
       label: e.label,
+      edge: e,
     });
     adj[e.j].push({
       target: e.i,
@@ -157,6 +160,7 @@ function computeGraphMetrics(doc) {
       outScore: e.ba,
       inScore: e.ab,
       label: e.label,
+      edge: e,
     });
     if (e.score > 0 || e.ab > 0 || e.ba > 0) {
       activeEdges.push(e);
@@ -528,9 +532,9 @@ export function buildInspectorModel(doc, rawQuery = '') {
     for (const pIdx of pinned) {
       for (const link of doc.nodes[pIdx].links) {
         if (pinnedSet.has(link.target)) continue;
-        const proxy = { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
-        if (!edgePassesFilters(doc, proxy)) continue;
-        const eff = getEdgeDisplayScore(proxy, dirOn);
+        const edge = link.edge || { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
+        if (!edgePassesFilters(doc, edge)) continue;
+        const eff = getEdgeDisplayScore(edge, dirOn);
         if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
           relatedSet.add(link.target);
         }

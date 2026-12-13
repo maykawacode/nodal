@@ -1,6 +1,6 @@
 // HiDPI HTML5 2D Canvas renderer for Nodal.
-// Renders compact activeEdges with unified node-colored rim-to-rim gradients, cached RGB colors,
-// translucent nodes with crisp selection borders, zoom-compensated labels, and exact hit-testing.
+// Renders compact activeEdges with neutral resting links, emitter-strong directional gradients,
+// weak-side chevrons, rotated edge labels, translucent nodes, zoom-compensated labels, and exact hit-testing.
 
 import { PHYSICS_DEFAULTS } from './config.js';
 import {
@@ -164,9 +164,16 @@ export class CanvasRenderer {
     this._labeledEdges = [];
     this._focusIndices = [];
     this._focusKeep = new Uint8Array(0);
-    this._placedLabels = [];
+    this._nodeRadii = new Float32Array(0);
+    this._placedBoxes = new Float32Array(256); // flat 4-stride [x0, y0, x1, y1, ...]
+    this._placedCount = 0;
     this._labelWidthCache = new Map();
     this._rimScratch = { rimAx: 0, rimAy: 0, rimBx: 0, rimBy: 0, midX: 0, midY: 0, span: 0, dist: 0 };
+    this._rgbScratch = { r: 0, g: 0, b: 0 };
+    this._cachedLinkLightHex = '';
+    this._cachedLinkLightRgb = null;
+    this._cachedLinkTwilightHex = '';
+    this._cachedLinkTwilightRgb = null;
   }
 
   resize() {
@@ -324,7 +331,7 @@ export class CanvasRenderer {
         focusList.push(animateIdx);
       } else {
         for (let i = 0; i < n; i++) {
-          if (doc.nodes[i].locked) focusList.push(i);
+          if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) focusList.push(i);
         }
         if (isActiveDrag) focusList.push(draggingIdx);
       }
@@ -401,10 +408,37 @@ export class CanvasRenderer {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
+    // Precompute node radii once per frame into reusable Float32Array (avoids redundant getNodeDiameter calls)
+    if (this._nodeRadii.length < n) {
+      this._nodeRadii = new Float32Array(n);
+    }
+    const nodeRadii = this._nodeRadii;
+    if (view.showNodes) {
+      for (let i = 0; i < n; i++) {
+        nodeRadii[i] = getNodeDiameter(doc.nodes[i], view) * 0.5;
+      }
+    } else {
+      nodeRadii.fill(0, 0, n);
+    }
+
     const edgeCfg = EDGE_VISUAL_CONFIG;
     const rim = this._rimScratch;
+    const rgbScratch = this._rgbScratch;
     const defaultAlpha = isTwilight ? edgeCfg.defaultAlphaTwilight : edgeCfg.defaultAlphaLight;
-    const baseLinkRgb = hexToRgb(isTwilight ? edgeCfg.linkColorTwilight : edgeCfg.linkColorLight);
+    let baseLinkRgb;
+    if (isTwilight) {
+      if (this._cachedLinkTwilightHex !== edgeCfg.linkColorTwilight || !this._cachedLinkTwilightRgb) {
+        this._cachedLinkTwilightHex = edgeCfg.linkColorTwilight;
+        this._cachedLinkTwilightRgb = hexToRgb(edgeCfg.linkColorTwilight);
+      }
+      baseLinkRgb = this._cachedLinkTwilightRgb;
+    } else {
+      if (this._cachedLinkLightHex !== edgeCfg.linkColorLight || !this._cachedLinkLightRgb) {
+        this._cachedLinkLightHex = edgeCfg.linkColorLight;
+        this._cachedLinkLightRgb = hexToRgb(edgeCfg.linkColorLight);
+      }
+      baseLinkRgb = this._cachedLinkLightRgb;
+    }
     const neutralGray = isTwilight ? 128 : 184;
     const zScale = Math.max(view.zoom, 0.35);
     const chevHalfRad = ((Number(edgeCfg.chevronAngleDeg) || 38) * Math.PI) / 180;
@@ -440,7 +474,10 @@ export class CanvasRenderer {
       if (pairHit || (hiA && hiB)) {
         const cA = getNodeRgb(doc.nodes[e.i], view);
         const cB = getNodeRgb(doc.nodes[e.j], view);
-        return { r: (cA.r + cB.r) >> 1, g: (cA.g + cB.g) >> 1, b: (cA.b + cB.b) >> 1 };
+        rgbScratch.r = (cA.r + cB.r) >> 1;
+        rgbScratch.g = (cA.g + cB.g) >> 1;
+        rgbScratch.b = (cA.b + cB.b) >> 1;
+        return rgbScratch;
       }
       return getNodeRgb(doc.nodes[hiA ? e.i : e.j], view);
     };
@@ -479,11 +516,10 @@ export class CanvasRenderer {
         if (focusMix >= 0.995) {
           rgb = fRgb;
         } else {
-          rgb = {
-            r: baseLinkRgb.r + (fRgb.r - baseLinkRgb.r) * focusMix,
-            g: baseLinkRgb.g + (fRgb.g - baseLinkRgb.g) * focusMix,
-            b: baseLinkRgb.b + (fRgb.b - baseLinkRgb.b) * focusMix,
-          };
+          rgbScratch.r = baseLinkRgb.r + (fRgb.r - baseLinkRgb.r) * focusMix;
+          rgbScratch.g = baseLinkRgb.g + (fRgb.g - baseLinkRgb.g) * focusMix;
+          rgbScratch.b = baseLinkRgb.b + (fRgb.b - baseLinkRgb.b) * focusMix;
+          rgb = rgbScratch;
         }
       }
 
@@ -511,8 +547,8 @@ export class CanvasRenderer {
       const stopA = formatStopColor(rgb, satA, alphaA, boostA);
       const stopB = formatStopColor(rgb, satB, alphaB, boostB);
 
-      const rA = view.showNodes ? getNodeDiameter(doc.nodes[e.i], view) * 0.5 : 0;
-      const rB = view.showNodes ? getNodeDiameter(doc.nodes[e.j], view) * 0.5 : 0;
+      const rA = nodeRadii[e.i];
+      const rB = nodeRadii[e.j];
       if (isDir) {
         computeRimSegment(xA, yA, rA, xB, yB, rB, rim);
       }
@@ -609,7 +645,7 @@ export class CanvasRenderer {
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
-        const radius = getNodeDiameter(node, view) * 0.5;
+        const radius = nodeRadii[idx];
         const selected = hasSelectedBorder(idx);
         const muted = !selected && idx !== rawHoveredIdx && isMutedNode(idx);
         const rgb = getNodeRgb(node, view);
@@ -629,6 +665,33 @@ export class CanvasRenderer {
       }
     }
 
+    // Flat zero-GC label box registry (4-stride Float32Array: [x0, y0, x1, y1, ...])
+    this._placedCount = 0;
+    const isBoxBlocked = (x0, y0, x1, y1) => {
+      const boxes = this._placedBoxes;
+      const end = this._placedCount * 4;
+      for (let p = 0; p < end; p += 4) {
+        if (x0 < boxes[p + 2] && x1 > boxes[p] && y0 < boxes[p + 3] && y1 > boxes[p + 1]) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const pushBox = (x0, y0, x1, y1) => {
+      const off = this._placedCount * 4;
+      if (off + 4 > this._placedBoxes.length) {
+        const grown = new Float32Array(this._placedBoxes.length * 2);
+        grown.set(this._placedBoxes);
+        this._placedBoxes = grown;
+      }
+      const boxes = this._placedBoxes;
+      boxes[off] = x0;
+      boxes[off + 1] = y0;
+      boxes[off + 2] = x1;
+      boxes[off + 3] = y1;
+      this._placedCount++;
+    };
+
     // 3. Draw Labels on top (drawer monospace stack, 400 normal / 600 bold when pinned, zoom-compensated)
     if (view.showLabels) {
       const zClamped = Math.max(view.zoom, 0.25);
@@ -641,8 +704,6 @@ export class CanvasRenderer {
       ctx.fillStyle = theme.labelFill;
 
       const useDecollision = visibleCount > 40;
-      const placed = this._placedLabels;
-      placed.length = 0;
 
       const drawOneLabel = (idx, priority) => {
         const node = doc.nodes[idx];
@@ -656,16 +717,11 @@ export class CanvasRenderer {
         const y0 = sy - 6.5;
         const y1 = sy + 6.5;
 
-        if (useDecollision && !priority) {
-          for (let p = 0; p < placed.length; p++) {
-            const box = placed[p];
-            if (x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1]) {
-              return;
-            }
-          }
+        if (useDecollision && !priority && isBoxBlocked(x0, y0, x1, y1)) {
+          return;
         }
         // Always record node label boxes so edge labels never paint over item names
-        placed.push([x0, y0, x1, y1]);
+        pushBox(x0, y0, x1, y1);
 
         const nextFont = node.locked ? pinnedFont : normalFont;
         if (nextFont !== activeFont) {
@@ -696,20 +752,17 @@ export class CanvasRenderer {
           drawOneLabel(idx, true);
         }
       }
-    } else {
-      this._placedLabels.length = 0;
     }
 
     // 4. Draw singular Edge Labels aligned along each edge at its rim-to-rim midpoint
     const lblVis = edgeCfg.edgeLabelVisibility;
-    if (view.showLabels && labeledEdges.length > 0 && lblVis !== 'off') {
+    if (view.showEdgeLabels !== false && labeledEdges.length > 0 && lblVis !== 'off') {
       const showNeutralLabels =
         lblVis === 'all' || (lblVis === 'auto' && labeledEdges.length <= edgeCfg.edgeLabelAutoMax);
       const zClamped = Math.max(view.zoom, 0.25);
       const edgeFontPx = Math.max(8, Math.min(14, Number(edgeCfg.edgeLabelFontSize) || 10));
       const worldFontSize = edgeFontPx / zClamped;
       const edgeFont = `400 ${worldFontSize.toFixed(2)}px ${NODE_LABEL_FONT_FAMILY}`;
-      const placed = this._placedLabels;
       const rotateAlongEdge = edgeCfg.edgeLabelAlign !== 'horizontal';
       const offsetPx = Number(edgeCfg.edgeLabelOffset) || 0;
 
@@ -732,8 +785,8 @@ export class CanvasRenderer {
         const rawText = resolveEdgeDisplayLabel(e);
         if (!rawText) continue;
 
-        const rA = view.showNodes ? getNodeDiameter(doc.nodes[e.i], view) * 0.5 : 0;
-        const rB = view.showNodes ? getNodeDiameter(doc.nodes[e.j], view) * 0.5 : 0;
+        const rA = nodeRadii[e.i];
+        const rB = nodeRadii[e.j];
         computeRimSegment(physics.x[e.i], physics.y[e.i], rA, physics.x[e.j], physics.y[e.j], rB, rim);
         const rimSpanPx = rim.span * view.zoom;
         if (!isPairHit && rimSpanPx < edgeCfg.edgeLabelMinSpanPx) continue;
@@ -773,18 +826,10 @@ export class CanvasRenderer {
         const y0 = sy - effHalfH;
         const y1 = sy + effHalfH;
 
-        if (!isPairHit) {
-          let blocked = false;
-          for (let p = 0; p < placed.length; p++) {
-            const box = placed[p];
-            if (x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1]) {
-              blocked = true;
-              break;
-            }
-          }
-          if (blocked) continue;
+        if (!isPairHit && isBoxBlocked(x0, y0, x1, y1)) {
+          continue;
         }
-        placed.push([x0, y0, x1, y1]);
+        pushBox(x0, y0, x1, y1);
 
         ctx.save();
         ctx.translate(anchorX, anchorY);

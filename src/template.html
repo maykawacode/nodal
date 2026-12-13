@@ -59,7 +59,7 @@
       <span class="sep"></span>
       <button id="btn-inspector" class="icon-btn" title="Toggle Sidebar (D)" aria-label="Toggle Sidebar"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="5.2" y1="1.5" x2="5.2" y2="12.5"/></svg></button>
       <button id="btn-table" class="icon-btn" disabled title="Toggle Score Table (T)" aria-label="Toggle Score Table"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="5.2" y1="1.5" x2="5.2" y2="12.5"/><line x1="1.5" y1="5.2" x2="12.5" y2="5.2"/><line x1="5.2" y1="8.8" x2="12.5" y2="8.8"/><line x1="8.8" y1="5.2" x2="8.8" y2="12.5"/></svg></button>
-      <button id="btn-controls" class="icon-btn active" title="Toggle Control Bar (B)" aria-label="Toggle Control Bar"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="1.5" y1="9" x2="12.5" y2="9"/></svg></button>
+      <button id="btn-controls" class="icon-btn active" title="Toggle Bottom Bar (B)" aria-label="Toggle Bottom Bar"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="1.5" y1="9" x2="12.5" y2="9"/></svg></button>
       <button id="btn-help" class="icon-btn" title="Quick Start &amp; Shortcuts (H)" aria-label="Quick Start and Shortcuts"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="5.5"/><path d="M5.4 5.45a1.68 1.68 0 0 1 3.2.6c0 1-1.6 1.25-1.6 2.15"/><circle cx="7" cy="10.2" r="0.65" fill="currentColor" stroke="none"/></svg></button>
     </div>
   </header>
@@ -108,91 +108,105 @@
         </div>
       </div>
 
-      <div class="help-section-title help-shortcuts-title">Shortcuts &amp; gestures</div>
-      <div class="help-grid">
-        <div><kbd data-mod-key="O">Cmd+O</kbd> Open file</div>
-        <div><kbd data-mod-key="S">Cmd+S</kbd> Save</div>
-        <div><kbd data-mod-key="Shift+S">Cmd+⇧+S</kbd> Save As</div>
-        <div><kbd data-mod-key="P">Cmd+P</kbd> Print / PDF</div>
-        <div><kbd data-mod-key="Z">Cmd+Z</kbd> Undo edit</div>
-        <div><kbd>T</kbd> Toggle table</div>
-        <div><kbd>D</kbd> Toggle sidebar</div>
-        <div><kbd>N</kbd> Toggle nodes</div>
-        <div><kbd>E</kbd> Toggle links</div>
-        <div><kbd>L</kbd> Toggle labels</div>
-        <div><kbd>R</kbd> Toggle direction</div>
-        <div><kbd>I</kbd> Filter: pinned</div>
-        <div><kbd>F</kbd> Filter: directed</div>
-        <div><kbd>C</kbd> Toggle colors</div>
-        <div><kbd>M</kbd> Uniform size</div>
-        <div><kbd>V</kbd> Twilight mode</div>
-        <div><kbd>B</kbd> Control bar</div>
-        <div><kbd>=</kbd> Fit to window</div>
-        <div><kbd>A</kbd> Spotlight tour</div>
-        <div><kbd>←→</kbd> Step spotlight</div>
-        <div><kbd>Right</kbd>-Click Style item</div>
-        <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
-      </div>
+      <div class="help-columns">
+        <div class="help-col">
+          <div class="help-section-title">File</div>
+          <div class="help-col-list">
+            <button id="sc-open" class="help-action" type="button"><kbd data-mod-key="O">Cmd+O</kbd><span>Open file</span></button>
+            <button id="sc-save" class="help-action" type="button" disabled><kbd data-mod-key="S">Cmd+S</kbd><span>Save</span></button>
+            <button id="sc-save-as" class="help-action" type="button" disabled><kbd data-mod-key="Shift+S">Cmd+⇧+S</kbd><span>Save As</span></button>
+            <button id="sc-print" class="help-action" type="button" disabled><kbd data-mod-key="P">Cmd+P</kbd><span>Print / PDF</span></button>
+          </div>
+        </div>
 
-      <div class="help-footer">
-        <div class="help-footer-group">
-          <span class="help-section-title">Settings</span>
-          <label class="help-setting-item" for="setting-min-node-size">
-            <span>Min node</span>
-            <input id="setting-min-node-size" class="help-range" type="range" min="6" max="48" step="1" value="12" />
-            <span id="setting-min-node-val" class="help-setting-val">12px</span>
-          </label>
-          <label class="help-setting-item" for="setting-max-node-size">
-            <span>Max node</span>
-            <input id="setting-max-node-size" class="help-range" type="range" min="24" max="240" step="2" value="120" />
-            <span id="setting-max-node-val" class="help-setting-val">120px</span>
-          </label>
-          <button id="setting-node-size-reset" class="btn-link hidden" type="button">Reset</button>
+        <div class="help-col">
+          <div class="help-section-title">Workspace</div>
+          <div class="help-col-list">
+            <label class="help-toggle"><input id="chk-sidebar" type="checkbox" /><kbd>D</kbd><span>Sidebar</span></label>
+            <label class="help-toggle"><input id="chk-table" type="checkbox" disabled /><kbd>T</kbd><span>Score table</span></label>
+            <label class="help-toggle"><input id="chk-controls" type="checkbox" checked /><kbd>B</kbd><span>Bottom bar</span></label>
+          </div>
+        </div>
+
+        <div class="help-col">
+          <div class="help-section-title">Nodes</div>
+          <div class="help-col-list">
+            <label class="help-toggle"><input id="chk-nodes-help" type="checkbox" checked /><kbd>N</kbd><span>Show nodes</span></label>
+            <label class="help-toggle"><input id="chk-labels-help" type="checkbox" checked /><kbd>L</kbd><span>Show labels</span></label>
+            <label class="help-toggle"><input id="chk-colors" type="checkbox" checked /><kbd>C</kbd><span>Show colors</span></label>
+            <label class="help-toggle"><input id="chk-uniform-size" type="checkbox" /><kbd>M</kbd><span>Uniform size</span></label>
+          </div>
+          <div id="node-filters-list" class="help-col-list help-col-sublist"></div>
+        </div>
+
+        <div class="help-col">
+          <div class="help-section-title">Links</div>
+          <div class="help-col-list">
+            <label class="help-toggle"><input id="chk-edges-help" type="checkbox" checked /><kbd>E</kbd><span>Show all links</span></label>
+            <label class="help-toggle"><input id="chk-edge-labels" type="checkbox" checked /><kbd>K</kbd><span>Show Link labels</span></label>
+            <label class="help-toggle" title="Hide directionality to show Simple averaged view"><input id="chk-direction" type="checkbox" /><kbd>R</kbd><span>Hide directionality</span></label>
+          </div>
+          <div id="edge-filters-list" class="help-col-list help-col-sublist"></div>
+        </div>
+
+        <div class="help-col">
+          <div class="help-section-title">Canvas</div>
+          <div class="help-col-list">
+            <button id="btn-fit" class="help-action" type="button" disabled><kbd>=</kbd><span>Fit to window</span></button>
+            <div class="help-hint-row"><kbd>↑↓</kbd><span>Wheel / keys zoom</span></div>
+            <button id="btn-unpin-all" class="help-action" type="button" disabled><kbd>U</kbd><span>Unpin all</span></button>
+            <button id="sc-undo" class="help-action" type="button" disabled><kbd data-mod-key="Z">Cmd+Z</kbd><span>Undo edit</span></button>
+            <div class="help-hint-row"><kbd>Right</kbd><span>Click to style item</span></div>
+          </div>
+        </div>
+
+        <div class="help-col">
+          <div class="help-section-title">Explore</div>
+          <div class="help-col-list">
+            <button id="btn-spotlight" class="help-action" type="button" disabled><kbd>A</kbd><span>Spotlight tour</span></button>
+            <div class="help-action-row">
+              <button id="btn-spot-prev" class="help-action help-step-btn" type="button" disabled title="Previous item (←)"><kbd>←</kbd></button>
+              <button id="btn-spot-next" class="help-action help-step-btn" type="button" disabled title="Next item (→)"><kbd>→</kbd><span>Step spotlight</span></button>
+            </div>
+            <label class="help-toggle"><input id="chk-twilight" type="checkbox" /><kbd>V</kbd><span>Twilight mode</span></label>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Bottom Control Bar -->
+  <!-- Bottom Control Bar: Fit all | Unpin all | Show Nodes | Show Links | Link strength -->
   <footer id="bottom-bar" class="bottom-bar">
     <div class="bottom-bar-inner">
-      <div class="pill-group">
-        <button id="btn-fit" class="btn" title="Fit displayed items comfortably in view (=)">Fit</button>
-        <button id="btn-mute" class="btn hidden" title="Mute or unmute Spotlight bell">Bell: On</button>
+      <div class="bottom-primary-group">
+        <div class="bottom-btn-group">
+          <button id="btn-bar-fit" class="btn" type="button" disabled title="Fit all visible items to window (=)">Fit all</button>
+          <button id="btn-bar-unpin-all" class="btn" type="button" disabled title="Unpin all pinned items (U)">Unpin all</button>
+        </div>
+        <span class="sep"></span>
+        <label class="check-toggle" title="Show or hide item circles (N)"><input id="chk-nodes" type="checkbox" checked /> Show Nodes</label>
+        <span class="sep"></span>
+        <label class="check-toggle" title="Show or hide relationship links (E)"><input id="chk-edges" type="checkbox" checked /> Show Links</label>
       </div>
 
-      <div class="toggle-group">
-        <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Nodes</label>
-        <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
-        <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
-        <label class="check-toggle" title="Show directionality gradients &amp; chevrons (uncheck for Simple averaged view) (R)"><input id="chk-direction" type="checkbox" checked /> Direction</label>
-        <div class="dropdown dropup">
-          <button id="btn-filters" class="btn btn-sm" type="button" aria-haspopup="menu" aria-expanded="false" title="Filter visible items and links">Filters ▾</button>
-          <div id="filters-menu" class="dropdown-menu dropup-menu surface-card filters-menu hidden" role="menu" aria-label="Filters">
-            <div id="filters-list" class="filters-list"></div>
-            <div id="filters-foot" class="filters-foot hidden">
-              <button id="filters-clear" class="btn-link" type="button">Clear filters</button>
+      <div id="scrubber-group" class="scrubber-group">
+        <span class="sep"></span>
+        <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">
+          <span class="scrubber-caption">Link strength</span>
+          <span id="scrubber-low-val" class="scrubber-val low">0.00</span>
+          <div id="scrubber-track" class="scrubber-track">
+            <div id="scrubber-hist" class="scrubber-hist" aria-hidden="true"></div>
+            <div class="scrubber-rail"></div>
+            <div class="scrubber-ticks">
+              <span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
             </div>
+            <div id="scrubber-band" class="scrubber-band"></div>
+            <div id="scrubber-low-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Minimum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.00"></div>
+            <div id="scrubber-high-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Maximum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="1.00"></div>
           </div>
+          <span id="scrubber-high-val" class="scrubber-val high">1.00</span>
         </div>
-        <button id="btn-unpin-all" class="btn btn-sm" type="button" disabled title="Unpin all pinned items">Unpin all</button>
-      </div>
-
-      <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">
-        <span class="scrubber-caption">Link strength</span>
-        <span id="scrubber-low-val" class="scrubber-val low">0.00</span>
-        <div id="scrubber-track" class="scrubber-track">
-          <div id="scrubber-hist" class="scrubber-hist" aria-hidden="true"></div>
-          <div class="scrubber-rail"></div>
-          <div class="scrubber-ticks">
-            <span></span><span></span><span></span><span></span><span></span>
-            <span></span><span></span><span></span><span></span>
-          </div>
-          <div id="scrubber-band" class="scrubber-band"></div>
-          <div id="scrubber-low-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Minimum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.00"></div>
-          <div id="scrubber-high-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Maximum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="1.00"></div>
-        </div>
-        <span id="scrubber-high-val" class="scrubber-val high">1.00</span>
       </div>
     </div>
   </footer>

@@ -19,6 +19,18 @@ import {
 } from './document.js';
 import { HistoryStack } from './history.js';
 
+// Proven canvas-only view flags that never alter visibility masks, inspector rows/cells,
+// or the edge-strength histogram. Any other key (including future keys) safely takes the full sync path.
+const PURE_CANVAS_VIEW_KEYS = new Set([
+  'showNodes',
+  'showLabels',
+  'showEdgeLabels',
+  'showEdges',
+  'uniformSize',
+  'minNodeSize',
+  'maxNodeSize',
+]);
+
 export class WorkspaceStore {
   constructor(physics, { maxHistory = 40 } = {}) {
     this.physics = physics;
@@ -502,12 +514,18 @@ export class WorkspaceStore {
       if (changed) this._emit('view-live', patch);
       return;
     }
-    this._recomputeDerived();
-    const filterChanged = Object.keys(this.doc.view.filters).some(k => this.doc.view.filters[k] !== prev.filters[k]);
+    const patchKeys = Object.keys(patch);
+    const pureCanvas = patchKeys.length > 0 && patchKeys.every(k => PURE_CANVAS_VIEW_KEYS.has(k));
+    if (pureCanvas) {
+      normalizeViewState(this.doc);
+    } else {
+      this._recomputeDerived();
+    }
+    const filterChanged = !pureCanvas && Object.keys(this.doc.view.filters).some(k => this.doc.view.filters[k] !== prev.filters[k]);
     const changed = filterChanged || Object.keys(this.doc.view).some(k => k !== 'filters' && this.doc.view[k] !== prev[k]);
     if (!changed) return;
     if (markDirty) this._markDirty();
-    this._emit('view', patch);
+    this._emit('view', { ...patch, pureCanvas });
   }
 
   /**
@@ -604,7 +622,10 @@ export class WorkspaceStore {
    */
   _applyHistoryEntry(entry, direction) {
     if (!entry || !this.doc) return false;
-    const preservedView = { ...this.doc.view };
+    const preservedView = {
+      ...this.doc.view,
+      filters: { ...(this.doc.view.filters || defaultFilterState()) },
+    };
     const restored = deserializeDocument(entry.json, this.fileName);
     restored.view = preservedView;
     this.doc = restored;

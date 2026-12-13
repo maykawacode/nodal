@@ -3,12 +3,11 @@
 // Self-contained widgets, modals, and async file orchestration live in widgets.js,
 // dialogs.js, and session.js.
 
-import { APP_CONFIG, PHYSICS_DEFAULTS } from './config.js';
+import { APP_CONFIG } from './config.js';
 import { getDirectedEdgeScore, getDirectedEdgeLabel, getEdgeScore } from './document.js';
 import {
   GRAPH_FILTERS,
   edgePassesFilters,
-  getActiveFilterIds,
   getEdgeDisplayScore,
 } from './visuals.js';
 import {
@@ -60,13 +59,12 @@ function dataTransferHasFiles(dt) {
 }
 
 export class ChromeController {
-  constructor(store, renderer, canvasCtrl, dialogs, session, spotlightBell) {
+  constructor(store, renderer, canvasCtrl, dialogs, session) {
     this.store = store;
     this.renderer = renderer;
     this.canvasCtrl = canvasCtrl;
     this.dialogs = dialogs;
     this.session = session;
-    this.spotlightBell = spotlightBell;
 
     this.scrubber = new LinkScrubber(store);
     this.popover = new NodePopover(store);
@@ -111,24 +109,35 @@ export class ChromeController {
       btnControls: document.getElementById('btn-controls'),
       btnHelp: document.getElementById('btn-help'),
       helpOverlay: document.getElementById('help-overlay'),
-      settingMinNodeSize: document.getElementById('setting-min-node-size'),
-      settingMinNodeVal: document.getElementById('setting-min-node-val'),
-      settingMaxNodeSize: document.getElementById('setting-max-node-size'),
-      settingMaxNodeVal: document.getElementById('setting-max-node-val'),
-      settingNodeSizeReset: document.getElementById('setting-node-size-reset'),
       bottomBar: document.getElementById('bottom-bar'),
+      btnBarFit: document.getElementById('btn-bar-fit'),
+      btnBarUnpinAll: document.getElementById('btn-bar-unpin-all'),
+      scrubberGroup: document.getElementById('scrubber-group'),
       chkNodes: document.getElementById('chk-nodes'),
       chkEdges: document.getElementById('chk-edges'),
-      chkLabels: document.getElementById('chk-labels'),
+      chkNodesHelp: document.getElementById('chk-nodes-help'),
+      chkEdgesHelp: document.getElementById('chk-edges-help'),
+      chkLabelsHelp: document.getElementById('chk-labels-help'),
+      chkEdgeLabels: document.getElementById('chk-edge-labels'),
       chkDirection: document.getElementById('chk-direction'),
-      btnFilters: document.getElementById('btn-filters'),
-      filtersMenu: document.getElementById('filters-menu'),
-      filtersList: document.getElementById('filters-list'),
-      filtersFoot: document.getElementById('filters-foot'),
-      filtersClear: document.getElementById('filters-clear'),
+      chkColors: document.getElementById('chk-colors'),
+      chkUniformSize: document.getElementById('chk-uniform-size'),
+      chkTwilight: document.getElementById('chk-twilight'),
+      scOpen: document.getElementById('sc-open'),
+      scSave: document.getElementById('sc-save'),
+      scSaveAs: document.getElementById('sc-save-as'),
+      scPrint: document.getElementById('sc-print'),
+      scUndo: document.getElementById('sc-undo'),
+      chkSidebar: document.getElementById('chk-sidebar'),
+      chkTable: document.getElementById('chk-table'),
+      chkControls: document.getElementById('chk-controls'),
+      nodeFiltersList: document.getElementById('node-filters-list'),
+      edgeFiltersList: document.getElementById('edge-filters-list'),
       btnUnpinAll: document.getElementById('btn-unpin-all'),
       btnFit: document.getElementById('btn-fit'),
-      btnMute: document.getElementById('btn-mute'),
+      btnSpotlight: document.getElementById('btn-spotlight'),
+      btnSpotPrev: document.getElementById('btn-spot-prev'),
+      btnSpotNext: document.getElementById('btn-spot-next'),
       whisperLine: document.getElementById('whisper-line'),
       whisperText: document.getElementById('whisper-text'),
       whisperDismiss: document.getElementById('whisper-dismiss'),
@@ -143,6 +152,17 @@ export class ChromeController {
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
     this._filterRows = new Map();
+    this._filterByShortcut = new Map();
+    this._viewToggles = [
+      { key: 'showNodes', els: [this.els.chkNodes, this.els.chkNodesHelp] },
+      { key: 'showEdges', els: [this.els.chkEdges, this.els.chkEdgesHelp] },
+      { key: 'showLabels', els: [this.els.chkLabelsHelp] },
+      { key: 'showEdgeLabels', els: [this.els.chkEdgeLabels], defaultTrue: true },
+      { key: 'showDirection', els: [this.els.chkDirection], invert: true, defaultTrue: true },
+      { key: 'showColors', els: [this.els.chkColors], defaultTrue: true },
+      { key: 'uniformSize', els: [this.els.chkUniformSize] },
+      { key: 'twilight', els: [this.els.chkTwilight] },
+    ];
     this._buildFiltersMenu();
     this._syncPlatformLabels();
     this._bindToolbar();
@@ -151,9 +171,10 @@ export class ChromeController {
     this._bindKeyboard();
 
     this.store.subscribe(ev => this._onStoreEvent(ev));
+    this._setDocumentActionsEnabled(false);
     this._syncUIChrome();
+    this._syncSpotlightControls();
     this._syncFiltersUI();
-    this._syncSettingsUI();
   }
 
   _syncPlatformLabels() {
@@ -213,11 +234,12 @@ export class ChromeController {
     }
 
     if (type === 'view-live') {
-      this._syncSettingsUI();
+      // Live slider drags (e.g. Dev Visuals Node Size) repaint Canvas directly without DOM chrome churn
       return;
     }
 
     if (type === 'runtime') {
+      if (ev.detail?.action === 'dragMove') return;
       this._updateTopInfoText();
       this._syncSpotlightControls();
       if (this.store.runtime.popoverNodeIndex === -1 && this.popover.isOpen()) {
@@ -243,7 +265,13 @@ export class ChromeController {
     }
 
     this._syncDocChrome();
-    if (type === 'load' || type === 'structure' || type === 'scores' || type === 'filter' || type === 'view') {
+    const needsHistogram =
+      type === 'load' ||
+      type === 'structure' ||
+      type === 'scores' ||
+      type === 'filter' ||
+      (type === 'view' && !ev.detail?.pureCanvas);
+    if (needsHistogram) {
       this.scrubber.syncHistogram();
     }
     this.popover.sync();
@@ -258,6 +286,15 @@ export class ChromeController {
     e.fileSaveAs.disabled = off;
     e.fileRename.disabled = off;
     e.fileDownloadCopy.disabled = off;
+    if (e.scSave) e.scSave.disabled = off;
+    if (e.scSaveAs) e.scSaveAs.disabled = off;
+    if (e.scPrint) e.scPrint.disabled = off;
+    if (e.chkTable) e.chkTable.disabled = off;
+    for (const binding of this._viewToggles) {
+      for (const el of binding.els) {
+        if (el) el.disabled = off;
+      }
+    }
   }
 
   _syncUIChrome() {
@@ -270,18 +307,23 @@ export class ChromeController {
     e.btnControls.classList.toggle('active', controlsVisible);
     e.helpOverlay.classList.toggle('hidden', !helpOpen);
     e.btnHelp.classList.toggle('active', helpOpen);
+    if (e.chkSidebar) e.chkSidebar.checked = sidebarOpen;
+    if (e.chkTable) e.chkTable.checked = sidebarOpen && scoresOpen;
+    if (e.chkControls) e.chkControls.checked = controlsVisible;
   }
 
   _syncSpotlightControls() {
     const active = Boolean(this.store.runtime.animating);
-    const btn = this.els.btnMute;
-    if (!btn) return;
-    btn.classList.toggle('hidden', !active);
-    if (active) {
-      const muted = Boolean(this.spotlightBell?.muted);
-      btn.textContent = muted ? 'Bell: Off' : 'Bell: On';
-      btn.classList.toggle('active', !muted);
+    const hasDoc = Boolean(this.store.doc);
+    const e = this.els;
+    if (e.btnSpotlight) {
+      e.btnSpotlight.disabled = !hasDoc;
+      e.btnSpotlight.classList.toggle('active', active);
     }
+    if (e.btnSpotPrev) e.btnSpotPrev.disabled = !hasDoc;
+    if (e.btnSpotNext) e.btnSpotNext.disabled = !hasDoc;
+    if (e.btnFit) e.btnFit.disabled = !hasDoc;
+    if (e.btnBarFit) e.btnBarFit.disabled = !hasDoc;
   }
 
   _formatTopLinksHint(doc, nodeIdx) {
@@ -291,9 +333,9 @@ export class ChromeController {
     const mask = this.store.runtime.visibleMask;
     const top = [];
     for (const link of node.links) {
-      const proxy = { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
-      if (!edgePassesFilters(doc, proxy)) continue;
-      const eff = getEdgeDisplayScore(proxy, dirOn);
+      const edge = link.edge || { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
+      if (!edgePassesFilters(doc, edge)) continue;
+      const eff = getEdgeDisplayScore(edge, dirOn);
       if (eff <= 0 || eff < edgeLower || eff > edgeUpper) continue;
       if (mask && !mask[link.target]) continue;
       const targetName = doc.nodes[link.target].label;
@@ -384,113 +426,96 @@ export class ChromeController {
     this._updateTopInfoText();
     this._syncSpotlightControls();
 
-    e.chkNodes.checked = v.showNodes;
-    e.chkEdges.checked = v.showEdges;
-    e.chkLabels.checked = v.showLabels;
-    if (e.chkDirection) e.chkDirection.checked = v.showDirection !== false;
+    for (const binding of this._viewToggles) {
+      const raw = binding.defaultTrue ? v[binding.key] !== false : Boolean(v[binding.key]);
+      const checked = binding.invert ? !raw : raw;
+      for (const el of binding.els) {
+        if (el) el.checked = checked;
+      }
+    }
+
+    // Hide Link strength scrubber whenever Links are hidden
+    e.scrubberGroup?.classList.toggle('hidden', !v.showEdges);
+
+    if (e.scUndo) e.scUndo.disabled = !this.store.history.canUndo();
 
     const hasPinned = this.store.model.pinned.length > 0;
     e.btnUnpinAll.disabled = !hasPinned;
+    if (e.btnBarUnpinAll) e.btnBarUnpinAll.disabled = !hasPinned;
     this._syncFiltersUI();
 
     document.body.classList.toggle('twilight', v.twilight);
     this.scrubber.sync();
-    this._syncSettingsUI();
+  }
+
+  _setShowDirection(nextShow) {
+    this.store.setView({ showDirection: nextShow });
+    this.showWhisper(
+      nextShow ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
+      { ms: 2200 }
+    );
+  }
+
+  _unpinAll() {
+    if (this.store.unpinAll()) {
+      this.showWhisper('Unpinned all items', { ms: 1600 });
+    }
   }
 
   _buildFiltersMenu() {
-    const list = this.els.filtersList;
-    if (!list) return;
-    list.textContent = '';
+    const nodeList = this.els.nodeFiltersList;
+    const edgeList = this.els.edgeFiltersList;
+    if (!nodeList && !edgeList) return;
+    if (nodeList) nodeList.textContent = '';
+    if (edgeList) edgeList.textContent = '';
     this._filterRows.clear();
+    this._filterByShortcut.clear();
 
-    const groups = [
-      { scope: 'node', title: 'Items' },
-      { scope: 'edge', title: 'Links' },
-    ];
-    for (const group of groups) {
-      const items = GRAPH_FILTERS.filter(f => f.scope === group.scope);
-      if (items.length === 0) continue;
-      const hdr = document.createElement('div');
-      hdr.className = 'filters-section-label';
-      hdr.textContent = group.title;
-      list.appendChild(hdr);
-
-      for (const f of items) {
-        const lbl = document.createElement('label');
-        lbl.className = 'filter-option';
-        lbl.setAttribute('role', 'menuitemcheckbox');
-
-        const main = document.createElement('span');
-        main.className = 'filter-option-main';
-        const chk = document.createElement('input');
-        chk.type = 'checkbox';
-        chk.dataset.filterId = f.id;
-        const txt = document.createElement('span');
-        txt.textContent = f.label;
-        main.append(chk, txt);
-        lbl.appendChild(main);
-
-        if (f.shortcut) {
-          const key = document.createElement('span');
-          key.className = 'menu-key';
-          key.textContent = f.shortcut;
-          lbl.appendChild(key);
-        }
-
-        chk.addEventListener('change', () => {
-          this.store.setFilter(f.id, chk.checked);
-        });
-        list.appendChild(lbl);
-        this._filterRows.set(f.id, { filter: f, labelEl: lbl, inputEl: chk });
+    for (const f of GRAPH_FILTERS) {
+      if (f.shortcut) {
+        this._filterByShortcut.set(f.shortcut.toLowerCase(), f.id);
       }
+      const target = f.scope === 'node' ? nodeList : edgeList;
+      if (!target) continue;
+
+      const lbl = document.createElement('label');
+      lbl.className = 'help-toggle';
+
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.dataset.filterId = f.id;
+      lbl.appendChild(chk);
+
+      if (f.shortcut) {
+        const kbd = document.createElement('kbd');
+        kbd.textContent = f.shortcut;
+        lbl.appendChild(kbd);
+      }
+
+      const txt = document.createElement('span');
+      txt.textContent = f.label;
+      lbl.appendChild(txt);
+
+      chk.addEventListener('change', () => {
+        this.store.setFilter(f.id, chk.checked);
+      });
+      target.appendChild(lbl);
+      this._filterRows.set(f.id, { filter: f, labelEl: lbl, inputEl: chk });
     }
   }
 
   _syncFiltersUI() {
     const doc = this.store.doc;
-    const e = this.els;
-    if (!e.btnFilters) return;
-    const activeIds = doc ? getActiveFilterIds(doc) : [];
-    const count = activeIds.length;
-
-    e.btnFilters.disabled = !doc;
-    e.btnFilters.classList.toggle('active', count > 0);
-    e.btnFilters.textContent = count > 0 ? `Filters · ${count} ▾` : 'Filters ▾';
-    e.filtersFoot?.classList.toggle('hidden', count === 0);
-
     for (const [id, row] of this._filterRows.entries()) {
       const avail = Boolean(doc && row.filter.isAvailable(doc));
       const checked = Boolean(doc && doc.view?.filters?.[id]);
       row.inputEl.disabled = !avail;
       row.inputEl.checked = checked;
       row.labelEl.classList.toggle('disabled', !avail);
-      row.labelEl.setAttribute('aria-checked', checked ? 'true' : 'false');
       row.labelEl.title = avail
         ? `${row.filter.label}${row.filter.shortcut ? ` (${row.filter.shortcut})` : ''}`
         : row.filter.disabledHint;
     }
-  }
-
-  _syncSettingsUI() {
-    const e = this.els;
-    if (!e.settingMinNodeSize) return;
-    const doc = this.store.doc;
-    const minVal = doc ? (doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize) : PHYSICS_DEFAULTS.minNodeSize;
-    const maxVal = doc ? (doc.view.maxNodeSize ?? PHYSICS_DEFAULTS.maxNodeSize) : PHYSICS_DEFAULTS.maxNodeSize;
-
-    e.settingMinNodeSize.disabled = !doc;
-    e.settingMinNodeSize.value = String(minVal);
-    if (e.settingMinNodeVal) e.settingMinNodeVal.textContent = `${minVal}px`;
-
-    if (e.settingMaxNodeSize) {
-      e.settingMaxNodeSize.disabled = !doc;
-      e.settingMaxNodeSize.value = String(maxVal);
-    }
-    if (e.settingMaxNodeVal) e.settingMaxNodeVal.textContent = `${maxVal}px`;
-
-    const isDefault = minVal === PHYSICS_DEFAULTS.minNodeSize && maxVal === PHYSICS_DEFAULTS.maxNodeSize;
-    e.settingNodeSizeReset?.classList.toggle('hidden', !doc || isDefault);
   }
 
   // --- Dropdown Menus & Popups ---
@@ -498,11 +523,9 @@ export class ChromeController {
     this.els.fileMenu.classList.add('hidden');
     this.els.fileExamplesMenu.classList.add('hidden');
     this.els.exportMenu.classList.add('hidden');
-    this.els.filtersMenu?.classList.add('hidden');
     this.els.btnFile.setAttribute('aria-expanded', 'false');
     this.els.fileExamples.setAttribute('aria-expanded', 'false');
     this.els.btnExport.setAttribute('aria-expanded', 'false');
-    this.els.btnFilters?.setAttribute('aria-expanded', 'false');
   }
 
   _toggleMenu(menuEl, btnEl) {
@@ -714,58 +737,48 @@ export class ChromeController {
     });
     e.whisperDismiss.addEventListener('click', () => this.hideWhisper());
 
-    e.chkNodes.addEventListener('change', () => this.store.setView({ showNodes: e.chkNodes.checked }));
-    e.chkEdges.addEventListener('change', () => this.store.setView({ showEdges: e.chkEdges.checked }));
-    e.chkLabels.addEventListener('change', () => this.store.setView({ showLabels: e.chkLabels.checked }));
-    e.chkDirection?.addEventListener('change', () => {
-      const next = e.chkDirection.checked;
-      this.store.setView({ showDirection: next });
-      this.showWhisper(
-        next ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
-        { ms: 2200 }
-      );
+    // Bottom bar & Shortcuts File/Workspace controls
+    e.scOpen?.addEventListener('click', () => this.session.handleOpenFile());
+    e.scSave?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
+    e.scSaveAs?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: true }));
+    e.scPrint?.addEventListener('click', () => { if (this.store.doc) window.print(); });
+    e.scUndo?.addEventListener('click', () => {
+      if (this.store.undo()) this.showWhisper('Undid last change', { ms: 1600 });
     });
-    e.btnFilters?.addEventListener('click', ev => {
-      ev.stopPropagation();
-      this._toggleMenu(e.filtersMenu, e.btnFilters);
+    e.chkSidebar?.addEventListener('change', () => {
+      this.store.setUI({ sidebarOpen: e.chkSidebar.checked });
     });
-    e.filtersMenu?.addEventListener('click', ev => {
-      ev.stopPropagation();
+    e.chkTable?.addEventListener('change', () => {
+      if (e.chkTable.checked) this.store.setUI({ sidebarOpen: true, scoresOpen: true });
+      else this.store.setUI({ scoresOpen: false });
     });
-    e.filtersClear?.addEventListener('click', () => {
-      this.store.clearFilters();
-      this.showWhisper('Cleared all filters', { ms: 1600 });
-    });
-    e.btnUnpinAll.addEventListener('click', () => this.store.unpinAll());
-    e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
-    e.btnMute?.addEventListener('click', () => {
-      this.spotlightBell?.toggleMuted();
-      this._syncSpotlightControls();
+    e.chkControls?.addEventListener('change', () => {
+      this.store.setUI({ controlsVisible: e.chkControls.checked });
     });
 
-    e.settingMinNodeSize?.addEventListener('input', () => {
-      if (!this.store.doc) return;
-      this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: false, live: true });
-    });
-    e.settingMinNodeSize?.addEventListener('change', () => {
-      if (!this.store.doc) return;
-      this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: true });
-    });
-    e.settingMaxNodeSize?.addEventListener('input', () => {
-      if (!this.store.doc) return;
-      this.store.setView({ maxNodeSize: Number(e.settingMaxNodeSize.value) }, { markDirty: false, live: true });
-    });
-    e.settingMaxNodeSize?.addEventListener('change', () => {
-      if (!this.store.doc) return;
-      this.store.setView({ maxNodeSize: Number(e.settingMaxNodeSize.value) }, { markDirty: true });
-    });
-    e.settingNodeSizeReset?.addEventListener('click', () => {
-      if (!this.store.doc) return;
-      this.store.setView(
-        { minNodeSize: PHYSICS_DEFAULTS.minNodeSize, maxNodeSize: PHYSICS_DEFAULTS.maxNodeSize },
-        { markDirty: true }
-      );
-    });
+    // Display toggles (bottom bar + Help Nodes/Links/Explore columns)
+    for (const binding of this._viewToggles) {
+      for (const el of binding.els) {
+        if (!el) continue;
+        el.addEventListener('change', () => {
+          const val = binding.invert ? !el.checked : el.checked;
+          if (binding.key === 'showDirection') {
+            this._setShowDirection(val);
+          } else {
+            this.store.setView({ [binding.key]: val });
+          }
+        });
+      }
+    }
+
+    // Explore & Canvas actions
+    e.btnUnpinAll.addEventListener('click', () => this._unpinAll());
+    e.btnBarUnpinAll?.addEventListener('click', () => this._unpinAll());
+    e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
+    e.btnBarFit?.addEventListener('click', () => this.canvasCtrl.fitToWindow());
+    e.btnSpotlight?.addEventListener('click', () => this.canvasCtrl.toggleSpotlight());
+    e.btnSpotPrev?.addEventListener('click', () => this.canvasCtrl.stepSpotlight(-1));
+    e.btnSpotNext?.addEventListener('click', () => this.canvasCtrl.stepSpotlight(1));
   }
 
   _bindFileDropAndPaste() {
@@ -814,8 +827,7 @@ export class ChromeController {
         if (this.store.runtime.popoverNodeIndex !== -1) { consume(); this.popover.close({ commit: false }); return; }
         if (
           !e.fileMenu.classList.contains('hidden') ||
-          !e.exportMenu.classList.contains('hidden') ||
-          (e.filtersMenu && !e.filtersMenu.classList.contains('hidden'))
+          !e.exportMenu.classList.contains('hidden')
         ) {
           consume();
           this._closeMenus();
@@ -894,6 +906,14 @@ export class ChromeController {
         return;
       }
 
+      // Registry-driven filter shortcuts (e.g. I = Pinned only, F = Show Directed links only)
+      const filterId = this._filterByShortcut.get(k);
+      if (filterId) {
+        ev.preventDefault();
+        this.store.setFilter(filterId);
+        return;
+      }
+
       switch (k) {
         case 't':
           ev.preventDefault();
@@ -915,24 +935,13 @@ export class ChromeController {
           ev.preventDefault();
           this.store.setView({ showLabels: !doc.view.showLabels });
           break;
+        case 'k':
+          ev.preventDefault();
+          this.store.setView({ showEdgeLabels: doc.view.showEdgeLabels === false });
+          break;
         case 'r':
           ev.preventDefault();
-          {
-            const nextDir = doc.view.showDirection === false;
-            this.store.setView({ showDirection: nextDir });
-            this.showWhisper(
-              nextDir ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
-              { ms: 2200 }
-            );
-          }
-          break;
-        case 'i':
-          ev.preventDefault();
-          this.store.setFilter('pinnedNodes');
-          break;
-        case 'f':
-          ev.preventDefault();
-          this.store.setFilter('directedLinks');
+          this._setShowDirection(doc.view.showDirection === false);
           break;
         case 'c':
           ev.preventDefault();
@@ -949,6 +958,10 @@ export class ChromeController {
         case 'b':
           ev.preventDefault();
           this.store.setUI({ controlsVisible: !this.store.ui.controlsVisible });
+          break;
+        case 'u':
+          ev.preventDefault();
+          this._unpinAll();
           break;
         case 'a':
           ev.preventDefault();

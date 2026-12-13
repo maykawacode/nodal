@@ -182,6 +182,7 @@ export class InspectorPanel {
     }
 
     if (type === 'meta' || type === 'view') {
+      if (type === 'view' && detail?.pureCanvas) return;
       if (!this.store.ui.sidebarOpen) {
         this._domStale = true;
         return;

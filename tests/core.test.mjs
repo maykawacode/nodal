@@ -1271,4 +1271,61 @@ test('composable filter registry filters pinned nodes and directed links across 
   assert.equal(store.doc.view.pinnedOnly, false);
   assert.equal(store.model.visibleCount, 3);
   assert.equal(computeEdgeHistogram(store.doc, 16).totalActive, 2);
+
+  // Item labels and link labels toggle independently
+  store.setView({ showLabels: false, showEdgeLabels: true });
+  assert.equal(store.doc.view.showLabels, false);
+  assert.equal(store.doc.view.showEdgeLabels, true);
+  store.setView({ showLabels: true, showEdgeLabels: false });
+  assert.equal(store.doc.view.showLabels, true);
+  assert.equal(store.doc.view.showEdgeLabels, false);
+});
+
+test('selective pureCanvas view fast-path, direct link.edge pointers, deep-cloned undo filters, and visible-only pinned focus', () => {
+  const doc = createBlankDocument('PerfTest', ['Alpha', 'Beta', 'Gamma', 'Delta']);
+  setEdgeScore(doc, 0, 1, 0.8);
+  setDirectedEdge(doc, 2, 3, { score: 0.9, label: 'drives' });
+
+  // 1. node.links entries carry direct canonical edge references (zero proxy allocation)
+  const alphaLink = doc.nodes[0].links.find(l => l.target === 1);
+  assert.ok(alphaLink && alphaLink.edge === getEdgePair(doc, 0, 1));
+
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(doc, 'perf.nodal', { warmStart: true, isDirty: false });
+
+  // 2. Pure canvas toggles emit pureCanvas: true and keep store.model object identity intact
+  const events = [];
+  store.subscribe(ev => events.push(ev));
+  const modelBefore = store.model;
+  store.setView({ showNodes: false });
+  assert.equal(store.model, modelBefore, 'pure canvas toggle skips buildInspectorModel rebuild');
+  assert.equal(events.at(-1).type, 'view');
+  assert.equal(events.at(-1).detail.pureCanvas, true);
+
+  // Non-pure view toggle (showDirection / showColors / filters) takes full sync path (pureCanvas: false)
+  store.setView({ showDirection: false });
+  assert.notEqual(store.model, modelBefore, 'direction toggle recomputes derived inspector model');
+  assert.equal(events.at(-1).detail.pureCanvas, false);
+
+  // 3. Undo deep-clones doc.view.filters without sharing mutable object references
+  store.setFilter('directedLinks', true);
+  const filtersBeforeUndo = store.doc.view.filters;
+  store.setEdgeScore(0, 2, 0.6);
+  assert.equal(store.undo(), true);
+  assert.notEqual(store.doc.view.filters, filtersBeforeUndo, 'undo clones filters object cleanly');
+  assert.equal(store.doc.view.filters.directedLinks, true);
+
+  // 4. Hidden pinned nodes do not keep unrelated neighbors unmuted in SVG focus mask
+  store.setView({ showNodes: true });
+  store.clearFilters();
+  store.setItemPinned(0, true); // Alpha (linked to Beta)
+  store.setItemPinned(2, true); // Gamma (linked to Delta)
+  // Hide Alpha via mask (only Beta, Gamma, Delta visible); Beta should be muted (fill-opacity="0.400")
+  const mask = new Uint8Array([0, 1, 1, 1]);
+  const svg = buildSvgString(store.doc, physics, 600, 400, mask);
+  const circles = svg.match(/<circle [^>]+>/g) || [];
+  assert.equal(circles.length, 3);
+  const mutedCircles = circles.filter(c => c.includes('fill-opacity="0.400"'));
+  assert.equal(mutedCircles.length, 1, 'Beta is muted when its only pinned neighbor (Alpha) is hidden');
 });

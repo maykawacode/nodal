@@ -119,7 +119,7 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
     } else {
       stroke = getNodeHex(na.locked ? na : nb, view);
     }
-    const w = scoreToEdgeWeight(e.score);
+    const w = scoreToEdgeWeight(getEdgeDisplayScore(e, showDir));
     lines.push(
       `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
       `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
@@ -134,7 +134,7 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
   if (hasPinned) {
     const pinnedIndices = [];
     for (let i = 0; i < doc.nodes.length; i++) {
-      if (doc.nodes[i].locked) pinnedIndices.push(i);
+      if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) pinnedIndices.push(i);
     }
     focusKeep = fillFocusKeepMask(doc, pinnedIndices);
   }

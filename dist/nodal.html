@@ -387,67 +387,6 @@ button, input, select, textarea {
   width: 6px;
 }
 
-/* --- Bottom-Bar Dropup Filters Menu --- */
-
-.dropup-menu {
-  top: auto;
-  bottom: calc(100% + 6px);
-  right: auto;
-  left: 0;
-  min-width: 204px;
-}
-.filters-menu {
-  padding: 6px;
-}
-.filters-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.filters-section-label {
-  font-size: 9.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--fg-muted);
-  padding: 4px 6px 2px;
-}
-.filters-section-label:first-child { padding-top: 2px; }
-.filter-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 5px 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  color: var(--fg);
-  cursor: pointer;
-}
-.filter-option:hover:not(.disabled) { background: var(--hover); }
-.filter-option.disabled {
-  opacity: 0.42;
-  cursor: default;
-}
-.filter-option-main {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.filter-option input {
-  accent-color: var(--active-bg);
-  margin: 0;
-  cursor: pointer;
-}
-.filter-option.disabled input { cursor: default; }
-.filters-foot {
-  margin-top: 5px;
-  padding: 5px 6px 2px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  justify-content: flex-end;
-}
-
 /* --- Bottom Control Bar --- */
 
 .bottom-bar {
@@ -471,20 +410,28 @@ button, input, select, textarea {
 
 .bottom-bar-inner {
   width: 100%;
-  max-width: 890px;
+  max-width: 840px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 14px;
 }
 
-.pill-group,
-.toggle-group {
+.bottom-primary-group {
   display: flex;
   align-items: center;
+  gap: 12px;
 }
-.pill-group { gap: 6px; }
-.toggle-group { gap: 10px; }
+.bottom-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.scrubber-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
 
 .check-toggle {
   display: inline-flex;
@@ -499,7 +446,8 @@ button, input, select, textarea {
   margin: 0;
   cursor: pointer;
 }
-.check-toggle.disabled { opacity: 0.4; cursor: default; }
+.check-toggle.disabled,
+.check-toggle:has(input:disabled) { opacity: 0.4; cursor: default; }
 .check-toggle input:disabled { cursor: default; }
 
 /* --- Dual-Handle Link Strength Scrubber --- */
@@ -1049,7 +997,7 @@ button, input, select, textarea {
 
 .help-inner {
   width: 100%;
-  max-width: 840px;
+  max-width: 1080px;
 }
 .help-section-title {
   font-size: 10px;
@@ -1067,6 +1015,11 @@ button, input, select, textarea {
   margin-bottom: 11px;
   border-bottom: 1px solid var(--border);
 }
+@media (max-width: 760px) {
+  .help-beats {
+    grid-template-columns: repeat(2, minmax(140px, 1fr));
+  }
+}
 .help-beat {
   display: flex;
   flex-direction: column;
@@ -1077,46 +1030,119 @@ button, input, select, textarea {
 .help-beat strong { font-size: 11.5px; font-weight: 600; }
 .help-beat span { color: var(--fg-muted); }
 
-.help-grid {
+.help-columns {
   display: grid;
-  grid-template-columns: repeat(4, minmax(165px, 1fr));
-  gap: 5px 16px;
+  grid-template-columns: repeat(6, auto);
+  justify-content: space-between;
+  gap: 10px 20px;
   font-size: 10.5px;
 }
-
-.help-footer {
+@media (max-width: 1020px) {
+  .help-columns {
+    grid-template-columns: repeat(3, minmax(150px, 1fr));
+    justify-content: stretch;
+  }
+}
+@media (max-width: 640px) {
+  .help-columns {
+    grid-template-columns: repeat(2, minmax(130px, 1fr));
+  }
+}
+.help-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.help-col-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.help-col-sublist {
+  margin-top: 3px;
+}
+.help-toggle,
+.help-action,
+.help-hint-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 20px;
-  margin-top: 11px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+  gap: 5px;
+  min-height: 22px;
+  padding: 1px 0;
+  margin: 0;
   font-size: 10.5px;
+  color: var(--fg);
+  text-align: left;
+  background: transparent;
+  border: none;
 }
-.help-footer-group {
+.help-toggle,
+.help-action {
+  position: relative;
+  cursor: pointer;
+}
+.help-toggle.disabled,
+.help-toggle:has(input:disabled),
+.help-action:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.help-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+.help-toggle > span,
+.help-action > span,
+.help-hint-row > span {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease;
 }
-.help-footer-group .help-section-title { margin-bottom: 0; }
-
-.help-setting-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+.help-toggle > span {
+  color: var(--fg-muted);
+}
+.help-toggle:hover:not(.disabled):not(:has(input:disabled)) > span,
+.help-action:hover:not(:disabled) > span {
+  background: var(--hover);
   color: var(--fg);
 }
-.help-range {
-  width: 110px;
-  accent-color: var(--active-bg);
-  cursor: pointer;
-  margin: 0;
+.help-toggle input:checked ~ span,
+.help-action.active > span {
+  background: var(--active-bg);
+  color: var(--active-fg);
 }
-.help-setting-val {
-  min-width: 30px;
+.help-toggle:hover:not(.disabled):not(:has(input:disabled)) input:checked ~ span,
+.help-action.active:hover:not(:disabled) > span {
+  background: var(--active-bg);
+  color: var(--active-fg);
+  opacity: 0.88;
+}
+.help-toggle:focus-within > span,
+.help-action:focus-visible > span {
+  outline: 1.5px solid var(--active-bg);
+  outline-offset: 1px;
+}
+.help-action-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.help-step-btn {
+  padding: 1px 0;
+}
+.help-step-btn:hover:not(:disabled) kbd {
+  background: var(--hover);
+  border-color: var(--fg-muted);
+}
+.help-hint-row {
   color: var(--fg-muted);
 }
 
@@ -1124,13 +1150,13 @@ button, input, select, textarea {
   display: inline-block;
   min-width: 18px;
   padding: 1px 4px;
-  margin-right: 3px;
   font-size: 10px;
   background: var(--bg-input);
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   text-align: center;
   color: var(--fg);
+  flex-shrink: 0;
 }
 
 /* --- Whisper Line (Status, Notices & Errors) --- */
@@ -1428,7 +1454,7 @@ button, input, select, textarea {
       <span class="sep"></span>
       <button id="btn-inspector" class="icon-btn" title="Toggle Sidebar (D)" aria-label="Toggle Sidebar"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="5.2" y1="1.5" x2="5.2" y2="12.5"/></svg></button>
       <button id="btn-table" class="icon-btn" disabled title="Toggle Score Table (T)" aria-label="Toggle Score Table"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="5.2" y1="1.5" x2="5.2" y2="12.5"/><line x1="1.5" y1="5.2" x2="12.5" y2="5.2"/><line x1="5.2" y1="8.8" x2="12.5" y2="8.8"/><line x1="8.8" y1="5.2" x2="8.8" y2="12.5"/></svg></button>
-      <button id="btn-controls" class="icon-btn active" title="Toggle Control Bar (B)" aria-label="Toggle Control Bar"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="1.5" y1="9" x2="12.5" y2="9"/></svg></button>
+      <button id="btn-controls" class="icon-btn active" title="Toggle Bottom Bar (B)" aria-label="Toggle Bottom Bar"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><line x1="1.5" y1="9" x2="12.5" y2="9"/></svg></button>
       <button id="btn-help" class="icon-btn" title="Quick Start &amp; Shortcuts (H)" aria-label="Quick Start and Shortcuts"><svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="5.5"/><path d="M5.4 5.45a1.68 1.68 0 0 1 3.2.6c0 1-1.6 1.25-1.6 2.15"/><circle cx="7" cy="10.2" r="0.65" fill="currentColor" stroke="none"/></svg></button>
     </div>
   </header>
@@ -1477,91 +1503,105 @@ button, input, select, textarea {
         </div>
       </div>
 
-      <div class="help-section-title help-shortcuts-title">Shortcuts &amp; gestures</div>
-      <div class="help-grid">
-        <div><kbd data-mod-key="O">Cmd+O</kbd> Open file</div>
-        <div><kbd data-mod-key="S">Cmd+S</kbd> Save</div>
-        <div><kbd data-mod-key="Shift+S">Cmd+⇧+S</kbd> Save As</div>
-        <div><kbd data-mod-key="P">Cmd+P</kbd> Print / PDF</div>
-        <div><kbd data-mod-key="Z">Cmd+Z</kbd> Undo edit</div>
-        <div><kbd>T</kbd> Toggle table</div>
-        <div><kbd>D</kbd> Toggle sidebar</div>
-        <div><kbd>N</kbd> Toggle nodes</div>
-        <div><kbd>E</kbd> Toggle links</div>
-        <div><kbd>L</kbd> Toggle labels</div>
-        <div><kbd>R</kbd> Toggle direction</div>
-        <div><kbd>I</kbd> Filter: pinned</div>
-        <div><kbd>F</kbd> Filter: directed</div>
-        <div><kbd>C</kbd> Toggle colors</div>
-        <div><kbd>M</kbd> Uniform size</div>
-        <div><kbd>V</kbd> Twilight mode</div>
-        <div><kbd>B</kbd> Control bar</div>
-        <div><kbd>=</kbd> Fit to window</div>
-        <div><kbd>A</kbd> Spotlight tour</div>
-        <div><kbd>←→</kbd> Step spotlight</div>
-        <div><kbd>Right</kbd>-Click Style item</div>
-        <div><kbd>Wheel</kbd> / <kbd>↑↓</kbd> Zoom</div>
-      </div>
+      <div class="help-columns">
+        <div class="help-col">
+          <div class="help-section-title">File</div>
+          <div class="help-col-list">
+            <button id="sc-open" class="help-action" type="button"><kbd data-mod-key="O">Cmd+O</kbd><span>Open file</span></button>
+            <button id="sc-save" class="help-action" type="button" disabled><kbd data-mod-key="S">Cmd+S</kbd><span>Save</span></button>
+            <button id="sc-save-as" class="help-action" type="button" disabled><kbd data-mod-key="Shift+S">Cmd+⇧+S</kbd><span>Save As</span></button>
+            <button id="sc-print" class="help-action" type="button" disabled><kbd data-mod-key="P">Cmd+P</kbd><span>Print / PDF</span></button>
+          </div>
+        </div>
 
-      <div class="help-footer">
-        <div class="help-footer-group">
-          <span class="help-section-title">Settings</span>
-          <label class="help-setting-item" for="setting-min-node-size">
-            <span>Min node</span>
-            <input id="setting-min-node-size" class="help-range" type="range" min="6" max="48" step="1" value="12" />
-            <span id="setting-min-node-val" class="help-setting-val">12px</span>
-          </label>
-          <label class="help-setting-item" for="setting-max-node-size">
-            <span>Max node</span>
-            <input id="setting-max-node-size" class="help-range" type="range" min="24" max="240" step="2" value="120" />
-            <span id="setting-max-node-val" class="help-setting-val">120px</span>
-          </label>
-          <button id="setting-node-size-reset" class="btn-link hidden" type="button">Reset</button>
+        <div class="help-col">
+          <div class="help-section-title">Workspace</div>
+          <div class="help-col-list">
+            <label class="help-toggle"><input id="chk-sidebar" type="checkbox" /><kbd>D</kbd><span>Sidebar</span></label>
+            <label class="help-toggle"><input id="chk-table" type="checkbox" disabled /><kbd>T</kbd><span>Score table</span></label>
+            <label class="help-toggle"><input id="chk-controls" type="checkbox" checked /><kbd>B</kbd><span>Bottom bar</span></label>
+          </div>
+        </div>
+
+        <div class="help-col">
+          <div class="help-section-title">Nodes</div>
+          <div class="help-col-list">
+            <label class="help-toggle"><input id="chk-nodes-help" type="checkbox" checked /><kbd>N</kbd><span>Show nodes</span></label>
+            <label class="help-toggle"><input id="chk-labels-help" type="checkbox" checked /><kbd>L</kbd><span>Show labels</span></label>
+            <label class="help-toggle"><input id="chk-colors" type="checkbox" checked /><kbd>C</kbd><span>Show colors</span></label>
+            <label class="help-toggle"><input id="chk-uniform-size" type="checkbox" /><kbd>M</kbd><span>Uniform size</span></label>
+          </div>
+          <div id="node-filters-list" class="help-col-list help-col-sublist"></div>
+        </div>
+
+        <div class="help-col">
+          <div class="help-section-title">Links</div>
+          <div class="help-col-list">
+            <label class="help-toggle"><input id="chk-edges-help" type="checkbox" checked /><kbd>E</kbd><span>Show all links</span></label>
+            <label class="help-toggle"><input id="chk-edge-labels" type="checkbox" checked /><kbd>K</kbd><span>Show Link labels</span></label>
+            <label class="help-toggle" title="Hide directionality to show Simple averaged view"><input id="chk-direction" type="checkbox" /><kbd>R</kbd><span>Hide directionality</span></label>
+          </div>
+          <div id="edge-filters-list" class="help-col-list help-col-sublist"></div>
+        </div>
+
+        <div class="help-col">
+          <div class="help-section-title">Canvas</div>
+          <div class="help-col-list">
+            <button id="btn-fit" class="help-action" type="button" disabled><kbd>=</kbd><span>Fit to window</span></button>
+            <div class="help-hint-row"><kbd>↑↓</kbd><span>Wheel / keys zoom</span></div>
+            <button id="btn-unpin-all" class="help-action" type="button" disabled><kbd>U</kbd><span>Unpin all</span></button>
+            <button id="sc-undo" class="help-action" type="button" disabled><kbd data-mod-key="Z">Cmd+Z</kbd><span>Undo edit</span></button>
+            <div class="help-hint-row"><kbd>Right</kbd><span>Click to style item</span></div>
+          </div>
+        </div>
+
+        <div class="help-col">
+          <div class="help-section-title">Explore</div>
+          <div class="help-col-list">
+            <button id="btn-spotlight" class="help-action" type="button" disabled><kbd>A</kbd><span>Spotlight tour</span></button>
+            <div class="help-action-row">
+              <button id="btn-spot-prev" class="help-action help-step-btn" type="button" disabled title="Previous item (←)"><kbd>←</kbd></button>
+              <button id="btn-spot-next" class="help-action help-step-btn" type="button" disabled title="Next item (→)"><kbd>→</kbd><span>Step spotlight</span></button>
+            </div>
+            <label class="help-toggle"><input id="chk-twilight" type="checkbox" /><kbd>V</kbd><span>Twilight mode</span></label>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Bottom Control Bar -->
+  <!-- Bottom Control Bar: Fit all | Unpin all | Show Nodes | Show Links | Link strength -->
   <footer id="bottom-bar" class="bottom-bar">
     <div class="bottom-bar-inner">
-      <div class="pill-group">
-        <button id="btn-fit" class="btn" title="Fit displayed items comfortably in view (=)">Fit</button>
-        <button id="btn-mute" class="btn hidden" title="Mute or unmute Spotlight bell">Bell: On</button>
+      <div class="bottom-primary-group">
+        <div class="bottom-btn-group">
+          <button id="btn-bar-fit" class="btn" type="button" disabled title="Fit all visible items to window (=)">Fit all</button>
+          <button id="btn-bar-unpin-all" class="btn" type="button" disabled title="Unpin all pinned items (U)">Unpin all</button>
+        </div>
+        <span class="sep"></span>
+        <label class="check-toggle" title="Show or hide item circles (N)"><input id="chk-nodes" type="checkbox" checked /> Show Nodes</label>
+        <span class="sep"></span>
+        <label class="check-toggle" title="Show or hide relationship links (E)"><input id="chk-edges" type="checkbox" checked /> Show Links</label>
       </div>
 
-      <div class="toggle-group">
-        <label class="check-toggle"><input id="chk-nodes" type="checkbox" checked /> Nodes</label>
-        <label class="check-toggle"><input id="chk-edges" type="checkbox" checked /> Links</label>
-        <label class="check-toggle"><input id="chk-labels" type="checkbox" checked /> Labels</label>
-        <label class="check-toggle" title="Show directionality gradients &amp; chevrons (uncheck for Simple averaged view) (R)"><input id="chk-direction" type="checkbox" checked /> Direction</label>
-        <div class="dropdown dropup">
-          <button id="btn-filters" class="btn btn-sm" type="button" aria-haspopup="menu" aria-expanded="false" title="Filter visible items and links">Filters ▾</button>
-          <div id="filters-menu" class="dropdown-menu dropup-menu surface-card filters-menu hidden" role="menu" aria-label="Filters">
-            <div id="filters-list" class="filters-list"></div>
-            <div id="filters-foot" class="filters-foot hidden">
-              <button id="filters-clear" class="btn-link" type="button">Clear filters</button>
+      <div id="scrubber-group" class="scrubber-group">
+        <span class="sep"></span>
+        <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">
+          <span class="scrubber-caption">Link strength</span>
+          <span id="scrubber-low-val" class="scrubber-val low">0.00</span>
+          <div id="scrubber-track" class="scrubber-track">
+            <div id="scrubber-hist" class="scrubber-hist" aria-hidden="true"></div>
+            <div class="scrubber-rail"></div>
+            <div class="scrubber-ticks">
+              <span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
             </div>
+            <div id="scrubber-band" class="scrubber-band"></div>
+            <div id="scrubber-low-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Minimum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.00"></div>
+            <div id="scrubber-high-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Maximum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="1.00"></div>
           </div>
+          <span id="scrubber-high-val" class="scrubber-val high">1.00</span>
         </div>
-        <button id="btn-unpin-all" class="btn btn-sm" type="button" disabled title="Unpin all pinned items">Unpin all</button>
-      </div>
-
-      <div class="scrubber-wrap" title="Hide weak links to reveal the strongest clusters (0.00 – 1.00)">
-        <span class="scrubber-caption">Link strength</span>
-        <span id="scrubber-low-val" class="scrubber-val low">0.00</span>
-        <div id="scrubber-track" class="scrubber-track">
-          <div id="scrubber-hist" class="scrubber-hist" aria-hidden="true"></div>
-          <div class="scrubber-rail"></div>
-          <div class="scrubber-ticks">
-            <span></span><span></span><span></span><span></span><span></span>
-            <span></span><span></span><span></span><span></span>
-          </div>
-          <div id="scrubber-band" class="scrubber-band"></div>
-          <div id="scrubber-low-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Minimum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.00"></div>
-          <div id="scrubber-high-handle" class="scrubber-handle" role="slider" tabindex="0" aria-label="Maximum link strength" aria-valuemin="0" aria-valuemax="1" aria-valuenow="1.00"></div>
-        </div>
-        <span id="scrubber-high-val" class="scrubber-val high">1.00</span>
       </div>
     </div>
   </footer>
@@ -1913,7 +1953,7 @@ const GRAPH_FILTERS = [
   {
     id: 'pinnedNodes',
     scope: 'node',
-    label: 'Pinned items',
+    label: 'Pinned only',
     shortcut: 'I',
     isAvailable: doc => Boolean(doc && doc.nodes.some(node => node.locked)),
     disabledHint: 'Pin at least one item first',
@@ -1922,7 +1962,7 @@ const GRAPH_FILTERS = [
   {
     id: 'directedLinks',
     scope: 'edge',
-    label: 'Directed links',
+    label: 'Show Directed links only',
     shortcut: 'F',
     isAvailable: doc => Boolean(doc && doc.hasDirectionalEdges),
     disabledHint: 'No directional links in this map',
@@ -2187,9 +2227,9 @@ function fillFocusKeepMask(doc, focusIndices, outMask = null) {
     const links = doc.nodes[idx].links || [];
     for (let i = 0; i < links.length; i++) {
       const l = links[i];
-      const proxy = { score: l.score, ab: l.outScore, ba: l.inScore, label: l.label };
-      if (!edgePassesFilters(doc, proxy)) continue;
-      const eff = getEdgeDisplayScore(proxy, dirOn);
+      const edge = l.edge || { score: l.score, ab: l.outScore, ba: l.inScore, label: l.label };
+      if (!edgePassesFilters(doc, edge)) continue;
+      const eff = getEdgeDisplayScore(edge, dirOn);
       if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
         mask[l.target] = 1;
       }
@@ -3744,6 +3784,7 @@ function defaultViewState() {
     showNodes: true,
     showEdges: true,
     showLabels: true,
+    showEdgeLabels: true,
     showDirection: true,
     showColors: true,
     uniformSize: false,
@@ -3802,6 +3843,7 @@ function normalizeViewState(doc) {
     showNodes: src.showNodes !== undefined ? Boolean(src.showNodes) : defaults.showNodes,
     showEdges: src.showEdges !== undefined ? Boolean(src.showEdges) : defaults.showEdges,
     showLabels: src.showLabels !== undefined ? Boolean(src.showLabels) : defaults.showLabels,
+    showEdgeLabels: src.showEdgeLabels !== undefined ? Boolean(src.showEdgeLabels) : defaults.showEdgeLabels,
     showDirection: src.showDirection !== undefined ? Boolean(src.showDirection) : defaults.showDirection,
     showColors: src.showColors !== undefined ? Boolean(src.showColors) : defaults.showColors,
     uniformSize: src.uniformSize !== undefined ? Boolean(src.uniformSize) : defaults.uniformSize,
@@ -3873,6 +3915,7 @@ function computeGraphMetrics(doc) {
       outScore: e.ab,
       inScore: e.ba,
       label: e.label,
+      edge: e,
     });
     adj[e.j].push({
       target: e.i,
@@ -3880,6 +3923,7 @@ function computeGraphMetrics(doc) {
       outScore: e.ba,
       inScore: e.ab,
       label: e.label,
+      edge: e,
     });
     if (e.score > 0 || e.ab > 0 || e.ba > 0) {
       activeEdges.push(e);
@@ -4251,9 +4295,9 @@ function buildInspectorModel(doc, rawQuery = '') {
     for (const pIdx of pinned) {
       for (const link of doc.nodes[pIdx].links) {
         if (pinnedSet.has(link.target)) continue;
-        const proxy = { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
-        if (!edgePassesFilters(doc, proxy)) continue;
-        const eff = getEdgeDisplayScore(proxy, dirOn);
+        const edge = link.edge || { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
+        if (!edgePassesFilters(doc, edge)) continue;
+        const eff = getEdgeDisplayScore(edge, dirOn);
         if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
           relatedSet.add(link.target);
         }
@@ -5211,6 +5255,18 @@ class HistoryStack {
 
 
 
+// Proven canvas-only view flags that never alter visibility masks, inspector rows/cells,
+// or the edge-strength histogram. Any other key (including future keys) safely takes the full sync path.
+const PURE_CANVAS_VIEW_KEYS = new Set([
+  'showNodes',
+  'showLabels',
+  'showEdgeLabels',
+  'showEdges',
+  'uniformSize',
+  'minNodeSize',
+  'maxNodeSize',
+]);
+
 class WorkspaceStore {
   constructor(physics, { maxHistory = 40 } = {}) {
     this.physics = physics;
@@ -5694,12 +5750,18 @@ class WorkspaceStore {
       if (changed) this._emit('view-live', patch);
       return;
     }
-    this._recomputeDerived();
-    const filterChanged = Object.keys(this.doc.view.filters).some(k => this.doc.view.filters[k] !== prev.filters[k]);
+    const patchKeys = Object.keys(patch);
+    const pureCanvas = patchKeys.length > 0 && patchKeys.every(k => PURE_CANVAS_VIEW_KEYS.has(k));
+    if (pureCanvas) {
+      normalizeViewState(this.doc);
+    } else {
+      this._recomputeDerived();
+    }
+    const filterChanged = !pureCanvas && Object.keys(this.doc.view.filters).some(k => this.doc.view.filters[k] !== prev.filters[k]);
     const changed = filterChanged || Object.keys(this.doc.view).some(k => k !== 'filters' && this.doc.view[k] !== prev[k]);
     if (!changed) return;
     if (markDirty) this._markDirty();
-    this._emit('view', patch);
+    this._emit('view', { ...patch, pureCanvas });
   }
 
   /**
@@ -5796,7 +5858,10 @@ class WorkspaceStore {
    */
   _applyHistoryEntry(entry, direction) {
     if (!entry || !this.doc) return false;
-    const preservedView = { ...this.doc.view };
+    const preservedView = {
+      ...this.doc.view,
+      filters: { ...(this.doc.view.filters || defaultFilterState()) },
+    };
     const restored = deserializeDocument(entry.json, this.fileName);
     restored.view = preservedView;
     this.doc = restored;
@@ -6159,8 +6224,8 @@ function readRecoverySnapshot() {
 
 // === renderer.js ===
 // HiDPI HTML5 2D Canvas renderer for Nodal.
-// Renders compact activeEdges with unified node-colored rim-to-rim gradients, cached RGB colors,
-// translucent nodes with crisp selection borders, zoom-compensated labels, and exact hit-testing.
+// Renders compact activeEdges with neutral resting links, emitter-strong directional gradients,
+// weak-side chevrons, rotated edge labels, translucent nodes, zoom-compensated labels, and exact hit-testing.
 
 
 /**
@@ -6306,9 +6371,16 @@ class CanvasRenderer {
     this._labeledEdges = [];
     this._focusIndices = [];
     this._focusKeep = new Uint8Array(0);
-    this._placedLabels = [];
+    this._nodeRadii = new Float32Array(0);
+    this._placedBoxes = new Float32Array(256); // flat 4-stride [x0, y0, x1, y1, ...]
+    this._placedCount = 0;
     this._labelWidthCache = new Map();
     this._rimScratch = { rimAx: 0, rimAy: 0, rimBx: 0, rimBy: 0, midX: 0, midY: 0, span: 0, dist: 0 };
+    this._rgbScratch = { r: 0, g: 0, b: 0 };
+    this._cachedLinkLightHex = '';
+    this._cachedLinkLightRgb = null;
+    this._cachedLinkTwilightHex = '';
+    this._cachedLinkTwilightRgb = null;
   }
 
   resize() {
@@ -6466,7 +6538,7 @@ class CanvasRenderer {
         focusList.push(animateIdx);
       } else {
         for (let i = 0; i < n; i++) {
-          if (doc.nodes[i].locked) focusList.push(i);
+          if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) focusList.push(i);
         }
         if (isActiveDrag) focusList.push(draggingIdx);
       }
@@ -6543,10 +6615,37 @@ class CanvasRenderer {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
+    // Precompute node radii once per frame into reusable Float32Array (avoids redundant getNodeDiameter calls)
+    if (this._nodeRadii.length < n) {
+      this._nodeRadii = new Float32Array(n);
+    }
+    const nodeRadii = this._nodeRadii;
+    if (view.showNodes) {
+      for (let i = 0; i < n; i++) {
+        nodeRadii[i] = getNodeDiameter(doc.nodes[i], view) * 0.5;
+      }
+    } else {
+      nodeRadii.fill(0, 0, n);
+    }
+
     const edgeCfg = EDGE_VISUAL_CONFIG;
     const rim = this._rimScratch;
+    const rgbScratch = this._rgbScratch;
     const defaultAlpha = isTwilight ? edgeCfg.defaultAlphaTwilight : edgeCfg.defaultAlphaLight;
-    const baseLinkRgb = hexToRgb(isTwilight ? edgeCfg.linkColorTwilight : edgeCfg.linkColorLight);
+    let baseLinkRgb;
+    if (isTwilight) {
+      if (this._cachedLinkTwilightHex !== edgeCfg.linkColorTwilight || !this._cachedLinkTwilightRgb) {
+        this._cachedLinkTwilightHex = edgeCfg.linkColorTwilight;
+        this._cachedLinkTwilightRgb = hexToRgb(edgeCfg.linkColorTwilight);
+      }
+      baseLinkRgb = this._cachedLinkTwilightRgb;
+    } else {
+      if (this._cachedLinkLightHex !== edgeCfg.linkColorLight || !this._cachedLinkLightRgb) {
+        this._cachedLinkLightHex = edgeCfg.linkColorLight;
+        this._cachedLinkLightRgb = hexToRgb(edgeCfg.linkColorLight);
+      }
+      baseLinkRgb = this._cachedLinkLightRgb;
+    }
     const neutralGray = isTwilight ? 128 : 184;
     const zScale = Math.max(view.zoom, 0.35);
     const chevHalfRad = ((Number(edgeCfg.chevronAngleDeg) || 38) * Math.PI) / 180;
@@ -6582,7 +6681,10 @@ class CanvasRenderer {
       if (pairHit || (hiA && hiB)) {
         const cA = getNodeRgb(doc.nodes[e.i], view);
         const cB = getNodeRgb(doc.nodes[e.j], view);
-        return { r: (cA.r + cB.r) >> 1, g: (cA.g + cB.g) >> 1, b: (cA.b + cB.b) >> 1 };
+        rgbScratch.r = (cA.r + cB.r) >> 1;
+        rgbScratch.g = (cA.g + cB.g) >> 1;
+        rgbScratch.b = (cA.b + cB.b) >> 1;
+        return rgbScratch;
       }
       return getNodeRgb(doc.nodes[hiA ? e.i : e.j], view);
     };
@@ -6621,11 +6723,10 @@ class CanvasRenderer {
         if (focusMix >= 0.995) {
           rgb = fRgb;
         } else {
-          rgb = {
-            r: baseLinkRgb.r + (fRgb.r - baseLinkRgb.r) * focusMix,
-            g: baseLinkRgb.g + (fRgb.g - baseLinkRgb.g) * focusMix,
-            b: baseLinkRgb.b + (fRgb.b - baseLinkRgb.b) * focusMix,
-          };
+          rgbScratch.r = baseLinkRgb.r + (fRgb.r - baseLinkRgb.r) * focusMix;
+          rgbScratch.g = baseLinkRgb.g + (fRgb.g - baseLinkRgb.g) * focusMix;
+          rgbScratch.b = baseLinkRgb.b + (fRgb.b - baseLinkRgb.b) * focusMix;
+          rgb = rgbScratch;
         }
       }
 
@@ -6653,8 +6754,8 @@ class CanvasRenderer {
       const stopA = formatStopColor(rgb, satA, alphaA, boostA);
       const stopB = formatStopColor(rgb, satB, alphaB, boostB);
 
-      const rA = view.showNodes ? getNodeDiameter(doc.nodes[e.i], view) * 0.5 : 0;
-      const rB = view.showNodes ? getNodeDiameter(doc.nodes[e.j], view) * 0.5 : 0;
+      const rA = nodeRadii[e.i];
+      const rB = nodeRadii[e.j];
       if (isDir) {
         computeRimSegment(xA, yA, rA, xB, yB, rB, rim);
       }
@@ -6751,7 +6852,7 @@ class CanvasRenderer {
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
         const ny = physics.y[idx];
-        const radius = getNodeDiameter(node, view) * 0.5;
+        const radius = nodeRadii[idx];
         const selected = hasSelectedBorder(idx);
         const muted = !selected && idx !== rawHoveredIdx && isMutedNode(idx);
         const rgb = getNodeRgb(node, view);
@@ -6771,6 +6872,33 @@ class CanvasRenderer {
       }
     }
 
+    // Flat zero-GC label box registry (4-stride Float32Array: [x0, y0, x1, y1, ...])
+    this._placedCount = 0;
+    const isBoxBlocked = (x0, y0, x1, y1) => {
+      const boxes = this._placedBoxes;
+      const end = this._placedCount * 4;
+      for (let p = 0; p < end; p += 4) {
+        if (x0 < boxes[p + 2] && x1 > boxes[p] && y0 < boxes[p + 3] && y1 > boxes[p + 1]) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const pushBox = (x0, y0, x1, y1) => {
+      const off = this._placedCount * 4;
+      if (off + 4 > this._placedBoxes.length) {
+        const grown = new Float32Array(this._placedBoxes.length * 2);
+        grown.set(this._placedBoxes);
+        this._placedBoxes = grown;
+      }
+      const boxes = this._placedBoxes;
+      boxes[off] = x0;
+      boxes[off + 1] = y0;
+      boxes[off + 2] = x1;
+      boxes[off + 3] = y1;
+      this._placedCount++;
+    };
+
     // 3. Draw Labels on top (drawer monospace stack, 400 normal / 600 bold when pinned, zoom-compensated)
     if (view.showLabels) {
       const zClamped = Math.max(view.zoom, 0.25);
@@ -6783,8 +6911,6 @@ class CanvasRenderer {
       ctx.fillStyle = theme.labelFill;
 
       const useDecollision = visibleCount > 40;
-      const placed = this._placedLabels;
-      placed.length = 0;
 
       const drawOneLabel = (idx, priority) => {
         const node = doc.nodes[idx];
@@ -6798,16 +6924,11 @@ class CanvasRenderer {
         const y0 = sy - 6.5;
         const y1 = sy + 6.5;
 
-        if (useDecollision && !priority) {
-          for (let p = 0; p < placed.length; p++) {
-            const box = placed[p];
-            if (x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1]) {
-              return;
-            }
-          }
+        if (useDecollision && !priority && isBoxBlocked(x0, y0, x1, y1)) {
+          return;
         }
         // Always record node label boxes so edge labels never paint over item names
-        placed.push([x0, y0, x1, y1]);
+        pushBox(x0, y0, x1, y1);
 
         const nextFont = node.locked ? pinnedFont : normalFont;
         if (nextFont !== activeFont) {
@@ -6838,20 +6959,17 @@ class CanvasRenderer {
           drawOneLabel(idx, true);
         }
       }
-    } else {
-      this._placedLabels.length = 0;
     }
 
     // 4. Draw singular Edge Labels aligned along each edge at its rim-to-rim midpoint
     const lblVis = edgeCfg.edgeLabelVisibility;
-    if (view.showLabels && labeledEdges.length > 0 && lblVis !== 'off') {
+    if (view.showEdgeLabels !== false && labeledEdges.length > 0 && lblVis !== 'off') {
       const showNeutralLabels =
         lblVis === 'all' || (lblVis === 'auto' && labeledEdges.length <= edgeCfg.edgeLabelAutoMax);
       const zClamped = Math.max(view.zoom, 0.25);
       const edgeFontPx = Math.max(8, Math.min(14, Number(edgeCfg.edgeLabelFontSize) || 10));
       const worldFontSize = edgeFontPx / zClamped;
       const edgeFont = `400 ${worldFontSize.toFixed(2)}px ${NODE_LABEL_FONT_FAMILY}`;
-      const placed = this._placedLabels;
       const rotateAlongEdge = edgeCfg.edgeLabelAlign !== 'horizontal';
       const offsetPx = Number(edgeCfg.edgeLabelOffset) || 0;
 
@@ -6874,8 +6992,8 @@ class CanvasRenderer {
         const rawText = resolveEdgeDisplayLabel(e);
         if (!rawText) continue;
 
-        const rA = view.showNodes ? getNodeDiameter(doc.nodes[e.i], view) * 0.5 : 0;
-        const rB = view.showNodes ? getNodeDiameter(doc.nodes[e.j], view) * 0.5 : 0;
+        const rA = nodeRadii[e.i];
+        const rB = nodeRadii[e.j];
         computeRimSegment(physics.x[e.i], physics.y[e.i], rA, physics.x[e.j], physics.y[e.j], rB, rim);
         const rimSpanPx = rim.span * view.zoom;
         if (!isPairHit && rimSpanPx < edgeCfg.edgeLabelMinSpanPx) continue;
@@ -6915,18 +7033,10 @@ class CanvasRenderer {
         const y0 = sy - effHalfH;
         const y1 = sy + effHalfH;
 
-        if (!isPairHit) {
-          let blocked = false;
-          for (let p = 0; p < placed.length; p++) {
-            const box = placed[p];
-            if (x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1]) {
-              blocked = true;
-              break;
-            }
-          }
-          if (blocked) continue;
+        if (!isPairHit && isBoxBlocked(x0, y0, x1, y1)) {
+          continue;
         }
-        placed.push([x0, y0, x1, y1]);
+        pushBox(x0, y0, x1, y1);
 
         ctx.save();
         ctx.translate(anchorX, anchorY);
@@ -7088,7 +7198,7 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
     } else {
       stroke = getNodeHex(na.locked ? na : nb, view);
     }
-    const w = scoreToEdgeWeight(e.score);
+    const w = scoreToEdgeWeight(getEdgeDisplayScore(e, showDir));
     lines.push(
       `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
       `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
@@ -7103,7 +7213,7 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
   if (hasPinned) {
     const pinnedIndices = [];
     for (let i = 0; i < doc.nodes.length; i++) {
-      if (doc.nodes[i].locked) pinnedIndices.push(i);
+      if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) pinnedIndices.push(i);
     }
     focusKeep = fillFocusKeepMask(doc, pinnedIndices);
   }
@@ -8294,6 +8404,7 @@ class InspectorPanel {
     }
 
     if (type === 'meta' || type === 'view') {
+      if (type === 'view' && detail?.pureCanvas) return;
       if (!this.store.ui.sidebarOpen) {
         this._domStale = true;
         return;
@@ -10377,13 +10488,12 @@ function dataTransferHasFiles(dt) {
 }
 
 class ChromeController {
-  constructor(store, renderer, canvasCtrl, dialogs, session, spotlightBell) {
+  constructor(store, renderer, canvasCtrl, dialogs, session) {
     this.store = store;
     this.renderer = renderer;
     this.canvasCtrl = canvasCtrl;
     this.dialogs = dialogs;
     this.session = session;
-    this.spotlightBell = spotlightBell;
 
     this.scrubber = new LinkScrubber(store);
     this.popover = new NodePopover(store);
@@ -10428,24 +10538,35 @@ class ChromeController {
       btnControls: document.getElementById('btn-controls'),
       btnHelp: document.getElementById('btn-help'),
       helpOverlay: document.getElementById('help-overlay'),
-      settingMinNodeSize: document.getElementById('setting-min-node-size'),
-      settingMinNodeVal: document.getElementById('setting-min-node-val'),
-      settingMaxNodeSize: document.getElementById('setting-max-node-size'),
-      settingMaxNodeVal: document.getElementById('setting-max-node-val'),
-      settingNodeSizeReset: document.getElementById('setting-node-size-reset'),
       bottomBar: document.getElementById('bottom-bar'),
+      btnBarFit: document.getElementById('btn-bar-fit'),
+      btnBarUnpinAll: document.getElementById('btn-bar-unpin-all'),
+      scrubberGroup: document.getElementById('scrubber-group'),
       chkNodes: document.getElementById('chk-nodes'),
       chkEdges: document.getElementById('chk-edges'),
-      chkLabels: document.getElementById('chk-labels'),
+      chkNodesHelp: document.getElementById('chk-nodes-help'),
+      chkEdgesHelp: document.getElementById('chk-edges-help'),
+      chkLabelsHelp: document.getElementById('chk-labels-help'),
+      chkEdgeLabels: document.getElementById('chk-edge-labels'),
       chkDirection: document.getElementById('chk-direction'),
-      btnFilters: document.getElementById('btn-filters'),
-      filtersMenu: document.getElementById('filters-menu'),
-      filtersList: document.getElementById('filters-list'),
-      filtersFoot: document.getElementById('filters-foot'),
-      filtersClear: document.getElementById('filters-clear'),
+      chkColors: document.getElementById('chk-colors'),
+      chkUniformSize: document.getElementById('chk-uniform-size'),
+      chkTwilight: document.getElementById('chk-twilight'),
+      scOpen: document.getElementById('sc-open'),
+      scSave: document.getElementById('sc-save'),
+      scSaveAs: document.getElementById('sc-save-as'),
+      scPrint: document.getElementById('sc-print'),
+      scUndo: document.getElementById('sc-undo'),
+      chkSidebar: document.getElementById('chk-sidebar'),
+      chkTable: document.getElementById('chk-table'),
+      chkControls: document.getElementById('chk-controls'),
+      nodeFiltersList: document.getElementById('node-filters-list'),
+      edgeFiltersList: document.getElementById('edge-filters-list'),
       btnUnpinAll: document.getElementById('btn-unpin-all'),
       btnFit: document.getElementById('btn-fit'),
-      btnMute: document.getElementById('btn-mute'),
+      btnSpotlight: document.getElementById('btn-spotlight'),
+      btnSpotPrev: document.getElementById('btn-spot-prev'),
+      btnSpotNext: document.getElementById('btn-spot-next'),
       whisperLine: document.getElementById('whisper-line'),
       whisperText: document.getElementById('whisper-text'),
       whisperDismiss: document.getElementById('whisper-dismiss'),
@@ -10460,6 +10581,17 @@ class ChromeController {
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
     this._filterRows = new Map();
+    this._filterByShortcut = new Map();
+    this._viewToggles = [
+      { key: 'showNodes', els: [this.els.chkNodes, this.els.chkNodesHelp] },
+      { key: 'showEdges', els: [this.els.chkEdges, this.els.chkEdgesHelp] },
+      { key: 'showLabels', els: [this.els.chkLabelsHelp] },
+      { key: 'showEdgeLabels', els: [this.els.chkEdgeLabels], defaultTrue: true },
+      { key: 'showDirection', els: [this.els.chkDirection], invert: true, defaultTrue: true },
+      { key: 'showColors', els: [this.els.chkColors], defaultTrue: true },
+      { key: 'uniformSize', els: [this.els.chkUniformSize] },
+      { key: 'twilight', els: [this.els.chkTwilight] },
+    ];
     this._buildFiltersMenu();
     this._syncPlatformLabels();
     this._bindToolbar();
@@ -10468,9 +10600,10 @@ class ChromeController {
     this._bindKeyboard();
 
     this.store.subscribe(ev => this._onStoreEvent(ev));
+    this._setDocumentActionsEnabled(false);
     this._syncUIChrome();
+    this._syncSpotlightControls();
     this._syncFiltersUI();
-    this._syncSettingsUI();
   }
 
   _syncPlatformLabels() {
@@ -10530,11 +10663,12 @@ class ChromeController {
     }
 
     if (type === 'view-live') {
-      this._syncSettingsUI();
+      // Live slider drags (e.g. Dev Visuals Node Size) repaint Canvas directly without DOM chrome churn
       return;
     }
 
     if (type === 'runtime') {
+      if (ev.detail?.action === 'dragMove') return;
       this._updateTopInfoText();
       this._syncSpotlightControls();
       if (this.store.runtime.popoverNodeIndex === -1 && this.popover.isOpen()) {
@@ -10560,7 +10694,13 @@ class ChromeController {
     }
 
     this._syncDocChrome();
-    if (type === 'load' || type === 'structure' || type === 'scores' || type === 'filter' || type === 'view') {
+    const needsHistogram =
+      type === 'load' ||
+      type === 'structure' ||
+      type === 'scores' ||
+      type === 'filter' ||
+      (type === 'view' && !ev.detail?.pureCanvas);
+    if (needsHistogram) {
       this.scrubber.syncHistogram();
     }
     this.popover.sync();
@@ -10575,6 +10715,15 @@ class ChromeController {
     e.fileSaveAs.disabled = off;
     e.fileRename.disabled = off;
     e.fileDownloadCopy.disabled = off;
+    if (e.scSave) e.scSave.disabled = off;
+    if (e.scSaveAs) e.scSaveAs.disabled = off;
+    if (e.scPrint) e.scPrint.disabled = off;
+    if (e.chkTable) e.chkTable.disabled = off;
+    for (const binding of this._viewToggles) {
+      for (const el of binding.els) {
+        if (el) el.disabled = off;
+      }
+    }
   }
 
   _syncUIChrome() {
@@ -10587,18 +10736,23 @@ class ChromeController {
     e.btnControls.classList.toggle('active', controlsVisible);
     e.helpOverlay.classList.toggle('hidden', !helpOpen);
     e.btnHelp.classList.toggle('active', helpOpen);
+    if (e.chkSidebar) e.chkSidebar.checked = sidebarOpen;
+    if (e.chkTable) e.chkTable.checked = sidebarOpen && scoresOpen;
+    if (e.chkControls) e.chkControls.checked = controlsVisible;
   }
 
   _syncSpotlightControls() {
     const active = Boolean(this.store.runtime.animating);
-    const btn = this.els.btnMute;
-    if (!btn) return;
-    btn.classList.toggle('hidden', !active);
-    if (active) {
-      const muted = Boolean(this.spotlightBell?.muted);
-      btn.textContent = muted ? 'Bell: Off' : 'Bell: On';
-      btn.classList.toggle('active', !muted);
+    const hasDoc = Boolean(this.store.doc);
+    const e = this.els;
+    if (e.btnSpotlight) {
+      e.btnSpotlight.disabled = !hasDoc;
+      e.btnSpotlight.classList.toggle('active', active);
     }
+    if (e.btnSpotPrev) e.btnSpotPrev.disabled = !hasDoc;
+    if (e.btnSpotNext) e.btnSpotNext.disabled = !hasDoc;
+    if (e.btnFit) e.btnFit.disabled = !hasDoc;
+    if (e.btnBarFit) e.btnBarFit.disabled = !hasDoc;
   }
 
   _formatTopLinksHint(doc, nodeIdx) {
@@ -10608,9 +10762,9 @@ class ChromeController {
     const mask = this.store.runtime.visibleMask;
     const top = [];
     for (const link of node.links) {
-      const proxy = { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
-      if (!edgePassesFilters(doc, proxy)) continue;
-      const eff = getEdgeDisplayScore(proxy, dirOn);
+      const edge = link.edge || { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
+      if (!edgePassesFilters(doc, edge)) continue;
+      const eff = getEdgeDisplayScore(edge, dirOn);
       if (eff <= 0 || eff < edgeLower || eff > edgeUpper) continue;
       if (mask && !mask[link.target]) continue;
       const targetName = doc.nodes[link.target].label;
@@ -10701,113 +10855,96 @@ class ChromeController {
     this._updateTopInfoText();
     this._syncSpotlightControls();
 
-    e.chkNodes.checked = v.showNodes;
-    e.chkEdges.checked = v.showEdges;
-    e.chkLabels.checked = v.showLabels;
-    if (e.chkDirection) e.chkDirection.checked = v.showDirection !== false;
+    for (const binding of this._viewToggles) {
+      const raw = binding.defaultTrue ? v[binding.key] !== false : Boolean(v[binding.key]);
+      const checked = binding.invert ? !raw : raw;
+      for (const el of binding.els) {
+        if (el) el.checked = checked;
+      }
+    }
+
+    // Hide Link strength scrubber whenever Links are hidden
+    e.scrubberGroup?.classList.toggle('hidden', !v.showEdges);
+
+    if (e.scUndo) e.scUndo.disabled = !this.store.history.canUndo();
 
     const hasPinned = this.store.model.pinned.length > 0;
     e.btnUnpinAll.disabled = !hasPinned;
+    if (e.btnBarUnpinAll) e.btnBarUnpinAll.disabled = !hasPinned;
     this._syncFiltersUI();
 
     document.body.classList.toggle('twilight', v.twilight);
     this.scrubber.sync();
-    this._syncSettingsUI();
+  }
+
+  _setShowDirection(nextShow) {
+    this.store.setView({ showDirection: nextShow });
+    this.showWhisper(
+      nextShow ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
+      { ms: 2200 }
+    );
+  }
+
+  _unpinAll() {
+    if (this.store.unpinAll()) {
+      this.showWhisper('Unpinned all items', { ms: 1600 });
+    }
   }
 
   _buildFiltersMenu() {
-    const list = this.els.filtersList;
-    if (!list) return;
-    list.textContent = '';
+    const nodeList = this.els.nodeFiltersList;
+    const edgeList = this.els.edgeFiltersList;
+    if (!nodeList && !edgeList) return;
+    if (nodeList) nodeList.textContent = '';
+    if (edgeList) edgeList.textContent = '';
     this._filterRows.clear();
+    this._filterByShortcut.clear();
 
-    const groups = [
-      { scope: 'node', title: 'Items' },
-      { scope: 'edge', title: 'Links' },
-    ];
-    for (const group of groups) {
-      const items = GRAPH_FILTERS.filter(f => f.scope === group.scope);
-      if (items.length === 0) continue;
-      const hdr = document.createElement('div');
-      hdr.className = 'filters-section-label';
-      hdr.textContent = group.title;
-      list.appendChild(hdr);
-
-      for (const f of items) {
-        const lbl = document.createElement('label');
-        lbl.className = 'filter-option';
-        lbl.setAttribute('role', 'menuitemcheckbox');
-
-        const main = document.createElement('span');
-        main.className = 'filter-option-main';
-        const chk = document.createElement('input');
-        chk.type = 'checkbox';
-        chk.dataset.filterId = f.id;
-        const txt = document.createElement('span');
-        txt.textContent = f.label;
-        main.append(chk, txt);
-        lbl.appendChild(main);
-
-        if (f.shortcut) {
-          const key = document.createElement('span');
-          key.className = 'menu-key';
-          key.textContent = f.shortcut;
-          lbl.appendChild(key);
-        }
-
-        chk.addEventListener('change', () => {
-          this.store.setFilter(f.id, chk.checked);
-        });
-        list.appendChild(lbl);
-        this._filterRows.set(f.id, { filter: f, labelEl: lbl, inputEl: chk });
+    for (const f of GRAPH_FILTERS) {
+      if (f.shortcut) {
+        this._filterByShortcut.set(f.shortcut.toLowerCase(), f.id);
       }
+      const target = f.scope === 'node' ? nodeList : edgeList;
+      if (!target) continue;
+
+      const lbl = document.createElement('label');
+      lbl.className = 'help-toggle';
+
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.dataset.filterId = f.id;
+      lbl.appendChild(chk);
+
+      if (f.shortcut) {
+        const kbd = document.createElement('kbd');
+        kbd.textContent = f.shortcut;
+        lbl.appendChild(kbd);
+      }
+
+      const txt = document.createElement('span');
+      txt.textContent = f.label;
+      lbl.appendChild(txt);
+
+      chk.addEventListener('change', () => {
+        this.store.setFilter(f.id, chk.checked);
+      });
+      target.appendChild(lbl);
+      this._filterRows.set(f.id, { filter: f, labelEl: lbl, inputEl: chk });
     }
   }
 
   _syncFiltersUI() {
     const doc = this.store.doc;
-    const e = this.els;
-    if (!e.btnFilters) return;
-    const activeIds = doc ? getActiveFilterIds(doc) : [];
-    const count = activeIds.length;
-
-    e.btnFilters.disabled = !doc;
-    e.btnFilters.classList.toggle('active', count > 0);
-    e.btnFilters.textContent = count > 0 ? `Filters · ${count} ▾` : 'Filters ▾';
-    e.filtersFoot?.classList.toggle('hidden', count === 0);
-
     for (const [id, row] of this._filterRows.entries()) {
       const avail = Boolean(doc && row.filter.isAvailable(doc));
       const checked = Boolean(doc && doc.view?.filters?.[id]);
       row.inputEl.disabled = !avail;
       row.inputEl.checked = checked;
       row.labelEl.classList.toggle('disabled', !avail);
-      row.labelEl.setAttribute('aria-checked', checked ? 'true' : 'false');
       row.labelEl.title = avail
         ? `${row.filter.label}${row.filter.shortcut ? ` (${row.filter.shortcut})` : ''}`
         : row.filter.disabledHint;
     }
-  }
-
-  _syncSettingsUI() {
-    const e = this.els;
-    if (!e.settingMinNodeSize) return;
-    const doc = this.store.doc;
-    const minVal = doc ? (doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize) : PHYSICS_DEFAULTS.minNodeSize;
-    const maxVal = doc ? (doc.view.maxNodeSize ?? PHYSICS_DEFAULTS.maxNodeSize) : PHYSICS_DEFAULTS.maxNodeSize;
-
-    e.settingMinNodeSize.disabled = !doc;
-    e.settingMinNodeSize.value = String(minVal);
-    if (e.settingMinNodeVal) e.settingMinNodeVal.textContent = `${minVal}px`;
-
-    if (e.settingMaxNodeSize) {
-      e.settingMaxNodeSize.disabled = !doc;
-      e.settingMaxNodeSize.value = String(maxVal);
-    }
-    if (e.settingMaxNodeVal) e.settingMaxNodeVal.textContent = `${maxVal}px`;
-
-    const isDefault = minVal === PHYSICS_DEFAULTS.minNodeSize && maxVal === PHYSICS_DEFAULTS.maxNodeSize;
-    e.settingNodeSizeReset?.classList.toggle('hidden', !doc || isDefault);
   }
 
   // --- Dropdown Menus & Popups ---
@@ -10815,11 +10952,9 @@ class ChromeController {
     this.els.fileMenu.classList.add('hidden');
     this.els.fileExamplesMenu.classList.add('hidden');
     this.els.exportMenu.classList.add('hidden');
-    this.els.filtersMenu?.classList.add('hidden');
     this.els.btnFile.setAttribute('aria-expanded', 'false');
     this.els.fileExamples.setAttribute('aria-expanded', 'false');
     this.els.btnExport.setAttribute('aria-expanded', 'false');
-    this.els.btnFilters?.setAttribute('aria-expanded', 'false');
   }
 
   _toggleMenu(menuEl, btnEl) {
@@ -11031,58 +11166,48 @@ class ChromeController {
     });
     e.whisperDismiss.addEventListener('click', () => this.hideWhisper());
 
-    e.chkNodes.addEventListener('change', () => this.store.setView({ showNodes: e.chkNodes.checked }));
-    e.chkEdges.addEventListener('change', () => this.store.setView({ showEdges: e.chkEdges.checked }));
-    e.chkLabels.addEventListener('change', () => this.store.setView({ showLabels: e.chkLabels.checked }));
-    e.chkDirection?.addEventListener('change', () => {
-      const next = e.chkDirection.checked;
-      this.store.setView({ showDirection: next });
-      this.showWhisper(
-        next ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
-        { ms: 2200 }
-      );
+    // Bottom bar & Shortcuts File/Workspace controls
+    e.scOpen?.addEventListener('click', () => this.session.handleOpenFile());
+    e.scSave?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
+    e.scSaveAs?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: true }));
+    e.scPrint?.addEventListener('click', () => { if (this.store.doc) window.print(); });
+    e.scUndo?.addEventListener('click', () => {
+      if (this.store.undo()) this.showWhisper('Undid last change', { ms: 1600 });
     });
-    e.btnFilters?.addEventListener('click', ev => {
-      ev.stopPropagation();
-      this._toggleMenu(e.filtersMenu, e.btnFilters);
+    e.chkSidebar?.addEventListener('change', () => {
+      this.store.setUI({ sidebarOpen: e.chkSidebar.checked });
     });
-    e.filtersMenu?.addEventListener('click', ev => {
-      ev.stopPropagation();
+    e.chkTable?.addEventListener('change', () => {
+      if (e.chkTable.checked) this.store.setUI({ sidebarOpen: true, scoresOpen: true });
+      else this.store.setUI({ scoresOpen: false });
     });
-    e.filtersClear?.addEventListener('click', () => {
-      this.store.clearFilters();
-      this.showWhisper('Cleared all filters', { ms: 1600 });
-    });
-    e.btnUnpinAll.addEventListener('click', () => this.store.unpinAll());
-    e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
-    e.btnMute?.addEventListener('click', () => {
-      this.spotlightBell?.toggleMuted();
-      this._syncSpotlightControls();
+    e.chkControls?.addEventListener('change', () => {
+      this.store.setUI({ controlsVisible: e.chkControls.checked });
     });
 
-    e.settingMinNodeSize?.addEventListener('input', () => {
-      if (!this.store.doc) return;
-      this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: false, live: true });
-    });
-    e.settingMinNodeSize?.addEventListener('change', () => {
-      if (!this.store.doc) return;
-      this.store.setView({ minNodeSize: Number(e.settingMinNodeSize.value) }, { markDirty: true });
-    });
-    e.settingMaxNodeSize?.addEventListener('input', () => {
-      if (!this.store.doc) return;
-      this.store.setView({ maxNodeSize: Number(e.settingMaxNodeSize.value) }, { markDirty: false, live: true });
-    });
-    e.settingMaxNodeSize?.addEventListener('change', () => {
-      if (!this.store.doc) return;
-      this.store.setView({ maxNodeSize: Number(e.settingMaxNodeSize.value) }, { markDirty: true });
-    });
-    e.settingNodeSizeReset?.addEventListener('click', () => {
-      if (!this.store.doc) return;
-      this.store.setView(
-        { minNodeSize: PHYSICS_DEFAULTS.minNodeSize, maxNodeSize: PHYSICS_DEFAULTS.maxNodeSize },
-        { markDirty: true }
-      );
-    });
+    // Display toggles (bottom bar + Help Nodes/Links/Explore columns)
+    for (const binding of this._viewToggles) {
+      for (const el of binding.els) {
+        if (!el) continue;
+        el.addEventListener('change', () => {
+          const val = binding.invert ? !el.checked : el.checked;
+          if (binding.key === 'showDirection') {
+            this._setShowDirection(val);
+          } else {
+            this.store.setView({ [binding.key]: val });
+          }
+        });
+      }
+    }
+
+    // Explore & Canvas actions
+    e.btnUnpinAll.addEventListener('click', () => this._unpinAll());
+    e.btnBarUnpinAll?.addEventListener('click', () => this._unpinAll());
+    e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
+    e.btnBarFit?.addEventListener('click', () => this.canvasCtrl.fitToWindow());
+    e.btnSpotlight?.addEventListener('click', () => this.canvasCtrl.toggleSpotlight());
+    e.btnSpotPrev?.addEventListener('click', () => this.canvasCtrl.stepSpotlight(-1));
+    e.btnSpotNext?.addEventListener('click', () => this.canvasCtrl.stepSpotlight(1));
   }
 
   _bindFileDropAndPaste() {
@@ -11131,8 +11256,7 @@ class ChromeController {
         if (this.store.runtime.popoverNodeIndex !== -1) { consume(); this.popover.close({ commit: false }); return; }
         if (
           !e.fileMenu.classList.contains('hidden') ||
-          !e.exportMenu.classList.contains('hidden') ||
-          (e.filtersMenu && !e.filtersMenu.classList.contains('hidden'))
+          !e.exportMenu.classList.contains('hidden')
         ) {
           consume();
           this._closeMenus();
@@ -11211,6 +11335,14 @@ class ChromeController {
         return;
       }
 
+      // Registry-driven filter shortcuts (e.g. I = Pinned only, F = Show Directed links only)
+      const filterId = this._filterByShortcut.get(k);
+      if (filterId) {
+        ev.preventDefault();
+        this.store.setFilter(filterId);
+        return;
+      }
+
       switch (k) {
         case 't':
           ev.preventDefault();
@@ -11232,24 +11364,13 @@ class ChromeController {
           ev.preventDefault();
           this.store.setView({ showLabels: !doc.view.showLabels });
           break;
+        case 'k':
+          ev.preventDefault();
+          this.store.setView({ showEdgeLabels: doc.view.showEdgeLabels === false });
+          break;
         case 'r':
           ev.preventDefault();
-          {
-            const nextDir = doc.view.showDirection === false;
-            this.store.setView({ showDirection: nextDir });
-            this.showWhisper(
-              nextDir ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
-              { ms: 2200 }
-            );
-          }
-          break;
-        case 'i':
-          ev.preventDefault();
-          this.store.setFilter('pinnedNodes');
-          break;
-        case 'f':
-          ev.preventDefault();
-          this.store.setFilter('directedLinks');
+          this._setShowDirection(doc.view.showDirection === false);
           break;
         case 'c':
           ev.preventDefault();
@@ -11266,6 +11387,10 @@ class ChromeController {
         case 'b':
           ev.preventDefault();
           this.store.setUI({ controlsVisible: !this.store.ui.controlsVisible });
+          break;
+        case 'u':
+          ev.preventDefault();
+          this._unpinAll();
           break;
         case 'a':
           ev.preventDefault();
@@ -11300,6 +11425,7 @@ class ChromeController {
 // fill, border, and muted-label attributes in real time.
 // Removal footprint: delete this file, remove its entry in build.py, and remove
 // the 2-line import/call in main.js.
+
 
 function mountDevVisualsPanel(store, canvasCtrl) {
   if (typeof document === 'undefined') return null;
@@ -11606,6 +11732,68 @@ function mountDevVisualsPanel(store, canvasCtrl) {
     body.appendChild(grpEl);
   }
 
+  // --- Node Size (document view min/max diameter, shared across themes) ---
+  const sizeGroup = document.createElement('div');
+  sizeGroup.className = 'dev-vis-group';
+  const sizeTitle = document.createElement('div');
+  sizeTitle.className = 'dev-vis-group-title';
+  sizeTitle.textContent = 'Node Size';
+  sizeGroup.appendChild(sizeTitle);
+
+  const SIZE_FIELDS = [
+    { key: 'minNodeSize', label: 'Min size', min: 6, max: 48, step: 1 },
+    { key: 'maxNodeSize', label: 'Max size', min: 24, max: 240, step: 2 },
+  ];
+  const sizeControlMap = new Map();
+
+  function applyNodeSize(key, rawValue, { live = true } = {}) {
+    const doc = store.doc;
+    if (!doc) return;
+    const num = Math.round(Number(rawValue));
+    if (!Number.isFinite(num)) return;
+    let lo = doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize;
+    let hi = doc.view.maxNodeSize ?? PHYSICS_DEFAULTS.maxNodeSize;
+    if (key === 'minNodeSize') {
+      lo = Math.max(6, Math.min(48, num));
+      if (hi < lo) hi = Math.max(24, lo);
+    } else {
+      hi = Math.max(Math.max(24, lo), Math.min(240, num));
+    }
+    store.setView({ minNodeSize: lo, maxNodeSize: hi }, { live, markDirty: !live });
+    syncNodeSizeControls();
+    if (!codeBox.classList.contains('hidden')) {
+      codeBox.value = formatVisualsSnippet();
+    }
+  }
+
+  for (const field of SIZE_FIELDS) {
+    const row = document.createElement('div');
+    row.className = 'dev-vis-row';
+    const id = `dev-vis-${field.key}`;
+
+    const lbl = document.createElement('label');
+    lbl.htmlFor = id;
+    lbl.textContent = field.label;
+
+    const inp = document.createElement('input');
+    inp.id = id;
+    inp.type = 'range';
+    inp.min = String(field.min);
+    inp.max = String(field.max);
+    inp.step = String(field.step);
+
+    const valEl = document.createElement('span');
+    valEl.className = 'dev-vis-val';
+
+    inp.addEventListener('input', () => applyNodeSize(field.key, inp.value, { live: true }));
+    inp.addEventListener('change', () => applyNodeSize(field.key, inp.value, { live: false }));
+
+    row.append(lbl, inp, valEl);
+    sizeGroup.appendChild(row);
+    sizeControlMap.set(field.key, { field, row, inp, valEl });
+  }
+  body.appendChild(sizeGroup);
+
   const codeBox = document.createElement('textarea');
   codeBox.className = 'dev-vis-code hidden';
   codeBox.readOnly = true;
@@ -11625,7 +11813,7 @@ function mountDevVisualsPanel(store, canvasCtrl) {
   bloomBtn.type = 'button';
   bloomBtn.className = 'btn btn-sm';
   bloomBtn.textContent = 'Bloom';
-  bloomBtn.title = 'Replay center spiral-out intro animation';
+  bloomBtn.title = 'Replay center-explosion spring intro animation';
   const previewCodeBtn = document.createElement('button');
   previewCodeBtn.type = 'button';
   previewCodeBtn.className = 'btn btn-sm';
@@ -11674,7 +11862,30 @@ function mountDevVisualsPanel(store, canvasCtrl) {
   }
 
   function formatVisualsSnippet() {
-    return `${formatThemeBlock('LIGHT_THEME_VISUALS', light)}\n\n${formatThemeBlock('TWILIGHT_THEME_VISUALS', twilight)}`;
+    const doc = store.doc;
+    const minNodeSize = doc ? (doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize) : PHYSICS_DEFAULTS.minNodeSize;
+    const maxNodeSize = doc ? (doc.view.maxNodeSize ?? PHYSICS_DEFAULTS.maxNodeSize) : PHYSICS_DEFAULTS.maxNodeSize;
+    const sizeBlock = [
+      `// Node size defaults (config.js PHYSICS_DEFAULTS):`,
+      `// minNodeSize: ${minNodeSize},`,
+      `// maxNodeSize: ${maxNodeSize},`,
+    ].join('\n');
+    return `${formatThemeBlock('LIGHT_THEME_VISUALS', light)}\n\n${formatThemeBlock('TWILIGHT_THEME_VISUALS', twilight)}\n\n${sizeBlock}`;
+  }
+
+  function syncNodeSizeControls() {
+    const doc = store.doc;
+    const uniform = Boolean(doc && doc.view.uniformSize);
+    for (const [key, { row, inp, valEl }] of sizeControlMap.entries()) {
+      const val = doc
+        ? (doc.view[key] ?? PHYSICS_DEFAULTS[key])
+        : PHYSICS_DEFAULTS[key];
+      const disabled = !doc || (key === 'maxNodeSize' && uniform);
+      inp.disabled = disabled;
+      row.style.opacity = disabled ? '0.45' : '';
+      inp.value = String(val);
+      valEl.textContent = `${Math.round(val)}px`;
+    }
   }
 
   function syncControls() {
@@ -11691,6 +11902,7 @@ function mountDevVisualsPanel(store, canvasCtrl) {
         valEl.textContent = field.fmt(Number(val));
       }
     }
+    syncNodeSizeControls();
     if (!codeBox.classList.contains('hidden')) {
       codeBox.value = formatVisualsSnippet();
     }
@@ -11729,6 +11941,12 @@ function mountDevVisualsPanel(store, canvasCtrl) {
     const target = getActiveTheme();
     const src = defaults[activeMode];
     Object.assign(target, src);
+    if (store.doc) {
+      store.setView({
+        minNodeSize: PHYSICS_DEFAULTS.minNodeSize,
+        maxNodeSize: PHYSICS_DEFAULTS.maxNodeSize,
+      }, { markDirty: true });
+    }
     syncControls();
     canvasCtrl.requestRender();
   });
@@ -11837,10 +12055,12 @@ function mountDevVisualsPanel(store, canvasCtrl) {
     if (ev.type === 'ui') {
       triggerBtn.classList.toggle('bar-hidden', !store.ui.controlsVisible);
     }
-    if ((ev.type === 'view' || ev.type === 'load') && store.doc) {
+    if ((ev.type === 'view' || ev.type === 'load' || ev.type === 'view-live') && store.doc) {
       const nextMode = store.doc.view.twilight ? 'twilight' : 'light';
       if (nextMode !== activeMode) {
         setMode(nextMode, { syncView: false });
+      } else {
+        syncNodeSizeControls();
       }
     }
   });
@@ -12631,7 +12851,7 @@ function bootApp() {
     onAfterNew: () => inspector.focusFirstItem(),
   });
 
-  chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, spotlightBell);
+  chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session);
   mountDevVisualsPanel(store, canvasCtrl);
   mountDevEdgePanel(store, canvasCtrl);
 

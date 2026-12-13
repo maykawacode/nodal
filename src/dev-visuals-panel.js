@@ -3,6 +3,7 @@
 // Removal footprint: delete this file, remove its entry in build.py, and remove
 // the 2-line import/call in main.js.
 
+import { PHYSICS_DEFAULTS } from './config.js';
 import { getThemeVisuals, hexToRgb } from './visuals.js';
 
 export function mountDevVisualsPanel(store, canvasCtrl) {
@@ -310,6 +311,68 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     body.appendChild(grpEl);
   }
 
+  // --- Node Size (document view min/max diameter, shared across themes) ---
+  const sizeGroup = document.createElement('div');
+  sizeGroup.className = 'dev-vis-group';
+  const sizeTitle = document.createElement('div');
+  sizeTitle.className = 'dev-vis-group-title';
+  sizeTitle.textContent = 'Node Size';
+  sizeGroup.appendChild(sizeTitle);
+
+  const SIZE_FIELDS = [
+    { key: 'minNodeSize', label: 'Min size', min: 6, max: 48, step: 1 },
+    { key: 'maxNodeSize', label: 'Max size', min: 24, max: 240, step: 2 },
+  ];
+  const sizeControlMap = new Map();
+
+  function applyNodeSize(key, rawValue, { live = true } = {}) {
+    const doc = store.doc;
+    if (!doc) return;
+    const num = Math.round(Number(rawValue));
+    if (!Number.isFinite(num)) return;
+    let lo = doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize;
+    let hi = doc.view.maxNodeSize ?? PHYSICS_DEFAULTS.maxNodeSize;
+    if (key === 'minNodeSize') {
+      lo = Math.max(6, Math.min(48, num));
+      if (hi < lo) hi = Math.max(24, lo);
+    } else {
+      hi = Math.max(Math.max(24, lo), Math.min(240, num));
+    }
+    store.setView({ minNodeSize: lo, maxNodeSize: hi }, { live, markDirty: !live });
+    syncNodeSizeControls();
+    if (!codeBox.classList.contains('hidden')) {
+      codeBox.value = formatVisualsSnippet();
+    }
+  }
+
+  for (const field of SIZE_FIELDS) {
+    const row = document.createElement('div');
+    row.className = 'dev-vis-row';
+    const id = `dev-vis-${field.key}`;
+
+    const lbl = document.createElement('label');
+    lbl.htmlFor = id;
+    lbl.textContent = field.label;
+
+    const inp = document.createElement('input');
+    inp.id = id;
+    inp.type = 'range';
+    inp.min = String(field.min);
+    inp.max = String(field.max);
+    inp.step = String(field.step);
+
+    const valEl = document.createElement('span');
+    valEl.className = 'dev-vis-val';
+
+    inp.addEventListener('input', () => applyNodeSize(field.key, inp.value, { live: true }));
+    inp.addEventListener('change', () => applyNodeSize(field.key, inp.value, { live: false }));
+
+    row.append(lbl, inp, valEl);
+    sizeGroup.appendChild(row);
+    sizeControlMap.set(field.key, { field, row, inp, valEl });
+  }
+  body.appendChild(sizeGroup);
+
   const codeBox = document.createElement('textarea');
   codeBox.className = 'dev-vis-code hidden';
   codeBox.readOnly = true;
@@ -329,7 +392,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
   bloomBtn.type = 'button';
   bloomBtn.className = 'btn btn-sm';
   bloomBtn.textContent = 'Bloom';
-  bloomBtn.title = 'Replay center spiral-out intro animation';
+  bloomBtn.title = 'Replay center-explosion spring intro animation';
   const previewCodeBtn = document.createElement('button');
   previewCodeBtn.type = 'button';
   previewCodeBtn.className = 'btn btn-sm';
@@ -378,7 +441,30 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
   }
 
   function formatVisualsSnippet() {
-    return `${formatThemeBlock('LIGHT_THEME_VISUALS', light)}\n\n${formatThemeBlock('TWILIGHT_THEME_VISUALS', twilight)}`;
+    const doc = store.doc;
+    const minNodeSize = doc ? (doc.view.minNodeSize ?? PHYSICS_DEFAULTS.minNodeSize) : PHYSICS_DEFAULTS.minNodeSize;
+    const maxNodeSize = doc ? (doc.view.maxNodeSize ?? PHYSICS_DEFAULTS.maxNodeSize) : PHYSICS_DEFAULTS.maxNodeSize;
+    const sizeBlock = [
+      `// Node size defaults (config.js PHYSICS_DEFAULTS):`,
+      `// minNodeSize: ${minNodeSize},`,
+      `// maxNodeSize: ${maxNodeSize},`,
+    ].join('\n');
+    return `${formatThemeBlock('LIGHT_THEME_VISUALS', light)}\n\n${formatThemeBlock('TWILIGHT_THEME_VISUALS', twilight)}\n\n${sizeBlock}`;
+  }
+
+  function syncNodeSizeControls() {
+    const doc = store.doc;
+    const uniform = Boolean(doc && doc.view.uniformSize);
+    for (const [key, { row, inp, valEl }] of sizeControlMap.entries()) {
+      const val = doc
+        ? (doc.view[key] ?? PHYSICS_DEFAULTS[key])
+        : PHYSICS_DEFAULTS[key];
+      const disabled = !doc || (key === 'maxNodeSize' && uniform);
+      inp.disabled = disabled;
+      row.style.opacity = disabled ? '0.45' : '';
+      inp.value = String(val);
+      valEl.textContent = `${Math.round(val)}px`;
+    }
   }
 
   function syncControls() {
@@ -395,6 +481,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
         valEl.textContent = field.fmt(Number(val));
       }
     }
+    syncNodeSizeControls();
     if (!codeBox.classList.contains('hidden')) {
       codeBox.value = formatVisualsSnippet();
     }
@@ -433,6 +520,12 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     const target = getActiveTheme();
     const src = defaults[activeMode];
     Object.assign(target, src);
+    if (store.doc) {
+      store.setView({
+        minNodeSize: PHYSICS_DEFAULTS.minNodeSize,
+        maxNodeSize: PHYSICS_DEFAULTS.maxNodeSize,
+      }, { markDirty: true });
+    }
     syncControls();
     canvasCtrl.requestRender();
   });
@@ -541,10 +634,12 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     if (ev.type === 'ui') {
       triggerBtn.classList.toggle('bar-hidden', !store.ui.controlsVisible);
     }
-    if ((ev.type === 'view' || ev.type === 'load') && store.doc) {
+    if ((ev.type === 'view' || ev.type === 'load' || ev.type === 'view-live') && store.doc) {
       const nextMode = store.doc.view.twilight ? 'twilight' : 'light';
       if (nextMode !== activeMode) {
         setMode(nextMode, { syncView: false });
+      } else {
+        syncNodeSizeControls();
       }
     }
   });

@@ -51,7 +51,7 @@ function bootApp() {
     onAfterNew: () => inspector.focusFirstItem(),
   });
 
-  chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, spotlightBell);
+  chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session);
   mountDevVisualsPanel(store, canvasCtrl);
   mountDevEdgePanel(store, canvasCtrl);
 
