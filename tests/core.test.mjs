@@ -61,7 +61,7 @@ import { HistoryStack } from '../src/history.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString, computeFigureFrame } from '../src/exporter.js';
-import { computeFitView } from '../src/renderer.js';
+import { computeFitView, CanvasRenderer } from '../src/renderer.js';
 import {
   classifyWheelEvent,
   isPointerOutsideWindow,
@@ -1407,4 +1407,74 @@ test('VerletEngine.solveBalancedLayout and WorkspaceStore.resetLayout unpin, low
   assert.equal(store.doc.nodes[0].locked, true);
   assert.equal(store.doc.nodes[3].locked, true);
   assert.ok(Math.abs(physics.x[0] - pinnedXBefore) < 0.05);
+});
+
+test('inline EdgePopover backend: setEdgePair live preview/commit/orientation and CanvasRenderer.hitTestEdge', () => {
+  const doc = createBlankDocument('EdgePop', ['Left', 'Right', 'Other']);
+  setEdgeScore(doc, 0, 1, 0.8);
+  setEdgeScore(doc, 1, 2, 0.4);
+
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(doc, 'edgepop.nodal', { warmStart: false, isDirty: false });
+  physics.setNodePosition(0, -120, 0);
+  physics.setNodePosition(1, 120, 0);
+  physics.setNodePosition(2, 120, 180);
+
+  // 1. Live preview (commit: false) updates edge label & direction without marking dirty or polluting history
+  assert.equal(store.dirty, false);
+  assert.equal(store.history.canUndo(), false);
+  store.setEdgePair(0, 1, { ab: 0.8, ba: 0, label: 'sends signal' }, { commit: false });
+  assert.equal(store.dirty, false);
+  assert.equal(store.history.canUndo(), false);
+  assert.equal(getDirectedEdgeScore(store.doc, 0, 1), 0.8);
+  assert.equal(getDirectedEdgeScore(store.doc, 1, 0), 0);
+  assert.equal(getDirectedEdgeLabel(store.doc, 0, 1), 'sends signal');
+
+  // Reversed orientation (right -> left: i=1, j=0) maps ab to 1->0 and ba to 0->1 cleanly
+  store.setEdgePair(1, 0, { ab: 0.75, ba: 0.15, label: 'flows back' }, { commit: true });
+  assert.equal(store.dirty, true);
+  assert.equal(store.history.canUndo(), true);
+  assert.equal(getDirectedEdgeScore(store.doc, 1, 0), 0.75);
+  assert.equal(getDirectedEdgeScore(store.doc, 0, 1), 0.15);
+  assert.equal(getDirectedEdgeLabel(store.doc, 0, 1), 'flows back');
+
+  // Single undo reverts cleanly back to initial symmetric 0.8
+  assert.equal(store.undo(), true);
+  assert.equal(getDirectedEdgeScore(store.doc, 0, 1), 0.8);
+  assert.equal(getDirectedEdgeScore(store.doc, 1, 0), 0.8);
+  assert.equal(getDirectedEdgeLabel(store.doc, 0, 1), '');
+
+  // 2. hitTestEdge finds visible rim-to-rim edge in screen coordinates and respects showEdges & filters
+  physics.setNodePosition(0, -120, 0);
+  physics.setNodePosition(1, 120, 0);
+  physics.setNodePosition(2, 120, 180);
+  const mockCanvas = { getContext: () => ({}) };
+  const renderer = new CanvasRenderer(mockCanvas);
+  renderer.width = 800;
+  renderer.height = 600;
+  store.doc.view.zoom = 1;
+  store.doc.view.xpan = 0;
+  store.doc.view.ypan = 0;
+
+  // Midpoint of Left (-120,0) -> Right (120,0) in screen coords is (400, 300)
+  const hit = renderer.hitTestEdge(400, 303, store.doc, physics, store.runtime);
+  assert.ok(hit && hit.i === 0 && hit.j === 1, 'hits visible edge near midpoint');
+  assert.equal(renderer.hitTestEdge(400, 360, store.doc, physics, store.runtime), null, 'misses far from edge');
+
+  // Hiding edges prevents hitting unfocused background edge, unless an endpoint is pinned
+  store.setView({ showEdges: false });
+  assert.equal(renderer.hitTestEdge(400, 300, store.doc, physics, store.runtime), null);
+  store.setItemPinned(0, true);
+  const hitPinned = renderer.hitTestEdge(400, 300, store.doc, physics, store.runtime);
+  assert.ok(hitPinned && hitPinned.i === 0 && hitPinned.j === 1, 'still hits visible pinned edge when showEdges is off');
+
+  // 3. Near-1.00 scrubber floats snap to exact 1.0 so 1.0/1.0 links never vanish when UI reads "1.00"
+  store.setView({ showEdges: true });
+  store.setEdgePair(0, 1, { ab: 1.0, ba: 1.0 }, { commit: true });
+  store.setEdgeRange(0.002, 0.996, { live: false });
+  assert.equal(store.doc.view.edgeLower, 0);
+  assert.equal(store.doc.view.edgeUpper, 1);
+  const hitMax = renderer.hitTestEdge(400, 300, store.doc, physics, store.runtime);
+  assert.ok(hitMax && hitMax.i === 0 && hitMax.j === 1, '1.0/1.0 link remains visible & hittable at snapped 1.00 upper bound');
 });

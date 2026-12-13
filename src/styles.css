@@ -1252,6 +1252,74 @@ button, input, select, textarea {
   padding: 10px 12px;
   z-index: 55;
 }
+.edge-popover {
+  position: fixed;
+  width: 272px;
+  padding: 10px 12px;
+  z-index: 55;
+}
+.edge-dir-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.edge-endpoint {
+  flex: 1;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.edge-endpoint.left { text-align: left; }
+.edge-endpoint.right { text-align: right; }
+.edge-dir-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.edge-dir-btn {
+  min-width: 24px;
+  padding: 2px 5px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.edge-score-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.edge-score-field {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.edge-score-arrow {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.edge-score-input {
+  padding: 3px 6px;
+  font-size: 11px;
+  text-align: center;
+}
+.edge-popover-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--hover);
+  font-size: 10px;
+  color: var(--fg-muted);
+}
 .popover-row { margin-bottom: 8px; }
 .popover-label {
   display: block;
@@ -1382,7 +1450,7 @@ button, input, select, textarea {
     print-color-adjust: exact;
   }
   .top-bar, .bottom-bar, .inspector, .help-overlay, .whisper-line, .welcome-overlay,
-  .node-popover, .confirm-overlay, .drop-overlay {
+  .node-popover, .edge-popover, .confirm-overlay, .drop-overlay {
     display: none !important;
   }
   #graph-canvas {

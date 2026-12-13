@@ -157,7 +157,7 @@
             <div class="help-hint-row"><kbd>↑↓</kbd><span>Wheel / keys zoom</span></div>
             <button id="btn-unpin-all" class="help-action" type="button" disabled><kbd>U</kbd><span>Unpin all</span></button>
             <button id="sc-undo" class="help-action" type="button" disabled><kbd data-mod-key="Z">Cmd+Z</kbd><span>Undo edit</span></button>
-            <div class="help-hint-row"><kbd>Right</kbd><span>Click to style item</span></div>
+            <div class="help-hint-row"><kbd>Right</kbd><span>Click to style node / link</span></div>
           </div>
         </div>
 
@@ -249,6 +249,47 @@
     <div class="popover-footer">
       <button id="popover-lock" class="btn">Pin Item</button>
       <button id="popover-close" class="btn">Done</button>
+    </div>
+  </div>
+
+  <!-- Inline Edge Edit Popover -->
+  <div id="edge-popover" class="surface-card edge-popover hidden" aria-label="Style link">
+    <div class="popover-row">
+      <label class="popover-label" for="edge-popover-label">Label</label>
+      <input id="edge-popover-label" class="field" type="text" maxlength="96" placeholder="Describe relationship…" />
+    </div>
+    <div class="popover-row">
+      <span class="popover-label">Direction</span>
+      <div class="edge-dir-bar">
+        <span id="edge-popover-left" class="edge-endpoint left"></span>
+        <div class="edge-dir-group" role="group" aria-label="Link direction">
+          <button id="edge-dir-fwd" class="btn btn-sm edge-dir-btn" type="button" data-dir="fwd" title="Left to right">→</button>
+          <button id="edge-dir-both" class="btn btn-sm edge-dir-btn" type="button" data-dir="both" title="Non-directional (symmetric)">—</button>
+          <button id="edge-dir-rev" class="btn btn-sm edge-dir-btn" type="button" data-dir="rev" title="Right to left">←</button>
+        </div>
+        <span id="edge-popover-right" class="edge-endpoint right"></span>
+      </div>
+    </div>
+    <div class="popover-row">
+      <span class="popover-label">Strength (0–1)</span>
+      <div class="edge-score-row">
+        <label class="edge-score-field" title="Strength left → right">
+          <span class="edge-score-arrow">→</span>
+          <input id="edge-popover-ab" class="field edge-score-input" type="text" inputmode="decimal" maxlength="6" placeholder="0" aria-label="Forward link strength" />
+        </label>
+        <label class="edge-score-field" title="Strength right → left">
+          <span class="edge-score-arrow">←</span>
+          <input id="edge-popover-ba" class="field edge-score-input" type="text" inputmode="decimal" maxlength="6" placeholder="0" aria-label="Reverse link strength" />
+        </label>
+      </div>
+    </div>
+    <div id="edge-popover-notice" class="edge-popover-notice hidden">
+      <span id="edge-popover-notice-text"></span>
+      <button id="edge-popover-notice-btn" class="btn-link" type="button"></button>
+    </div>
+    <div class="popover-footer">
+      <button id="edge-popover-remove" class="btn" type="button">Remove Link</button>
+      <button id="edge-popover-close" class="btn" type="button">Done</button>
     </div>
   </div>
 

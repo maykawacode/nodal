@@ -124,13 +124,14 @@ export function classifyWheelEvent(e) {
 }
 
 export class CanvasController {
-  constructor(canvas, renderer, store, spotlightBell, { getInsets, onOpenPopover, onDismissPopups } = {}) {
+  constructor(canvas, renderer, store, spotlightBell, { getInsets, onOpenPopover, onOpenEdgePopover, onDismissPopups } = {}) {
     this.canvas = canvas;
     this.renderer = renderer;
     this.store = store;
     this.spotlightBell = spotlightBell;
     this.getInsets = getInsets || (() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
     this.onOpenPopover = onOpenPopover || (() => {});
+    this.onOpenEdgePopover = onOpenEdgePopover || (() => {});
     this.onDismissPopups = onDismissPopups || (() => {});
 
     this.shakeDetector = new ShakeDetector();
@@ -734,6 +735,12 @@ export class CanvasController {
       if (hit !== -1) {
         e.preventDefault();
         this.onOpenPopover(hit, e.clientX, e.clientY);
+        return;
+      }
+      const hitEdge = this.renderer.hitTestEdge(sx, sy, doc, this.store.physics, this.store.runtime);
+      if (hitEdge) {
+        e.preventDefault();
+        this.onOpenEdgePopover(hitEdge.i, hitEdge.j, e.clientX, e.clientY);
       }
     });
 

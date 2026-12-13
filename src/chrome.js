@@ -22,7 +22,7 @@ import {
   exportXlsx,
   exportBlankTemplateCsv,
 } from './exporter.js';
-import { LinkScrubber, NodePopover } from './widgets.js';
+import { LinkScrubber, NodePopover, EdgePopover } from './widgets.js';
 
 function isEditableElement(el) {
   if (!el) return false;
@@ -68,6 +68,7 @@ export class ChromeController {
 
     this.scrubber = new LinkScrubber(store);
     this.popover = new NodePopover(store);
+    this.edgePopover = new EdgePopover(store);
 
     this._whisperTimer = null;
     this._whisperKey = null;
@@ -247,6 +248,9 @@ export class ChromeController {
       if (this.store.runtime.popoverNodeIndex === -1 && this.popover.isOpen()) {
         this.popover.close({ commit: false });
       }
+      if (!this.store.runtime.popoverEdge && this.edgePopover.isOpen()) {
+        this.edgePopover.close({ commit: false });
+      }
       return;
     }
 
@@ -260,10 +264,14 @@ export class ChromeController {
       this.hideWhisper();
       this._setDocumentActionsEnabled(true);
       this.popover.close({ commit: false });
+      this.edgePopover.close({ commit: false });
     }
 
     if (type === 'structure' && this.store.runtime.popoverNodeIndex === -1) {
       this.popover.close({ commit: false });
+    }
+    if (type === 'structure' && !this.store.runtime.popoverEdge) {
+      this.edgePopover.close({ commit: false });
     }
 
     this._syncDocChrome();
@@ -277,6 +285,7 @@ export class ChromeController {
       this.scrubber.syncHistogram();
     }
     this.popover.sync();
+    this.edgePopover.sync();
   }
 
   _setDocumentActionsEnabled(enabled) {
@@ -548,11 +557,18 @@ export class ChromeController {
   }
 
   openPopover(idx, sx, sy) {
+    this.edgePopover.close({ commit: true });
     this.popover.open(idx, sx, sy);
+  }
+
+  openEdgePopover(i, j, sx, sy) {
+    this.popover.close({ commit: true });
+    this.edgePopover.open(i, j, sx, sy);
   }
 
   dismissPopups() {
     this.popover.close({ commit: true });
+    this.edgePopover.close({ commit: true });
     this._closeMenus();
   }
 
@@ -838,6 +854,7 @@ export class ChromeController {
         if (this.canvasCtrl.cancelActiveDrag()) { consume(); return; }
         if (this.dialogs.handleEscape()) { consume(); return; }
         if (this.store.runtime.popoverNodeIndex !== -1) { consume(); this.popover.close({ commit: false }); return; }
+        if (this.store.runtime.popoverEdge) { consume(); this.edgePopover.close({ commit: false }); return; }
         if (
           !e.fileMenu.classList.contains('hidden') ||
           !e.exportMenu.classList.contains('hidden')

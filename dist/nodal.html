@@ -1260,6 +1260,74 @@ button, input, select, textarea {
   padding: 10px 12px;
   z-index: 55;
 }
+.edge-popover {
+  position: fixed;
+  width: 272px;
+  padding: 10px 12px;
+  z-index: 55;
+}
+.edge-dir-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.edge-endpoint {
+  flex: 1;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.edge-endpoint.left { text-align: left; }
+.edge-endpoint.right { text-align: right; }
+.edge-dir-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.edge-dir-btn {
+  min-width: 24px;
+  padding: 2px 5px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.edge-score-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.edge-score-field {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.edge-score-arrow {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.edge-score-input {
+  padding: 3px 6px;
+  font-size: 11px;
+  text-align: center;
+}
+.edge-popover-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--hover);
+  font-size: 10px;
+  color: var(--fg-muted);
+}
 .popover-row { margin-bottom: 8px; }
 .popover-label {
   display: block;
@@ -1390,7 +1458,7 @@ button, input, select, textarea {
     print-color-adjust: exact;
   }
   .top-bar, .bottom-bar, .inspector, .help-overlay, .whisper-line, .welcome-overlay,
-  .node-popover, .confirm-overlay, .drop-overlay {
+  .node-popover, .edge-popover, .confirm-overlay, .drop-overlay {
     display: none !important;
   }
   #graph-canvas {
@@ -1552,7 +1620,7 @@ button, input, select, textarea {
             <div class="help-hint-row"><kbd>↑↓</kbd><span>Wheel / keys zoom</span></div>
             <button id="btn-unpin-all" class="help-action" type="button" disabled><kbd>U</kbd><span>Unpin all</span></button>
             <button id="sc-undo" class="help-action" type="button" disabled><kbd data-mod-key="Z">Cmd+Z</kbd><span>Undo edit</span></button>
-            <div class="help-hint-row"><kbd>Right</kbd><span>Click to style item</span></div>
+            <div class="help-hint-row"><kbd>Right</kbd><span>Click to style node / link</span></div>
           </div>
         </div>
 
@@ -1644,6 +1712,47 @@ button, input, select, textarea {
     <div class="popover-footer">
       <button id="popover-lock" class="btn">Pin Item</button>
       <button id="popover-close" class="btn">Done</button>
+    </div>
+  </div>
+
+  <!-- Inline Edge Edit Popover -->
+  <div id="edge-popover" class="surface-card edge-popover hidden" aria-label="Style link">
+    <div class="popover-row">
+      <label class="popover-label" for="edge-popover-label">Label</label>
+      <input id="edge-popover-label" class="field" type="text" maxlength="96" placeholder="Describe relationship…" />
+    </div>
+    <div class="popover-row">
+      <span class="popover-label">Direction</span>
+      <div class="edge-dir-bar">
+        <span id="edge-popover-left" class="edge-endpoint left"></span>
+        <div class="edge-dir-group" role="group" aria-label="Link direction">
+          <button id="edge-dir-fwd" class="btn btn-sm edge-dir-btn" type="button" data-dir="fwd" title="Left to right">→</button>
+          <button id="edge-dir-both" class="btn btn-sm edge-dir-btn" type="button" data-dir="both" title="Non-directional (symmetric)">—</button>
+          <button id="edge-dir-rev" class="btn btn-sm edge-dir-btn" type="button" data-dir="rev" title="Right to left">←</button>
+        </div>
+        <span id="edge-popover-right" class="edge-endpoint right"></span>
+      </div>
+    </div>
+    <div class="popover-row">
+      <span class="popover-label">Strength (0–1)</span>
+      <div class="edge-score-row">
+        <label class="edge-score-field" title="Strength left → right">
+          <span class="edge-score-arrow">→</span>
+          <input id="edge-popover-ab" class="field edge-score-input" type="text" inputmode="decimal" maxlength="6" placeholder="0" aria-label="Forward link strength" />
+        </label>
+        <label class="edge-score-field" title="Strength right → left">
+          <span class="edge-score-arrow">←</span>
+          <input id="edge-popover-ba" class="field edge-score-input" type="text" inputmode="decimal" maxlength="6" placeholder="0" aria-label="Reverse link strength" />
+        </label>
+      </div>
+    </div>
+    <div id="edge-popover-notice" class="edge-popover-notice hidden">
+      <span id="edge-popover-notice-text"></span>
+      <button id="edge-popover-notice-btn" class="btn-link" type="button"></button>
+    </div>
+    <div class="popover-footer">
+      <button id="edge-popover-remove" class="btn" type="button">Remove Link</button>
+      <button id="edge-popover-close" class="btn" type="button">Done</button>
     </div>
   </div>
 
@@ -4514,6 +4623,43 @@ function mirrorEdgePair(doc, from, to) {
 }
 
 /**
+ * Atomically update both directed scores (ab: min->max, ba: max->min) and/or the
+ * singular relationship label of pair (i, j). Used by the inline EdgePopover for
+ * live preview, Escape revert, direction flips, and link removal.
+ */
+function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
+  const edge = getEdgePair(doc, i, j);
+  if (!edge) return null;
+
+  const clampScore = raw => (Number.isFinite(Number(raw))
+    ? Math.max(0, Math.min(1, Math.round(Number(raw) * 1000) / 1000))
+    : 0);
+
+  if (!Number.isFinite(edge.ab)) edge.ab = edge.score;
+  if (!Number.isFinite(edge.ba)) edge.ba = edge.score;
+  if (typeof edge.label !== 'string') edge.label = '';
+
+  const flipped = i > j;
+  if (ab !== undefined) {
+    if (flipped) edge.ba = clampScore(ab);
+    else edge.ab = clampScore(ab);
+  }
+  if (ba !== undefined) {
+    if (flipped) edge.ab = clampScore(ba);
+    else edge.ba = clampScore(ba);
+  }
+  if (label !== undefined) {
+    edge.label = cleanEdgeLabel(label);
+  }
+
+  edge.score = resolvePairScore(edge.ab, edge.ba, doc.symmetryMode || 'average');
+  doc.rawMatrix = null;
+  doc.isAsymmetric = doc.edges.some(ed => Math.abs((ed.ab ?? ed.score) - (ed.ba ?? ed.score)) > 1e-4);
+  computeGraphMetrics(doc);
+  return edge;
+}
+
+/**
  * Generate the next unused node id (n0, n1, ...) so deletions never cause id collisions.
  */
 function nextNodeId(nodes) {
@@ -5448,6 +5594,7 @@ class WorkspaceStore {
       editorFocusIndex: -1,
       editorPairIndex: -1,
       popoverNodeIndex: -1,
+      popoverEdge: null,
       movedWhilePinned: new Set(),
       visibleMask: null,
     };
@@ -5497,6 +5644,12 @@ class WorkspaceStore {
     }
     if (this.runtime.popoverNodeIndex >= 0 && isHidden(this.runtime.popoverNodeIndex)) {
       this.runtime.popoverNodeIndex = -1;
+    }
+    if (this.runtime.popoverEdge) {
+      const pe = this.runtime.popoverEdge;
+      if (isHidden(pe.i) || isHidden(pe.j)) {
+        this.runtime.popoverEdge = null;
+      }
     }
     if (this.runtime.animateIndex >= 0 && isHidden(this.runtime.animateIndex)) {
       if (this.runtime.animating) {
@@ -5595,6 +5748,7 @@ class WorkspaceStore {
     this.runtime.editorFocusIndex = -1;
     this.runtime.editorPairIndex = -1;
     this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
     this.runtime.movedWhilePinned.clear();
 
     const hadPositions = nextDoc.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y));
@@ -5721,6 +5875,30 @@ class WorkspaceStore {
     return updated;
   }
 
+  /**
+   * Update both directed scores (ab: i->j, ba: j->i) and/or label for pair (i, j).
+   * Pass { commit: false } for live preview inside EdgePopover (no history/dirty
+   * pollution if Escape is pressed), then { commit: true } on confirm.
+   */
+  setEdgePair(i, j, patch = {}, { commit = true } = {}) {
+    if (!this.doc) return null;
+    const prev = getEdgePair(this.doc, i, j);
+    if (!prev) return null;
+    const prevSpringScore = prev.score;
+    const updated = updateEdgePair(this.doc, i, j, patch);
+    if (!updated) return null;
+    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
+      this.physics.updateEdgeScore(i, j, updated.score);
+    }
+    this._recomputeDerived({ pruneRuntime: false });
+    if (commit) {
+      this._markDirty();
+      this._recordHistory();
+    }
+    this._emit('scores', { i, j, score: updated.score, directed: true, commit });
+    return updated;
+  }
+
   addItem(label, position = null) {
     if (!this.doc) throw new Error('No document loaded.');
     this.physics.syncToNodes(this.doc.nodes);
@@ -5729,6 +5907,7 @@ class WorkspaceStore {
     this.runtime.draggingIndex = -1;
     this.runtime.hoveredIndex = -1;
     this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
     this._syncPhysicsLocks();
     this._recomputeDerived();
@@ -5747,6 +5926,7 @@ class WorkspaceStore {
     this.runtime.editorFocusIndex = -1;
     this.runtime.editorPairIndex = -1;
     this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
     this.runtime.movedWhilePinned.clear();
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
     this._syncPhysicsLocks();
@@ -5832,6 +6012,7 @@ class WorkspaceStore {
     this.runtime.animating = false;
     this.runtime.animateIndex = -1;
     this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
     this.runtime.movedWhilePinned.clear();
 
     const solved = this.physics.solveBalancedLayout(this.doc.drawOrder);
@@ -5987,8 +6168,11 @@ class WorkspaceStore {
 
   setEdgeRange(edgeLower, edgeUpper, { markDirty = false, live = false } = {}) {
     if (!this.doc) return;
-    const lo = Number.isFinite(edgeLower) ? Math.max(0, Math.min(1, edgeLower)) : 0;
-    const hi = Number.isFinite(edgeUpper) ? Math.max(lo, Math.min(1, edgeUpper)) : 1;
+    let lo = Number.isFinite(edgeLower) ? Math.max(0, Math.min(1, edgeLower)) : 0;
+    let hi = Number.isFinite(edgeUpper) ? Math.max(lo, Math.min(1, edgeUpper)) : 1;
+    // Snap near-boundary floats to exact 0 / 1 so a UI readout of "0.00" or "1.00" never drops boundary links
+    if (lo < 0.005) lo = 0;
+    if (hi > 0.995) hi = 1;
     this.doc.view.edgeLower = lo;
     this.doc.view.edgeUpper = hi;
     if (live) {
@@ -6068,6 +6252,7 @@ class WorkspaceStore {
     this.runtime.editorFocusIndex = -1;
     this.runtime.editorPairIndex = -1;
     this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
     this.runtime.movedWhilePinned.clear();
 
     const initialAlpha = entry.settled ? 0 : 1.0;
@@ -6551,6 +6736,23 @@ function computeFitView(doc, physics, viewport, options = {}) {
   };
 }
 
+function pointToSegmentDistSq(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-6) {
+    const ex = px - ax;
+    const ey = py - ay;
+    return ex * ex + ey * ey;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  const cx = ax + t * dx;
+  const cy = ay + t * dy;
+  const ex = px - cx;
+  const ey = py - cy;
+  return ex * ex + ey * ey;
+}
+
 class CanvasRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -6635,6 +6837,82 @@ class CanvasRenderer {
     return -1;
   }
 
+  /**
+   * Screen-space edge hit-testing along visible rim-to-rim segments.
+   * Respects edge filters, strength range, visibleMask, and showEdges visibility,
+   * preferring focused/highlighted links over background links.
+   */
+  hitTestEdge(sx, sy, doc, physics, runtime = {}) {
+    if (!doc || !physics) return null;
+    const view = doc.view;
+    const { edgeLower, edgeUpper, showEdges } = view;
+    const showDirection = view.showDirection !== false;
+    const visibleMask = runtime.visibleMask || null;
+    const animateIdx = runtime.animateIndex ?? -1;
+    const editorFocusIdx = runtime.editorFocusIndex ?? -1;
+    const editorPairIdx = runtime.editorPairIndex ?? -1;
+    const popEdge = runtime.popoverEdge || null;
+    const isSpotlight = animateIdx >= 0 && animateIdx < doc.nodes.length;
+    const zoom = view.zoom;
+    const offX = this.width * 0.5 + view.xpan;
+    const offY = this.height * 0.5 + view.ypan;
+    const rim = this._rimScratch;
+    const edges = doc.activeEdges || doc.edges;
+
+    let bestEdge = null;
+    let bestFocused = false;
+    let bestDistSq = Infinity;
+
+    for (let k = 0; k < edges.length; k++) {
+      const e = edges[k];
+      if (!edgePassesFilters(doc, e)) continue;
+      const dispScore = getEdgeDisplayScore(e, showDirection);
+      if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
+      if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+
+      const isPair =
+        (editorFocusIdx >= 0 && editorPairIdx >= 0 && (
+          (e.i === editorFocusIdx && e.j === editorPairIdx) ||
+          (e.i === editorPairIdx && e.j === editorFocusIdx)
+        )) ||
+        Boolean(popEdge && (
+          (e.i === popEdge.i && e.j === popEdge.j) ||
+          (e.i === popEdge.j && e.j === popEdge.i)
+        ));
+      const isFocused = isPair || (isSpotlight
+        ? (e.i === animateIdx || e.j === animateIdx)
+        : (doc.nodes[e.i].locked || doc.nodes[e.j].locked));
+
+      if (!showEdges && !isFocused) continue;
+
+      const rA = view.showNodes ? getNodeDiameter(doc.nodes[e.i], view) * 0.5 : 0;
+      const rB = view.showNodes ? getNodeDiameter(doc.nodes[e.j], view) * 0.5 : 0;
+      computeRimSegment(physics.x[e.i], physics.y[e.i], rA, physics.x[e.j], physics.y[e.j], rB, rim);
+      if (rim.span <= 1) continue;
+
+      const sAx = rim.rimAx * zoom + offX;
+      const sAy = rim.rimAy * zoom + offY;
+      const sBx = rim.rimBx * zoom + offX;
+      const sBy = rim.rimBy * zoom + offY;
+
+      const hitTol = Math.max(9, scoreToEdgeWeight(dispScore) * zoom * 0.5 + 5);
+      const dSq = pointToSegmentDistSq(sx, sy, sAx, sAy, sBx, sBy);
+      if (dSq > hitTol * hitTol) continue;
+
+      if (
+        !bestEdge ||
+        (isFocused && !bestFocused) ||
+        (isFocused === bestFocused && dSq < bestDistSq)
+      ) {
+        bestEdge = e;
+        bestFocused = isFocused;
+        bestDistSq = dSq;
+      }
+    }
+
+    return bestEdge;
+  }
+
   measureLabelWidth(text) {
     if (!text) return 0;
     const key = String(text);
@@ -6706,6 +6984,13 @@ class CanvasRenderer {
     const animateIdx = runtime.animateIndex ?? -1;
     const editorFocusIdx = runtime.editorFocusIndex ?? -1;
     const editorPairIdx = runtime.editorPairIndex ?? -1;
+    const popEdge = runtime.popoverEdge || null;
+    const hasPopoverEdge = Boolean(
+      popEdge &&
+      popEdge.i >= 0 && popEdge.i < n &&
+      popEdge.j >= 0 && popEdge.j < n &&
+      popEdge.i !== popEdge.j
+    );
     const visibleMask = runtime.visibleMask || null;
 
     const effHoverIdx = hoverNodeIdx !== null ? hoverNodeIdx : rawHoveredIdx;
@@ -6744,6 +7029,10 @@ class CanvasRenderer {
       if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
       if (editorFocusIdx >= 0 && editorFocusIdx < n) this._focusKeep[editorFocusIdx] = 1;
       if (editorPairIdx >= 0 && editorPairIdx < n) this._focusKeep[editorPairIdx] = 1;
+      if (hasPopoverEdge) {
+        this._focusKeep[popEdge.i] = 1;
+        this._focusKeep[popEdge.j] = 1;
+      }
     }
 
     // Committed full-strength link highlights.
@@ -6754,20 +7043,25 @@ class CanvasRenderer {
         : (doc.nodes[idx].locked || (isActiveDrag && idx === draggingIdx));
 
     const isPairEdge = (a, b) =>
-      hasPairFocus && (
+      (hasPairFocus && (
         (a === editorFocusIdx && b === editorPairIdx) ||
         (a === editorPairIdx && b === editorFocusIdx)
-      );
+      )) ||
+      (hasPopoverEdge && (
+        (a === popEdge.i && b === popEdge.j) ||
+        (a === popEdge.j && b === popEdge.i)
+      ));
 
-    // Selection border: Spotlight focus, pinned, active hold/drag, or drawer/table selection
+    // Selection border: Spotlight focus, pinned, active hold/drag, edge popover, or drawer/table selection
     const hasSelectedBorder = idx =>
       isSpotlightActive
-        ? (idx === animateIdx || idx === editorFocusIdx || idx === editorPairIdx)
+        ? (idx === animateIdx || idx === editorFocusIdx || idx === editorPairIdx || (hasPopoverEdge && (idx === popEdge.i || idx === popEdge.j)))
         : (
           doc.nodes[idx].locked ||
           (isActiveDrag && idx === draggingIdx) ||
           idx === editorFocusIdx ||
-          idx === editorPairIdx
+          idx === editorPairIdx ||
+          (hasPopoverEdge && (idx === popEdge.i || idx === popEdge.j))
         );
 
     const isMutedNode = idx => effDimMix > 0.005 && !this._focusKeep[idx];
@@ -7774,13 +8068,14 @@ function classifyWheelEvent(e) {
 }
 
 class CanvasController {
-  constructor(canvas, renderer, store, spotlightBell, { getInsets, onOpenPopover, onDismissPopups } = {}) {
+  constructor(canvas, renderer, store, spotlightBell, { getInsets, onOpenPopover, onOpenEdgePopover, onDismissPopups } = {}) {
     this.canvas = canvas;
     this.renderer = renderer;
     this.store = store;
     this.spotlightBell = spotlightBell;
     this.getInsets = getInsets || (() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
     this.onOpenPopover = onOpenPopover || (() => {});
+    this.onOpenEdgePopover = onOpenEdgePopover || (() => {});
     this.onDismissPopups = onDismissPopups || (() => {});
 
     this.shakeDetector = new ShakeDetector();
@@ -8384,6 +8679,12 @@ class CanvasController {
       if (hit !== -1) {
         e.preventDefault();
         this.onOpenPopover(hit, e.clientX, e.clientY);
+        return;
+      }
+      const hitEdge = this.renderer.hitTestEdge(sx, sy, doc, this.store.physics, this.store.runtime);
+      if (hitEdge) {
+        e.preventDefault();
+        this.onOpenEdgePopover(hitEdge.i, hitEdge.j, e.clientX, e.clientY);
       }
     });
 
@@ -10496,9 +10797,15 @@ class SessionController {
 // Self-contained studio UI widgets for Nodal:
 // - LinkScrubber: dual-handle Link Strength slider + 16-bin score histogram + keyboard a11y.
 // - NodePopover: inline item rename (live preview + Escape revert), custom color swatches, and pin toggle.
+// - EdgePopover: inline link label, visual directionality (→ / — / ←), and directional strength editor.
+
 
 
 const SCRUBBER_HIST_BINS = 16;
+
+function quantizeScrubber(u) {
+  return Math.round(Math.max(0, Math.min(1, Number(u) || 0)) * 100) / 100;
+}
 
 class LinkScrubber {
   constructor(store) {
@@ -10618,15 +10925,15 @@ class LinkScrubber {
     track.addEventListener('pointerdown', ev => {
       const doc = this.store.doc;
       if (!doc || this._scrub) return;
-      const u = clientXToUnit(ev.clientX);
+      const u = quantizeScrubber(clientXToUnit(ev.clientX));
       const dLo = Math.abs(u - doc.view.edgeLower);
       const dHi = Math.abs(u - doc.view.edgeUpper);
       const mode = dLo <= dHi ? 'low' : 'high';
       this._scrub = { mode, pointerId: ev.pointerId };
       if (mode === 'low') {
-        this.store.setEdgeRange(Math.min(u, doc.view.edgeUpper - 0.02), doc.view.edgeUpper, { live: true });
+        this.store.setEdgeRange(quantizeScrubber(Math.min(u, doc.view.edgeUpper - 0.02)), doc.view.edgeUpper, { live: true });
       } else {
-        this.store.setEdgeRange(doc.view.edgeLower, Math.max(u, doc.view.edgeLower + 0.02), { live: true });
+        this.store.setEdgeRange(doc.view.edgeLower, quantizeScrubber(Math.max(u, doc.view.edgeLower + 0.02)), { live: true });
       }
       track.setPointerCapture?.(ev.pointerId);
     });
@@ -10634,16 +10941,17 @@ class LinkScrubber {
     track.addEventListener('pointermove', ev => {
       const doc = this.store.doc;
       if (!doc || !this._scrub || ev.pointerId !== this._scrub.pointerId) return;
-      const u = clientXToUnit(ev.clientX);
+      const u = quantizeScrubber(clientXToUnit(ev.clientX));
       if (this._scrub.mode === 'low') {
-        this.store.setEdgeRange(Math.max(0, Math.min(u, doc.view.edgeUpper - 0.02)), doc.view.edgeUpper, { live: true });
+        this.store.setEdgeRange(quantizeScrubber(Math.min(u, doc.view.edgeUpper - 0.02)), doc.view.edgeUpper, { live: true });
       } else if (this._scrub.mode === 'high') {
-        this.store.setEdgeRange(doc.view.edgeLower, Math.min(1, Math.max(u, doc.view.edgeLower + 0.02)), { live: true });
+        this.store.setEdgeRange(doc.view.edgeLower, quantizeScrubber(Math.max(u, doc.view.edgeLower + 0.02)), { live: true });
       } else if (this._scrub.mode === 'band') {
         const span = this._scrub.startHi - this._scrub.startLo;
         const delta = u - this._scrub.startVal;
-        const nextLo = Math.max(0, Math.min(1 - span, this._scrub.startLo + delta));
-        this.store.setEdgeRange(nextLo, nextLo + span, { live: true });
+        const nextLo = quantizeScrubber(Math.max(0, Math.min(1 - span, this._scrub.startLo + delta)));
+        const nextHi = quantizeScrubber(Math.min(1, nextLo + span));
+        this.store.setEdgeRange(nextLo, nextHi, { live: true });
       }
     });
 
@@ -10843,6 +11151,333 @@ class NodePopover {
   }
 }
 
+function formatEdgePopoverScore(score) {
+  const n = Number(score) || 0;
+  if (n <= 0) return '0';
+  if (n >= 1) return '1';
+  return Number(n.toFixed(3)).toString();
+}
+
+function parseEdgePopoverScore(raw) {
+  const cleaned = String(raw ?? '').trim();
+  if (cleaned === '') return 0;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num)) return null;
+  return Math.max(0, Math.min(1, Math.round(num * 1000) / 1000));
+}
+
+class EdgePopover {
+  constructor(store) {
+    this.store = store;
+    this._prevFocus = null;
+    this._leftIdx = -1;
+    this._rightIdx = -1;
+    this._original = null;
+    this._committed = false;
+
+    this.els = {
+      root: document.getElementById('edge-popover'),
+      label: document.getElementById('edge-popover-label'),
+      leftName: document.getElementById('edge-popover-left'),
+      rightName: document.getElementById('edge-popover-right'),
+      dirFwd: document.getElementById('edge-dir-fwd'),
+      dirBoth: document.getElementById('edge-dir-both'),
+      dirRev: document.getElementById('edge-dir-rev'),
+      abInput: document.getElementById('edge-popover-ab'),
+      baInput: document.getElementById('edge-popover-ba'),
+      notice: document.getElementById('edge-popover-notice'),
+      noticeText: document.getElementById('edge-popover-notice-text'),
+      noticeBtn: document.getElementById('edge-popover-notice-btn'),
+      remove: document.getElementById('edge-popover-remove'),
+      close: document.getElementById('edge-popover-close'),
+    };
+
+    if (this.els.root) this._bind();
+  }
+
+  isOpen() {
+    return Boolean(this.els.root && !this.els.root.classList.contains('hidden'));
+  }
+
+  _hasChanged(ab, ba, label) {
+    if (!this._original) return false;
+    return (
+      Math.abs(ab - this._original.ab) > 1e-4 ||
+      Math.abs(ba - this._original.ba) > 1e-4 ||
+      label !== this._original.label
+    );
+  }
+
+  _readCurrentState() {
+    const doc = this.store.doc;
+    if (!doc || this._leftIdx < 0 || this._rightIdx < 0) return null;
+    return {
+      ab: getDirectedEdgeScore(doc, this._leftIdx, this._rightIdx),
+      ba: getDirectedEdgeScore(doc, this._rightIdx, this._leftIdx),
+      label: getDirectedEdgeLabel(doc, this._leftIdx, this._rightIdx),
+    };
+  }
+
+  sync() {
+    if (!this.els.root) return;
+    const doc = this.store.doc;
+    const pe = this.store.runtime.popoverEdge;
+    if (!doc || !pe || this._leftIdx < 0 || this._rightIdx < 0) return;
+    if (this._leftIdx >= doc.nodes.length || this._rightIdx >= doc.nodes.length) return;
+
+    const e = this.els;
+    const leftNode = doc.nodes[this._leftIdx];
+    const rightNode = doc.nodes[this._rightIdx];
+    e.leftName.textContent = leftNode.label;
+    e.leftName.title = leftNode.label;
+    e.rightName.textContent = rightNode.label;
+    e.rightName.title = rightNode.label;
+
+    const ab = getDirectedEdgeScore(doc, this._leftIdx, this._rightIdx);
+    const ba = getDirectedEdgeScore(doc, this._rightIdx, this._leftIdx);
+    const lbl = getDirectedEdgeLabel(doc, this._leftIdx, this._rightIdx);
+
+    if (document.activeElement !== e.label) {
+      e.label.value = lbl;
+    }
+    if (document.activeElement !== e.abInput) {
+      e.abInput.value = formatEdgePopoverScore(ab);
+    }
+    if (document.activeElement !== e.baInput) {
+      e.baInput.value = formatEdgePopoverScore(ba);
+    }
+
+    const isSym = Math.abs(ab - ba) <= 1e-4;
+    const isFwd = !isSym && ab > ba;
+    const isRev = !isSym && ba > ab;
+    e.dirFwd.classList.toggle('active', isFwd);
+    e.dirBoth.classList.toggle('active', isSym && (ab > 0 || ba > 0));
+    e.dirRev.classList.toggle('active', isRev);
+    e.dirFwd.title = `${leftNode.label} → ${rightNode.label}`;
+    e.dirBoth.title = `${leftNode.label} — ${rightNode.label} (non-directional)`;
+    e.dirRev.title = `${rightNode.label} → ${leftNode.label}`;
+
+    // Surface an explicit inline notice if an active filter or strength range hides this link
+    if (e.notice && e.noticeText && e.noticeBtn) {
+      const pair = getEdgePair(doc, this._leftIdx, this._rightIdx);
+      const showDir = doc.view.showDirection !== false;
+      const dispScore = pair ? getEdgeDisplayScore(pair, showDir) : 0;
+      const { edgeLower, edgeUpper } = doc.view;
+      if (pair && dispScore > 0 && !edgePassesFilters(doc, pair)) {
+        e.noticeText.textContent = 'Hidden by "Show Directed links only"';
+        e.noticeBtn.textContent = 'Turn off';
+        e.noticeBtn.dataset.action = 'clear-dir-filter';
+        e.notice.classList.remove('hidden');
+      } else if (pair && dispScore > 0 && (dispScore < edgeLower || dispScore > edgeUpper)) {
+        e.noticeText.textContent = `Outside Link strength (${edgeLower.toFixed(2)}–${edgeUpper.toFixed(2)})`;
+        e.noticeBtn.textContent = 'Show all';
+        e.noticeBtn.dataset.action = 'reset-range';
+        e.notice.classList.remove('hidden');
+      } else {
+        e.notice.classList.add('hidden');
+      }
+    }
+  }
+
+  _commitOrRevert(commit) {
+    const doc = this.store.doc;
+    if (!doc || this._leftIdx < 0 || this._rightIdx < 0 || this._committed || !this._original) return;
+    this._committed = true;
+
+    if (!commit) {
+      this.store.setEdgePair(
+        this._leftIdx,
+        this._rightIdx,
+        { ab: this._original.ab, ba: this._original.ba, label: this._original.label },
+        { commit: false }
+      );
+      return;
+    }
+
+    const cur = this._readCurrentState();
+    const labelText = this.els.label.value.replace(/\s+/g, ' ').trim().slice(0, 96);
+    const parsedAb = parseEdgePopoverScore(this.els.abInput.value);
+    const parsedBa = parseEdgePopoverScore(this.els.baInput.value);
+    const nextAb = parsedAb !== null ? parsedAb : (cur ? cur.ab : this._original.ab);
+    const nextBa = parsedBa !== null ? parsedBa : (cur ? cur.ba : this._original.ba);
+
+    if (this._hasChanged(nextAb, nextBa, labelText)) {
+      this.store.setEdgePair(
+        this._leftIdx,
+        this._rightIdx,
+        { ab: nextAb, ba: nextBa, label: labelText },
+        { commit: true }
+      );
+    }
+  }
+
+  open(i, j, sx, sy) {
+    const doc = this.store.doc;
+    if (!this.els.root || !doc || i === j || i < 0 || j < 0 || i >= doc.nodes.length || j >= doc.nodes.length) return;
+
+    const pe = this.store.runtime.popoverEdge;
+    const sameEdge = pe && ((pe.i === i && pe.j === j) || (pe.i === j && pe.j === i));
+    if (this.isOpen() && !sameEdge) {
+      this._commitOrRevert(true);
+    }
+    if (!this.isOpen()) {
+      this._prevFocus = document.activeElement;
+    }
+
+    // Orient leftIdx / rightIdx to match visual left-to-right order on the canvas
+    // so the → and ← buttons always point in the exact direction seen on screen.
+    const physics = this.store.physics;
+    const xi = physics && i < physics.n ? physics.x[i] : 0;
+    const xj = physics && j < physics.n ? physics.x[j] : 0;
+    const yi = physics && i < physics.n ? physics.y[i] : 0;
+    const yj = physics && j < physics.n ? physics.y[j] : 0;
+    const swapVisual = Math.abs(xi - xj) > 1e-3 ? xi > xj : yi > yj;
+    this._leftIdx = swapVisual ? j : i;
+    this._rightIdx = swapVisual ? i : j;
+
+    this._original = {
+      ab: getDirectedEdgeScore(doc, this._leftIdx, this._rightIdx),
+      ba: getDirectedEdgeScore(doc, this._rightIdx, this._leftIdx),
+      label: getDirectedEdgeLabel(doc, this._leftIdx, this._rightIdx),
+    };
+    this._committed = false;
+
+    const a = Math.min(i, j);
+    const b = Math.max(i, j);
+    this.store.setRuntime({ popoverEdge: { i: a, j: b } });
+    this.sync();
+
+    const pop = this.els.root;
+    pop.classList.remove('hidden');
+    const popW = 272;
+    const popH = 210;
+    const left = Math.max(10, Math.min(window.innerWidth - popW - 10, sx + 14));
+    const top = Math.max(44, Math.min(window.innerHeight - popH - 48, sy - 24));
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+    this.els.label.focus();
+    this.els.label.select();
+  }
+
+  close({ commit = true } = {}) {
+    const wasOpen = this.isOpen();
+    if (wasOpen && this.store.runtime.popoverEdge) {
+      this._commitOrRevert(commit);
+    }
+    if (this.store.runtime.popoverEdge !== null) {
+      this.store.setRuntime({ popoverEdge: null });
+    }
+    this._leftIdx = -1;
+    this._rightIdx = -1;
+    this._original = null;
+    this.els.root?.classList.add('hidden');
+    if (wasOpen && this._prevFocus && typeof this._prevFocus.focus === 'function') {
+      this._prevFocus.focus();
+    }
+    this._prevFocus = null;
+  }
+
+  _applyDirection(mode) {
+    const cur = this._readCurrentState();
+    if (!cur) return;
+    let nextAb = cur.ab;
+    let nextBa = cur.ba;
+    const peak = Math.max(cur.ab, cur.ba) || 0.5;
+    const isSym = Math.abs(cur.ab - cur.ba) <= 1e-4;
+
+    if (mode === 'both') {
+      nextAb = peak;
+      nextBa = peak;
+    } else if (mode === 'fwd') {
+      if (!isSym && cur.ba > cur.ab) {
+        nextAb = cur.ba;
+        nextBa = cur.ab;
+      } else if (isSym) {
+        nextAb = peak;
+        nextBa = 0;
+      }
+    } else if (mode === 'rev') {
+      if (!isSym && cur.ab > cur.ba) {
+        nextAb = cur.ba;
+        nextBa = cur.ab;
+      } else if (isSym) {
+        nextAb = 0;
+        nextBa = peak;
+      }
+    }
+
+    this._committed = false;
+    this.store.setEdgePair(this._leftIdx, this._rightIdx, { ab: nextAb, ba: nextBa }, { commit: false });
+    this.els.abInput.value = formatEdgePopoverScore(nextAb);
+    this.els.baInput.value = formatEdgePopoverScore(nextBa);
+    this.sync();
+  }
+
+  _bind() {
+    const e = this.els;
+
+    e.label.addEventListener('input', () => {
+      if (this._leftIdx < 0 || this._rightIdx < 0) return;
+      this._committed = false;
+      this.store.setEdgePair(this._leftIdx, this._rightIdx, { label: e.label.value }, { commit: false });
+    });
+
+    const onScoreInput = (which, inp) => {
+      if (this._leftIdx < 0 || this._rightIdx < 0) return;
+      const val = parseEdgePopoverScore(inp.value);
+      if (val === null) return;
+      this._committed = false;
+      this.store.setEdgePair(
+        this._leftIdx,
+        this._rightIdx,
+        which === 'ab' ? { ab: val } : { ba: val },
+        { commit: false }
+      );
+      this.sync();
+    };
+    e.abInput.addEventListener('input', () => onScoreInput('ab', e.abInput));
+    e.baInput.addEventListener('input', () => onScoreInput('ba', e.baInput));
+
+    e.dirFwd.addEventListener('click', () => this._applyDirection('fwd'));
+    e.dirBoth.addEventListener('click', () => this._applyDirection('both'));
+    e.dirRev.addEventListener('click', () => this._applyDirection('rev'));
+
+    const onFieldKey = ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.close({ commit: true });
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.close({ commit: false });
+      }
+    };
+    e.label.addEventListener('keydown', onFieldKey);
+    e.abInput.addEventListener('keydown', onFieldKey);
+    e.baInput.addEventListener('keydown', onFieldKey);
+
+    e.noticeBtn?.addEventListener('click', () => {
+      const act = e.noticeBtn.dataset.action;
+      if (act === 'clear-dir-filter') {
+        this.store.setFilter('directedLinks', false);
+      } else if (act === 'reset-range') {
+        this.store.setEdgeRange(0, 1, { markDirty: true });
+      }
+      this.sync();
+    });
+
+    e.remove.addEventListener('click', () => {
+      if (this._leftIdx < 0 || this._rightIdx < 0) return;
+      this._committed = true;
+      this.store.setEdgePair(this._leftIdx, this._rightIdx, { ab: 0, ba: 0, label: '' }, { commit: true });
+      this.close({ commit: false });
+    });
+
+    e.close.addEventListener('click', () => this.close({ commit: true }));
+  }
+}
+
 // === chrome.js ===
 // Top/bottom chrome, File & Export menus, Help & Settings strip, whisper line,
 // inline filename rename, drag-and-drop/paste, and OS-aware keyboard shortcuts.
@@ -10898,6 +11533,7 @@ class ChromeController {
 
     this.scrubber = new LinkScrubber(store);
     this.popover = new NodePopover(store);
+    this.edgePopover = new EdgePopover(store);
 
     this._whisperTimer = null;
     this._whisperKey = null;
@@ -11077,6 +11713,9 @@ class ChromeController {
       if (this.store.runtime.popoverNodeIndex === -1 && this.popover.isOpen()) {
         this.popover.close({ commit: false });
       }
+      if (!this.store.runtime.popoverEdge && this.edgePopover.isOpen()) {
+        this.edgePopover.close({ commit: false });
+      }
       return;
     }
 
@@ -11090,10 +11729,14 @@ class ChromeController {
       this.hideWhisper();
       this._setDocumentActionsEnabled(true);
       this.popover.close({ commit: false });
+      this.edgePopover.close({ commit: false });
     }
 
     if (type === 'structure' && this.store.runtime.popoverNodeIndex === -1) {
       this.popover.close({ commit: false });
+    }
+    if (type === 'structure' && !this.store.runtime.popoverEdge) {
+      this.edgePopover.close({ commit: false });
     }
 
     this._syncDocChrome();
@@ -11107,6 +11750,7 @@ class ChromeController {
       this.scrubber.syncHistogram();
     }
     this.popover.sync();
+    this.edgePopover.sync();
   }
 
   _setDocumentActionsEnabled(enabled) {
@@ -11378,11 +12022,18 @@ class ChromeController {
   }
 
   openPopover(idx, sx, sy) {
+    this.edgePopover.close({ commit: true });
     this.popover.open(idx, sx, sy);
+  }
+
+  openEdgePopover(i, j, sx, sy) {
+    this.popover.close({ commit: true });
+    this.edgePopover.open(i, j, sx, sy);
   }
 
   dismissPopups() {
     this.popover.close({ commit: true });
+    this.edgePopover.close({ commit: true });
     this._closeMenus();
   }
 
@@ -11668,6 +12319,7 @@ class ChromeController {
         if (this.canvasCtrl.cancelActiveDrag()) { consume(); return; }
         if (this.dialogs.handleEscape()) { consume(); return; }
         if (this.store.runtime.popoverNodeIndex !== -1) { consume(); this.popover.close({ commit: false }); return; }
+        if (this.store.runtime.popoverEdge) { consume(); this.edgePopover.close({ commit: false }); return; }
         if (
           !e.fileMenu.classList.contains('hidden') ||
           !e.exportMenu.classList.contains('hidden')
@@ -13260,6 +13912,7 @@ function bootApp() {
   const canvasCtrl = new CanvasController(canvas, renderer, store, spotlightBell, {
     getInsets: () => chrome ? chrome.getViewportInsets() : { top: 36, right: 0, bottom: 38, left: 0 },
     onOpenPopover: (idx, x, y) => chrome?.openPopover(idx, x, y),
+    onOpenEdgePopover: (i, j, x, y) => chrome?.openEdgePopover(i, j, x, y),
     onDismissPopups: () => chrome?.dismissPopups(),
   });
 

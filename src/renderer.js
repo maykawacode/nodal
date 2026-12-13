@@ -147,6 +147,23 @@ export function computeFitView(doc, physics, viewport, options = {}) {
   };
 }
 
+function pointToSegmentDistSq(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-6) {
+    const ex = px - ax;
+    const ey = py - ay;
+    return ex * ex + ey * ey;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  const cx = ax + t * dx;
+  const cy = ay + t * dy;
+  const ex = px - cx;
+  const ey = py - cy;
+  return ex * ex + ey * ey;
+}
+
 export class CanvasRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -231,6 +248,82 @@ export class CanvasRenderer {
     return -1;
   }
 
+  /**
+   * Screen-space edge hit-testing along visible rim-to-rim segments.
+   * Respects edge filters, strength range, visibleMask, and showEdges visibility,
+   * preferring focused/highlighted links over background links.
+   */
+  hitTestEdge(sx, sy, doc, physics, runtime = {}) {
+    if (!doc || !physics) return null;
+    const view = doc.view;
+    const { edgeLower, edgeUpper, showEdges } = view;
+    const showDirection = view.showDirection !== false;
+    const visibleMask = runtime.visibleMask || null;
+    const animateIdx = runtime.animateIndex ?? -1;
+    const editorFocusIdx = runtime.editorFocusIndex ?? -1;
+    const editorPairIdx = runtime.editorPairIndex ?? -1;
+    const popEdge = runtime.popoverEdge || null;
+    const isSpotlight = animateIdx >= 0 && animateIdx < doc.nodes.length;
+    const zoom = view.zoom;
+    const offX = this.width * 0.5 + view.xpan;
+    const offY = this.height * 0.5 + view.ypan;
+    const rim = this._rimScratch;
+    const edges = doc.activeEdges || doc.edges;
+
+    let bestEdge = null;
+    let bestFocused = false;
+    let bestDistSq = Infinity;
+
+    for (let k = 0; k < edges.length; k++) {
+      const e = edges[k];
+      if (!edgePassesFilters(doc, e)) continue;
+      const dispScore = getEdgeDisplayScore(e, showDirection);
+      if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
+      if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+
+      const isPair =
+        (editorFocusIdx >= 0 && editorPairIdx >= 0 && (
+          (e.i === editorFocusIdx && e.j === editorPairIdx) ||
+          (e.i === editorPairIdx && e.j === editorFocusIdx)
+        )) ||
+        Boolean(popEdge && (
+          (e.i === popEdge.i && e.j === popEdge.j) ||
+          (e.i === popEdge.j && e.j === popEdge.i)
+        ));
+      const isFocused = isPair || (isSpotlight
+        ? (e.i === animateIdx || e.j === animateIdx)
+        : (doc.nodes[e.i].locked || doc.nodes[e.j].locked));
+
+      if (!showEdges && !isFocused) continue;
+
+      const rA = view.showNodes ? getNodeDiameter(doc.nodes[e.i], view) * 0.5 : 0;
+      const rB = view.showNodes ? getNodeDiameter(doc.nodes[e.j], view) * 0.5 : 0;
+      computeRimSegment(physics.x[e.i], physics.y[e.i], rA, physics.x[e.j], physics.y[e.j], rB, rim);
+      if (rim.span <= 1) continue;
+
+      const sAx = rim.rimAx * zoom + offX;
+      const sAy = rim.rimAy * zoom + offY;
+      const sBx = rim.rimBx * zoom + offX;
+      const sBy = rim.rimBy * zoom + offY;
+
+      const hitTol = Math.max(9, scoreToEdgeWeight(dispScore) * zoom * 0.5 + 5);
+      const dSq = pointToSegmentDistSq(sx, sy, sAx, sAy, sBx, sBy);
+      if (dSq > hitTol * hitTol) continue;
+
+      if (
+        !bestEdge ||
+        (isFocused && !bestFocused) ||
+        (isFocused === bestFocused && dSq < bestDistSq)
+      ) {
+        bestEdge = e;
+        bestFocused = isFocused;
+        bestDistSq = dSq;
+      }
+    }
+
+    return bestEdge;
+  }
+
   measureLabelWidth(text) {
     if (!text) return 0;
     const key = String(text);
@@ -302,6 +395,13 @@ export class CanvasRenderer {
     const animateIdx = runtime.animateIndex ?? -1;
     const editorFocusIdx = runtime.editorFocusIndex ?? -1;
     const editorPairIdx = runtime.editorPairIndex ?? -1;
+    const popEdge = runtime.popoverEdge || null;
+    const hasPopoverEdge = Boolean(
+      popEdge &&
+      popEdge.i >= 0 && popEdge.i < n &&
+      popEdge.j >= 0 && popEdge.j < n &&
+      popEdge.i !== popEdge.j
+    );
     const visibleMask = runtime.visibleMask || null;
 
     const effHoverIdx = hoverNodeIdx !== null ? hoverNodeIdx : rawHoveredIdx;
@@ -340,6 +440,10 @@ export class CanvasRenderer {
       if (rawHoveredIdx >= 0 && rawHoveredIdx < n) this._focusKeep[rawHoveredIdx] = 1;
       if (editorFocusIdx >= 0 && editorFocusIdx < n) this._focusKeep[editorFocusIdx] = 1;
       if (editorPairIdx >= 0 && editorPairIdx < n) this._focusKeep[editorPairIdx] = 1;
+      if (hasPopoverEdge) {
+        this._focusKeep[popEdge.i] = 1;
+        this._focusKeep[popEdge.j] = 1;
+      }
     }
 
     // Committed full-strength link highlights.
@@ -350,20 +454,25 @@ export class CanvasRenderer {
         : (doc.nodes[idx].locked || (isActiveDrag && idx === draggingIdx));
 
     const isPairEdge = (a, b) =>
-      hasPairFocus && (
+      (hasPairFocus && (
         (a === editorFocusIdx && b === editorPairIdx) ||
         (a === editorPairIdx && b === editorFocusIdx)
-      );
+      )) ||
+      (hasPopoverEdge && (
+        (a === popEdge.i && b === popEdge.j) ||
+        (a === popEdge.j && b === popEdge.i)
+      ));
 
-    // Selection border: Spotlight focus, pinned, active hold/drag, or drawer/table selection
+    // Selection border: Spotlight focus, pinned, active hold/drag, edge popover, or drawer/table selection
     const hasSelectedBorder = idx =>
       isSpotlightActive
-        ? (idx === animateIdx || idx === editorFocusIdx || idx === editorPairIdx)
+        ? (idx === animateIdx || idx === editorFocusIdx || idx === editorPairIdx || (hasPopoverEdge && (idx === popEdge.i || idx === popEdge.j)))
         : (
           doc.nodes[idx].locked ||
           (isActiveDrag && idx === draggingIdx) ||
           idx === editorFocusIdx ||
-          idx === editorPairIdx
+          idx === editorPairIdx ||
+          (hasPopoverEdge && (idx === popEdge.i || idx === popEdge.j))
         );
 
     const isMutedNode = idx => effDimMix > 0.005 && !this._focusKeep[idx];

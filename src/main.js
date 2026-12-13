@@ -42,6 +42,7 @@ function bootApp() {
   const canvasCtrl = new CanvasController(canvas, renderer, store, spotlightBell, {
     getInsets: () => chrome ? chrome.getViewportInsets() : { top: 36, right: 0, bottom: 38, left: 0 },
     onOpenPopover: (idx, x, y) => chrome?.openPopover(idx, x, y),
+    onOpenEdgePopover: (i, j, x, y) => chrome?.openEdgePopover(i, j, x, y),
     onDismissPopups: () => chrome?.dismissPopups(),
   });
 

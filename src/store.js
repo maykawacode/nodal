@@ -12,6 +12,7 @@ import {
   setEdgeScore,
   setDirectedEdge,
   mirrorEdgePair,
+  updateEdgePair,
   addNode,
   removeNode,
   renameNode,
@@ -60,6 +61,7 @@ export class WorkspaceStore {
       editorFocusIndex: -1,
       editorPairIndex: -1,
       popoverNodeIndex: -1,
+      popoverEdge: null,
       movedWhilePinned: new Set(),
       visibleMask: null,
     };
@@ -109,6 +111,12 @@ export class WorkspaceStore {
     }
     if (this.runtime.popoverNodeIndex >= 0 && isHidden(this.runtime.popoverNodeIndex)) {
       this.runtime.popoverNodeIndex = -1;
+    }
+    if (this.runtime.popoverEdge) {
+      const pe = this.runtime.popoverEdge;
+      if (isHidden(pe.i) || isHidden(pe.j)) {
+        this.runtime.popoverEdge = null;
+      }
     }
     if (this.runtime.animateIndex >= 0 && isHidden(this.runtime.animateIndex)) {
       if (this.runtime.animating) {
@@ -207,6 +215,7 @@ export class WorkspaceStore {
     this.runtime.editorFocusIndex = -1;
     this.runtime.editorPairIndex = -1;
     this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
     this.runtime.movedWhilePinned.clear();
 
     const hadPositions = nextDoc.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y));
@@ -333,6 +342,30 @@ export class WorkspaceStore {
     return updated;
   }
 
+  /**
+   * Update both directed scores (ab: i->j, ba: j->i) and/or label for pair (i, j).
+   * Pass { commit: false } for live preview inside EdgePopover (no history/dirty
+   * pollution if Escape is pressed), then { commit: true } on confirm.
+   */
+  setEdgePair(i, j, patch = {}, { commit = true } = {}) {
+    if (!this.doc) return null;
+    const prev = getEdgePair(this.doc, i, j);
+    if (!prev) return null;
+    const prevSpringScore = prev.score;
+    const updated = updateEdgePair(this.doc, i, j, patch);
+    if (!updated) return null;
+    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
+      this.physics.updateEdgeScore(i, j, updated.score);
+    }
+    this._recomputeDerived({ pruneRuntime: false });
+    if (commit) {
+      this._markDirty();
+      this._recordHistory();
+    }
+    this._emit('scores', { i, j, score: updated.score, directed: true, commit });
+    return updated;
+  }
+
   addItem(label, position = null) {
     if (!this.doc) throw new Error('No document loaded.');
     this.physics.syncToNodes(this.doc.nodes);
@@ -341,6 +374,7 @@ export class WorkspaceStore {
     this.runtime.draggingIndex = -1;
     this.runtime.hoveredIndex = -1;
     this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
     this._syncPhysicsLocks();
     this._recomputeDerived();
@@ -359,6 +393,7 @@ export class WorkspaceStore {
     this.runtime.editorFocusIndex = -1;
     this.runtime.editorPairIndex = -1;
     this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
     this.runtime.movedWhilePinned.clear();
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
     this._syncPhysicsLocks();
@@ -444,6 +479,7 @@ export class WorkspaceStore {
     this.runtime.animating = false;
     this.runtime.animateIndex = -1;
     this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
     this.runtime.movedWhilePinned.clear();
 
     const solved = this.physics.solveBalancedLayout(this.doc.drawOrder);
@@ -599,8 +635,11 @@ export class WorkspaceStore {
 
   setEdgeRange(edgeLower, edgeUpper, { markDirty = false, live = false } = {}) {
     if (!this.doc) return;
-    const lo = Number.isFinite(edgeLower) ? Math.max(0, Math.min(1, edgeLower)) : 0;
-    const hi = Number.isFinite(edgeUpper) ? Math.max(lo, Math.min(1, edgeUpper)) : 1;
+    let lo = Number.isFinite(edgeLower) ? Math.max(0, Math.min(1, edgeLower)) : 0;
+    let hi = Number.isFinite(edgeUpper) ? Math.max(lo, Math.min(1, edgeUpper)) : 1;
+    // Snap near-boundary floats to exact 0 / 1 so a UI readout of "0.00" or "1.00" never drops boundary links
+    if (lo < 0.005) lo = 0;
+    if (hi > 0.995) hi = 1;
     this.doc.view.edgeLower = lo;
     this.doc.view.edgeUpper = hi;
     if (live) {
@@ -680,6 +719,7 @@ export class WorkspaceStore {
     this.runtime.editorFocusIndex = -1;
     this.runtime.editorPairIndex = -1;
     this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
     this.runtime.movedWhilePinned.clear();
 
     const initialAlpha = entry.settled ? 0 : 1.0;

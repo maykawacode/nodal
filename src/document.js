@@ -749,6 +749,43 @@ export function mirrorEdgePair(doc, from, to) {
 }
 
 /**
+ * Atomically update both directed scores (ab: min->max, ba: max->min) and/or the
+ * singular relationship label of pair (i, j). Used by the inline EdgePopover for
+ * live preview, Escape revert, direction flips, and link removal.
+ */
+export function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
+  const edge = getEdgePair(doc, i, j);
+  if (!edge) return null;
+
+  const clampScore = raw => (Number.isFinite(Number(raw))
+    ? Math.max(0, Math.min(1, Math.round(Number(raw) * 1000) / 1000))
+    : 0);
+
+  if (!Number.isFinite(edge.ab)) edge.ab = edge.score;
+  if (!Number.isFinite(edge.ba)) edge.ba = edge.score;
+  if (typeof edge.label !== 'string') edge.label = '';
+
+  const flipped = i > j;
+  if (ab !== undefined) {
+    if (flipped) edge.ba = clampScore(ab);
+    else edge.ab = clampScore(ab);
+  }
+  if (ba !== undefined) {
+    if (flipped) edge.ab = clampScore(ba);
+    else edge.ba = clampScore(ba);
+  }
+  if (label !== undefined) {
+    edge.label = cleanEdgeLabel(label);
+  }
+
+  edge.score = resolvePairScore(edge.ab, edge.ba, doc.symmetryMode || 'average');
+  doc.rawMatrix = null;
+  doc.isAsymmetric = doc.edges.some(ed => Math.abs((ed.ab ?? ed.score) - (ed.ba ?? ed.score)) > 1e-4);
+  computeGraphMetrics(doc);
+  return edge;
+}
+
+/**
  * Generate the next unused node id (n0, n1, ...) so deletions never cause id collisions.
  */
 function nextNodeId(nodes) {
