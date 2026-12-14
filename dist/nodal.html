@@ -4014,6 +4014,13 @@ function cleanEdgeLabel(raw) {
   return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 96);
 }
 
+function clampEdgeScore(raw) {
+  const num = Number(raw);
+  return Number.isFinite(num)
+    ? Math.max(0, Math.min(1, Math.round(num * 1000) / 1000))
+    : 0;
+}
+
 /**
  * Compute the canonical O(1) index of unordered pair (i, j) in an n-node
  * upper-triangle edge array. Returns -1 for invalid or diagonal indices.
@@ -4582,16 +4589,14 @@ function setEdgeScore(doc, i, j, score) {
   const edge = getEdgePair(doc, i, j);
   if (!edge) return 0;
 
-  const clamped = Number.isFinite(Number(score))
-    ? Math.max(0, Math.min(1, Math.round(Number(score) * 1000) / 1000))
-    : 0;
+  const clamped = clampEdgeScore(score);
 
   edge.ab = clamped;
   edge.ba = clamped;
   edge.score = clamped;
   doc.rawMatrix = null;
-  doc.isAsymmetric = doc.edges.some(ed => Math.abs((ed.ab ?? ed.score) - (ed.ba ?? ed.score)) > 1e-4);
   computeGraphMetrics(doc);
+  doc.isAsymmetric = doc.hasDirectionalEdges;
   return clamped;
 }
 
@@ -4617,9 +4622,7 @@ function setDirectedEdge(
   let nextScore = isForward ? edge.ab : edge.ba;
 
   if (score !== undefined) {
-    nextScore = Number.isFinite(Number(score))
-      ? Math.max(0, Math.min(1, Math.round(Number(score) * 1000) / 1000))
-      : 0;
+    nextScore = clampEdgeScore(score);
   }
 
   if (label !== undefined) {
@@ -4641,8 +4644,8 @@ function setDirectedEdge(
 
   edge.score = resolvePairScore(edge.ab, edge.ba, doc.symmetryMode || 'average');
   doc.rawMatrix = null;
-  doc.isAsymmetric = doc.edges.some(ed => Math.abs((ed.ab ?? ed.score) - (ed.ba ?? ed.score)) > 1e-4);
   computeGraphMetrics(doc);
+  doc.isAsymmetric = doc.hasDirectionalEdges;
   return edge;
 }
 
@@ -4665,22 +4668,18 @@ function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
   const edge = getEdgePair(doc, i, j);
   if (!edge) return null;
 
-  const clampScore = raw => (Number.isFinite(Number(raw))
-    ? Math.max(0, Math.min(1, Math.round(Number(raw) * 1000) / 1000))
-    : 0);
-
   if (!Number.isFinite(edge.ab)) edge.ab = edge.score;
   if (!Number.isFinite(edge.ba)) edge.ba = edge.score;
   if (typeof edge.label !== 'string') edge.label = '';
 
   const flipped = i > j;
   if (ab !== undefined) {
-    if (flipped) edge.ba = clampScore(ab);
-    else edge.ab = clampScore(ab);
+    if (flipped) edge.ba = clampEdgeScore(ab);
+    else edge.ab = clampEdgeScore(ab);
   }
   if (ba !== undefined) {
-    if (flipped) edge.ab = clampScore(ba);
-    else edge.ba = clampScore(ba);
+    if (flipped) edge.ab = clampEdgeScore(ba);
+    else edge.ba = clampEdgeScore(ba);
   }
   if (label !== undefined) {
     edge.label = cleanEdgeLabel(label);
@@ -4688,8 +4687,8 @@ function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
 
   edge.score = resolvePairScore(edge.ab, edge.ba, doc.symmetryMode || 'average');
   doc.rawMatrix = null;
-  doc.isAsymmetric = doc.edges.some(ed => Math.abs((ed.ab ?? ed.score) - (ed.ba ?? ed.score)) > 1e-4);
   computeGraphMetrics(doc);
+  doc.isAsymmetric = doc.hasDirectionalEdges;
   return edge;
 }
 
@@ -4760,8 +4759,8 @@ function addNode(doc, label, position = null) {
 
   doc.edges = edges;
   doc.rawMatrix = null;
-  doc.isAsymmetric = edges.some(ed => Math.abs(ed.ab - ed.ba) > 1e-4);
   computeGraphMetrics(doc);
+  doc.isAsymmetric = doc.hasDirectionalEdges;
   return newIdx;
 }
 
@@ -4813,8 +4812,8 @@ function removeNode(doc, index) {
 
   doc.edges = edges;
   doc.rawMatrix = null;
-  doc.isAsymmetric = edges.some(ed => Math.abs(ed.ab - ed.ba) > 1e-4);
   computeGraphMetrics(doc);
+  doc.isAsymmetric = doc.hasDirectionalEdges;
   return doc;
 }
 
@@ -5646,6 +5645,24 @@ class WorkspaceStore {
     }
   }
 
+  _resetTransientRuntime({ keepSpotlight = false, keepEditor = false, keepMoved = false } = {}) {
+    this.runtime.draggingIndex = -1;
+    this.runtime.hoveredIndex = -1;
+    this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
+    if (!keepSpotlight) {
+      this.runtime.animating = false;
+      this.runtime.animateIndex = -1;
+    }
+    if (!keepEditor) {
+      this.runtime.editorFocusIndex = -1;
+      this.runtime.editorPairIndex = -1;
+    }
+    if (!keepMoved) {
+      this.runtime.movedWhilePinned.clear();
+    }
+  }
+
   _syncPhysicsLocks() {
     if (!this.doc) return;
     for (let i = 0; i < this.doc.nodes.length; i++) {
@@ -5774,16 +5791,7 @@ class WorkspaceStore {
     this.fileName = fileName || nextDoc.sourceFileName || 'Untitled';
     this.doc.sourceFileName = this.fileName;
     this.query = '';
-
-    this.runtime.draggingIndex = -1;
-    this.runtime.hoveredIndex = -1;
-    this.runtime.animating = false;
-    this.runtime.animateIndex = -1;
-    this.runtime.editorFocusIndex = -1;
-    this.runtime.editorPairIndex = -1;
-    this.runtime.popoverNodeIndex = -1;
-    this.runtime.popoverEdge = null;
-    this.runtime.movedWhilePinned.clear();
+    this._resetTransientRuntime();
 
     const hadPositions = nextDoc.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y));
     const initialAlpha = hadPositions && !warmStart ? 0 : 1.0;
@@ -5938,10 +5946,7 @@ class WorkspaceStore {
     this.physics.syncToNodes(this.doc.nodes);
     const pos = position || this.getSpawnPosition();
     const newIdx = addNode(this.doc, label, pos);
-    this.runtime.draggingIndex = -1;
-    this.runtime.hoveredIndex = -1;
-    this.runtime.popoverNodeIndex = -1;
-    this.runtime.popoverEdge = null;
+    this._resetTransientRuntime({ keepSpotlight: true, keepEditor: true, keepMoved: true });
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
     this._syncPhysicsLocks();
     this._recomputeDerived();
@@ -5955,13 +5960,7 @@ class WorkspaceStore {
     if (!this.doc) throw new Error('No document loaded.');
     this.physics.syncToNodes(this.doc.nodes);
     removeNode(this.doc, index);
-    this.runtime.draggingIndex = -1;
-    this.runtime.hoveredIndex = -1;
-    this.runtime.editorFocusIndex = -1;
-    this.runtime.editorPairIndex = -1;
-    this.runtime.popoverNodeIndex = -1;
-    this.runtime.popoverEdge = null;
-    this.runtime.movedWhilePinned.clear();
+    this._resetTransientRuntime();
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
     this._syncPhysicsLocks();
     this._recomputeDerived();
@@ -6041,13 +6040,7 @@ class WorkspaceStore {
 
     // Clear all pins and transient focus states
     for (const n of this.doc.nodes) n.locked = false;
-    this.runtime.draggingIndex = -1;
-    this.runtime.hoveredIndex = -1;
-    this.runtime.animating = false;
-    this.runtime.animateIndex = -1;
-    this.runtime.popoverNodeIndex = -1;
-    this.runtime.popoverEdge = null;
-    this.runtime.movedWhilePinned.clear();
+    this._resetTransientRuntime();
 
     const solved = this.physics.solveBalancedLayout(this.doc.drawOrder);
     const n = this.physics.n;
@@ -6280,14 +6273,7 @@ class WorkspaceStore {
     const restored = deserializeDocument(entry.json, this.fileName);
     restored.view = preservedView;
     this.doc = restored;
-
-    this.runtime.draggingIndex = -1;
-    this.runtime.hoveredIndex = -1;
-    this.runtime.editorFocusIndex = -1;
-    this.runtime.editorPairIndex = -1;
-    this.runtime.popoverNodeIndex = -1;
-    this.runtime.popoverEdge = null;
-    this.runtime.movedWhilePinned.clear();
+    this._resetTransientRuntime();
 
     const initialAlpha = entry.settled ? 0 : 1.0;
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha });
@@ -6690,7 +6676,6 @@ function computeFitView(doc, physics, viewport, options = {}) {
   const uniformSize = Boolean(view.uniformSize);
   const minSize = Number.isFinite(view.minNodeSize) ? view.minNodeSize : PHYSICS_DEFAULTS.minNodeSize;
   const minR = minSize * 0.5;
-  const labelHalfH = showLabels ? 8 : 0;
 
   const items = visible.map(idx => {
     const node = doc.nodes[idx];
@@ -6858,13 +6843,6 @@ class CanvasRenderer {
     return {
       x: (sx - this.width * 0.5 - view.xpan) / view.zoom,
       y: (sy - this.height * 0.5 - view.ypan) / view.zoom,
-    };
-  }
-
-  worldToScreen(wx, wy, view) {
-    return {
-      x: wx * view.zoom + this.width * 0.5 + view.xpan,
-      y: wy * view.zoom + this.height * 0.5 + view.ypan,
     };
   }
 
@@ -9933,7 +9911,6 @@ class InspectorPanel {
     const n = doc.nodes.length;
     const isTwilight = Boolean(doc.view.twilight);
     const dirOn = this._isDirectionalView(doc);
-    const { edgeLower, edgeUpper } = doc.view;
     const canDelete = n > 2 && (showScores || n <= APP_CONFIG.maxInlineEditorItems);
     const canAdd = n < APP_CONFIG.maxInlineEditorItems && !model.query;
 
@@ -10060,28 +10037,9 @@ class InspectorPanel {
               td.className = 'matrix-cell matrix-diag';
               td.textContent = '—';
             } else {
-              const pair = getEdgePair(doc, i, j);
-              const score = this._getCellDisplayScore(doc, i, j);
-              const lbl = getDirectedEdgeLabel(doc, i, j);
-              const passesFilter = pair ? edgePassesFilters(doc, pair) : true;
-              const inRange = passesFilter && score > 0 && score >= edgeLower && score <= edgeUpper;
-              const isLinkedToPinned = inRange && (isPinned || model.pinnedSet.has(j));
-              const isLower = !dirOn && i > j;
-              const isSelected = Boolean(this._selectedCell && this._selectedCell.r === i && this._selectedCell.c === j);
-
-              td.className = 'matrix-cell'
-                + (isLower ? ' matrix-lower' : '')
-                + (isLinkedToPinned ? ' is-cell-related' : '')
-                + (isSelected ? ' is-cell-selected' : '')
-                + (lbl ? ' has-edge-label' : '')
-                + (score > 0 && !inRange ? ' is-out-of-range' : '');
+              td.className = 'matrix-cell';
               td.dataset.r = String(i);
               td.dataset.c = String(j);
-              const arrow = dirOn ? '→' : '—';
-              td.title = lbl
-                ? `${node.label} ${arrow} ${doc.nodes[j].label}: ${lbl}`
-                : `${node.label} ${arrow} ${doc.nodes[j].label}`;
-              td.style.background = scoreTintBackground(score, isTwilight, inRange);
 
               const inp = document.createElement('input');
               inp.className = 'matrix-input';
@@ -10089,13 +10047,13 @@ class InspectorPanel {
               inp.inputMode = 'decimal';
               inp.placeholder = '·';
               inp.maxLength = 6;
-              inp.value = formatMatrixScore(score);
               inp.dataset.r = String(i);
               inp.dataset.c = String(j);
               inp.setAttribute('aria-label', `${node.label} to ${doc.nodes[j].label}`);
 
               td.appendChild(inp);
               this._cellRefs.set(`${i}:${j}`, { td, inp });
+              this._patchCell(i, j, doc, model, isTwilight);
             }
             tr.appendChild(td);
           }
@@ -11342,10 +11300,14 @@ class EdgePopover {
       const showDir = doc.view.showDirection !== false;
       const dispScore = pair ? getEdgeDisplayScore(pair, showDir) : 0;
       const { edgeLower, edgeUpper } = doc.view;
-      if (pair && dispScore > 0 && !edgePassesFilters(doc, pair)) {
-        e.noticeText.textContent = 'Hidden by "Show Directed only"';
+      const blockingFilter = pair && dispScore > 0
+        ? GRAPH_FILTERS.find(f => f.scope === 'edge' && doc.view?.filters?.[f.id] && f.matchEdge && !f.matchEdge(pair, doc))
+        : null;
+      if (blockingFilter) {
+        e.noticeText.textContent = `Hidden by "${blockingFilter.label}"`;
         e.noticeBtn.textContent = 'Turn off';
-        e.noticeBtn.dataset.action = 'clear-dir-filter';
+        e.noticeBtn.dataset.action = 'clear-edge-filter';
+        e.noticeBtn.dataset.filterId = blockingFilter.id;
         e.notice.classList.remove('hidden');
       } else if (pair && dispScore > 0 && (dispScore < edgeLower || dispScore > edgeUpper)) {
         e.noticeText.textContent = `Outside Link strength (${edgeLower.toFixed(2)}–${edgeUpper.toFixed(2)})`;
@@ -11538,8 +11500,8 @@ class EdgePopover {
 
     e.noticeBtn?.addEventListener('click', () => {
       const act = e.noticeBtn.dataset.action;
-      if (act === 'clear-dir-filter') {
-        this.store.setFilter('directedLinks', false);
+      if (act === 'clear-edge-filter' && e.noticeBtn.dataset.filterId) {
+        this.store.setFilter(e.noticeBtn.dataset.filterId, false);
       } else if (act === 'reset-range') {
         this.store.setEdgeRange(0, 1, { markDirty: true });
       }

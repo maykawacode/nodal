@@ -930,7 +930,6 @@ export class InspectorPanel {
     const n = doc.nodes.length;
     const isTwilight = Boolean(doc.view.twilight);
     const dirOn = this._isDirectionalView(doc);
-    const { edgeLower, edgeUpper } = doc.view;
     const canDelete = n > 2 && (showScores || n <= APP_CONFIG.maxInlineEditorItems);
     const canAdd = n < APP_CONFIG.maxInlineEditorItems && !model.query;
 
@@ -1057,28 +1056,9 @@ export class InspectorPanel {
               td.className = 'matrix-cell matrix-diag';
               td.textContent = '—';
             } else {
-              const pair = getEdgePair(doc, i, j);
-              const score = this._getCellDisplayScore(doc, i, j);
-              const lbl = getDirectedEdgeLabel(doc, i, j);
-              const passesFilter = pair ? edgePassesFilters(doc, pair) : true;
-              const inRange = passesFilter && score > 0 && score >= edgeLower && score <= edgeUpper;
-              const isLinkedToPinned = inRange && (isPinned || model.pinnedSet.has(j));
-              const isLower = !dirOn && i > j;
-              const isSelected = Boolean(this._selectedCell && this._selectedCell.r === i && this._selectedCell.c === j);
-
-              td.className = 'matrix-cell'
-                + (isLower ? ' matrix-lower' : '')
-                + (isLinkedToPinned ? ' is-cell-related' : '')
-                + (isSelected ? ' is-cell-selected' : '')
-                + (lbl ? ' has-edge-label' : '')
-                + (score > 0 && !inRange ? ' is-out-of-range' : '');
+              td.className = 'matrix-cell';
               td.dataset.r = String(i);
               td.dataset.c = String(j);
-              const arrow = dirOn ? '→' : '—';
-              td.title = lbl
-                ? `${node.label} ${arrow} ${doc.nodes[j].label}: ${lbl}`
-                : `${node.label} ${arrow} ${doc.nodes[j].label}`;
-              td.style.background = scoreTintBackground(score, isTwilight, inRange);
 
               const inp = document.createElement('input');
               inp.className = 'matrix-input';
@@ -1086,13 +1066,13 @@ export class InspectorPanel {
               inp.inputMode = 'decimal';
               inp.placeholder = '·';
               inp.maxLength = 6;
-              inp.value = formatMatrixScore(score);
               inp.dataset.r = String(i);
               inp.dataset.c = String(j);
               inp.setAttribute('aria-label', `${node.label} to ${doc.nodes[j].label}`);
 
               td.appendChild(inp);
               this._cellRefs.set(`${i}:${j}`, { td, inp });
+              this._patchCell(i, j, doc, model, isTwilight);
             }
             tr.appendChild(td);
           }

@@ -79,6 +79,24 @@ export class WorkspaceStore {
     }
   }
 
+  _resetTransientRuntime({ keepSpotlight = false, keepEditor = false, keepMoved = false } = {}) {
+    this.runtime.draggingIndex = -1;
+    this.runtime.hoveredIndex = -1;
+    this.runtime.popoverNodeIndex = -1;
+    this.runtime.popoverEdge = null;
+    if (!keepSpotlight) {
+      this.runtime.animating = false;
+      this.runtime.animateIndex = -1;
+    }
+    if (!keepEditor) {
+      this.runtime.editorFocusIndex = -1;
+      this.runtime.editorPairIndex = -1;
+    }
+    if (!keepMoved) {
+      this.runtime.movedWhilePinned.clear();
+    }
+  }
+
   _syncPhysicsLocks() {
     if (!this.doc) return;
     for (let i = 0; i < this.doc.nodes.length; i++) {
@@ -207,16 +225,7 @@ export class WorkspaceStore {
     this.fileName = fileName || nextDoc.sourceFileName || 'Untitled';
     this.doc.sourceFileName = this.fileName;
     this.query = '';
-
-    this.runtime.draggingIndex = -1;
-    this.runtime.hoveredIndex = -1;
-    this.runtime.animating = false;
-    this.runtime.animateIndex = -1;
-    this.runtime.editorFocusIndex = -1;
-    this.runtime.editorPairIndex = -1;
-    this.runtime.popoverNodeIndex = -1;
-    this.runtime.popoverEdge = null;
-    this.runtime.movedWhilePinned.clear();
+    this._resetTransientRuntime();
 
     const hadPositions = nextDoc.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y));
     const initialAlpha = hadPositions && !warmStart ? 0 : 1.0;
@@ -371,10 +380,7 @@ export class WorkspaceStore {
     this.physics.syncToNodes(this.doc.nodes);
     const pos = position || this.getSpawnPosition();
     const newIdx = addNode(this.doc, label, pos);
-    this.runtime.draggingIndex = -1;
-    this.runtime.hoveredIndex = -1;
-    this.runtime.popoverNodeIndex = -1;
-    this.runtime.popoverEdge = null;
+    this._resetTransientRuntime({ keepSpotlight: true, keepEditor: true, keepMoved: true });
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
     this._syncPhysicsLocks();
     this._recomputeDerived();
@@ -388,13 +394,7 @@ export class WorkspaceStore {
     if (!this.doc) throw new Error('No document loaded.');
     this.physics.syncToNodes(this.doc.nodes);
     removeNode(this.doc, index);
-    this.runtime.draggingIndex = -1;
-    this.runtime.hoveredIndex = -1;
-    this.runtime.editorFocusIndex = -1;
-    this.runtime.editorPairIndex = -1;
-    this.runtime.popoverNodeIndex = -1;
-    this.runtime.popoverEdge = null;
-    this.runtime.movedWhilePinned.clear();
+    this._resetTransientRuntime();
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha: 1.0 });
     this._syncPhysicsLocks();
     this._recomputeDerived();
@@ -474,13 +474,7 @@ export class WorkspaceStore {
 
     // Clear all pins and transient focus states
     for (const n of this.doc.nodes) n.locked = false;
-    this.runtime.draggingIndex = -1;
-    this.runtime.hoveredIndex = -1;
-    this.runtime.animating = false;
-    this.runtime.animateIndex = -1;
-    this.runtime.popoverNodeIndex = -1;
-    this.runtime.popoverEdge = null;
-    this.runtime.movedWhilePinned.clear();
+    this._resetTransientRuntime();
 
     const solved = this.physics.solveBalancedLayout(this.doc.drawOrder);
     const n = this.physics.n;
@@ -713,14 +707,7 @@ export class WorkspaceStore {
     const restored = deserializeDocument(entry.json, this.fileName);
     restored.view = preservedView;
     this.doc = restored;
-
-    this.runtime.draggingIndex = -1;
-    this.runtime.hoveredIndex = -1;
-    this.runtime.editorFocusIndex = -1;
-    this.runtime.editorPairIndex = -1;
-    this.runtime.popoverNodeIndex = -1;
-    this.runtime.popoverEdge = null;
-    this.runtime.movedWhilePinned.clear();
+    this._resetTransientRuntime();
 
     const initialAlpha = entry.settled ? 0 : 1.0;
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha });

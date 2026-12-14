@@ -68,7 +68,6 @@ export function computeFitView(doc, physics, viewport, options = {}) {
   const uniformSize = Boolean(view.uniformSize);
   const minSize = Number.isFinite(view.minNodeSize) ? view.minNodeSize : PHYSICS_DEFAULTS.minNodeSize;
   const minR = minSize * 0.5;
-  const labelHalfH = showLabels ? 8 : 0;
 
   const items = visible.map(idx => {
     const node = doc.nodes[idx];
@@ -236,13 +235,6 @@ export class CanvasRenderer {
     return {
       x: (sx - this.width * 0.5 - view.xpan) / view.zoom,
       y: (sy - this.height * 0.5 - view.ypan) / view.zoom,
-    };
-  }
-
-  worldToScreen(wx, wy, view) {
-    return {
-      x: wx * view.zoom + this.width * 0.5 + view.xpan,
-      y: wy * view.zoom + this.height * 0.5 + view.ypan,
     };
   }
 

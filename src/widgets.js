@@ -5,7 +5,7 @@
 
 import { NODE_COLOR_SWATCHES } from './config.js';
 import { computeEdgeHistogram, getDirectedEdgeScore, getDirectedEdgeLabel, getEdgePair } from './document.js';
-import { edgePassesFilters, getEdgeDisplayScore } from './visuals.js';
+import { GRAPH_FILTERS, getEdgeDisplayScore } from './visuals.js';
 
 const SCRUBBER_HIST_BINS = 16;
 
@@ -469,10 +469,14 @@ export class EdgePopover {
       const showDir = doc.view.showDirection !== false;
       const dispScore = pair ? getEdgeDisplayScore(pair, showDir) : 0;
       const { edgeLower, edgeUpper } = doc.view;
-      if (pair && dispScore > 0 && !edgePassesFilters(doc, pair)) {
-        e.noticeText.textContent = 'Hidden by "Show Directed only"';
+      const blockingFilter = pair && dispScore > 0
+        ? GRAPH_FILTERS.find(f => f.scope === 'edge' && doc.view?.filters?.[f.id] && f.matchEdge && !f.matchEdge(pair, doc))
+        : null;
+      if (blockingFilter) {
+        e.noticeText.textContent = `Hidden by "${blockingFilter.label}"`;
         e.noticeBtn.textContent = 'Turn off';
-        e.noticeBtn.dataset.action = 'clear-dir-filter';
+        e.noticeBtn.dataset.action = 'clear-edge-filter';
+        e.noticeBtn.dataset.filterId = blockingFilter.id;
         e.notice.classList.remove('hidden');
       } else if (pair && dispScore > 0 && (dispScore < edgeLower || dispScore > edgeUpper)) {
         e.noticeText.textContent = `Outside Link strength (${edgeLower.toFixed(2)}–${edgeUpper.toFixed(2)})`;
@@ -665,8 +669,8 @@ export class EdgePopover {
 
     e.noticeBtn?.addEventListener('click', () => {
       const act = e.noticeBtn.dataset.action;
-      if (act === 'clear-dir-filter') {
-        this.store.setFilter('directedLinks', false);
+      if (act === 'clear-edge-filter' && e.noticeBtn.dataset.filterId) {
+        this.store.setFilter(e.noticeBtn.dataset.filterId, false);
       } else if (act === 'reset-range') {
         this.store.setEdgeRange(0, 1, { markDirty: true });
       }
