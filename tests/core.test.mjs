@@ -23,12 +23,13 @@ import {
   computeLabelFontPx,
 } from '../src/visuals.js';
 import { parseMatrixText, serializeMatrixToCsv, isEdgeListGrid } from '../src/csv.js';
+import { normalizeViewState, computeVisibleMask, buildInspectorModel, computeEdgeHistogram } from '../src/graph.js';
+import { serializeDocument, deserializeDocument } from '../src/project-codec.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
 import {
   createDocumentFromMatrixText,
   createDocumentFromMatrixGrid,
   createBlankDocument,
-  normalizeViewState,
   upperTriangleIndex,
   getEdgePair,
   getEdgeScore,
@@ -42,11 +43,6 @@ import {
   renameNode,
   setNodeColor,
   applySymmetryMode,
-  serializeDocument,
-  deserializeDocument,
-  computeVisibleMask,
-  buildInspectorModel,
-  computeEdgeHistogram,
 } from '../src/document.js';
 import {
   suggestProjectFilename,
@@ -62,7 +58,6 @@ import {
 } from '../src/xlsx.js';
 import { HistoryStack } from '../src/history.js';
 import { SessionController } from '../src/session.js';
-import { InspectorPanel } from '../src/inspector.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString, computeFigureFrame } from '../src/exporter.js';
@@ -73,7 +68,7 @@ import {
   isPointerInOpenCanvas,
   nextSpotlightTourStep,
 } from '../src/canvas-controller.js';
-import { sanitizeMatrixScoreInput } from '../src/inspector.js';
+import { ScoreEditor, sanitizeMatrixScoreInput } from '../src/score-editor.js';
 import {
   STARTER_DATASET_CSV,
   STARTER_DATASET_NAME,
@@ -1683,10 +1678,9 @@ test('leaving a rounded cell or editing its label in Simple view preserves direc
   store.loadDocument(createBlankDocument(), 'test.nodal');
   store.setEdgePair(0, 1, { ab: 0.8, ba: 0.201 });
   store.setView({ showDirection: false });
-  const panel = Object.create(InspectorPanel.prototype);
   const els = { tableWrap: events(), search: events(), formulaBar: events(), formulaLabel: events() };
-  Object.assign(panel, { store, els, _selectedCell: { r: 0, c: 1 } });
-  panel._bindEvents();
+  const editor = new ScoreEditor(store, els, new Map());
+  editor.selected = { r: 0, c: 1 };
   const input = { value: '0.501', dataset: { r: '0', c: '1' } };
   els.tableWrap.focusout({ target: { closest: () => input } });
   assert.equal(getDirectedEdgeScore(store.doc, 1, 0), 0.201);
@@ -1714,4 +1708,26 @@ test('Excel preserves both scores and project snapshots preserve labels on inact
 test('rectangular matrices do not silently lose rows or columns', () => {
   assert.throws(() => parseMatrixText('q,X,Y,Z,W\nA,0,1,1,0\nB,1,0,0,1'), /square/);
   assert.throws(() => parseMatrixText('q,X,Y\nA,0,1\nB,1,0\nC,0,1'), /square/);
+});
+
+test('label edits reuse metrics and leave springs and filters alone', () => {
+  const store = new WorkspaceStore(new VerletEngine());
+  const doc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV);
+  store.loadDocument(deserializeDocument(serializeDocument(doc)), 'example.nodal', { warmStart: false });
+  const edge = store.doc.activeEdges[0];
+  const { i, j } = edge;
+  const { activeEdges, drawOrder } = store.doc;
+  const model = store.model;
+  store.setEdgePair(i, j, { label: 'preview' }, { commit: false });
+  assert.ok(store.displayDoc.activeEdges.some(e => e.label === 'preview'));
+  store.cancelPreview();
+  store.setRelationshipLabel(i, j, 'committed');
+  assert.equal(edge.label, 'committed');
+  assert.equal(store.doc.activeEdges, activeEdges);
+  assert.equal(store.doc.drawOrder, drawOrder);
+  assert.equal(store.model, model);
+  assert.ok(store.physics.isSleeping());
+  const version = store.editVersion;
+  store.setRelationshipLabel(i, j, 'committed');
+  assert.equal(store.editVersion, version);
 });

@@ -5,7 +5,7 @@
 
 import { APP_CONFIG } from './config.js';
 import { VerletEngine } from './physics.js';
-import { deserializeDocument } from './document.js';
+import { deserializeDocument } from './project-codec.js';
 import { WorkspaceStore } from './store.js';
 import { writeRecoverySnapshot, readRecoverySnapshot } from './file-io.js';
 import { CanvasRenderer } from './renderer.js';

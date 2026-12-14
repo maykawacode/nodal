@@ -7,71 +7,9 @@
 //   on single-score edits for snappy typing and smooth scrubber dragging.
 
 import { APP_CONFIG } from './config.js';
-import { getEdgePair, getEdgeScore, getDirectedEdgeScore, getDirectedEdgeLabel } from './document.js';
+import { ScoreEditor, formatMatrixScore, cellScore } from './score-editor.js';
+import { getEdgePair, getDirectedEdgeLabel } from './document.js';
 import { edgePassesFilters, getNodeHex } from './visuals.js';
-
-/**
- * Constrain raw score input text to valid numeric input in [0, 1] (up to 3 decimals).
- * Returns { text, score, valid, clamped }.
- */
-export function sanitizeMatrixScoreInput(raw) {
-  const original = String(raw ?? '');
-  let cleaned = '';
-  let seenDot = false;
-  let valid = true;
-
-  for (let idx = 0; idx < original.length; idx++) {
-    const ch = original[idx];
-    if (ch >= '0' && ch <= '9') {
-      cleaned += ch;
-    } else if (ch === '.' && !seenDot) {
-      seenDot = true;
-      cleaned += '.';
-    } else {
-      valid = false;
-    }
-  }
-
-  if (cleaned === '') {
-    return { text: '', score: 0, valid, clamped: false };
-  }
-
-  if (cleaned.length > 1 && cleaned[0] === '0' && cleaned[1] !== '.') {
-    cleaned = cleaned.replace(/^0+/, '') || '0';
-  }
-
-  if (cleaned === '.') {
-    return { text: '.', score: null, valid, clamped: false };
-  }
-
-  const dotIdx = cleaned.indexOf('.');
-  if (dotIdx !== -1 && cleaned.length - dotIdx - 1 > 3) {
-    cleaned = cleaned.slice(0, dotIdx + 4);
-    valid = false;
-  }
-
-  const num = Number(cleaned);
-  if (!Number.isFinite(num)) {
-    return { text: '', score: 0, valid: false, clamped: false };
-  }
-
-  if (num > 1) {
-    return { text: '1', score: 1, valid: false, clamped: true };
-  }
-
-  return {
-    text: cleaned,
-    score: Math.max(0, Math.min(1, Math.round(num * 1000) / 1000)),
-    valid,
-    clamped: false,
-  };
-}
-
-function formatMatrixScore(score) {
-  if (!score || score <= 0) return '';
-  if (score >= 1) return '1';
-  return Number(score.toFixed(3)).toString();
-}
 
 function scoreTintBackground(score, isTwilight, inRange) {
   if (!score || score <= 0 || !inRange) return '';
@@ -109,7 +47,6 @@ export class InspectorPanel {
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
     this._activeRowIdx = -1;
-    this._selectedCell = null;     // { r, c } | null
     this._cornerLabelEl = null;
     this._patchRafId = null;
 
@@ -127,6 +64,7 @@ export class InspectorPanel {
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
 
+    this.editor = new ScoreEditor(store, this.els, this._cellRefs, this.onWhisper);
     this._bindEvents();
     this.store.subscribe(ev => this._onStoreEvent(ev));
   }
@@ -145,7 +83,7 @@ export class InspectorPanel {
     }
 
     if (type === 'load') {
-      this._selectedCell = null;
+      this.editor.selected = null;
       this.els.search.value = this.store.query;
       this.render({ forceRebuild: true });
       return;
@@ -155,7 +93,7 @@ export class InspectorPanel {
       this._syncLayoutClasses();
       if (!this.store.ui.sidebarOpen) {
         this.onClearWhisper('score-cap');
-        this._syncFormulaBar();
+        this.editor.syncFormulaBar();
         return;
       }
       this.render({ forceRebuild: this._domStale || ('scoresOpen' in (detail || {})) });
@@ -163,7 +101,7 @@ export class InspectorPanel {
     }
 
     if (type === 'structure' || type === 'filter') {
-      if (type === 'structure') this._selectedCell = null;
+      if (type === 'structure') this.editor.selected = null;
       if (this.els.search.value !== this.store.query) {
         this.els.search.value = this.store.query;
       }
@@ -351,329 +289,10 @@ export class InspectorPanel {
     });
 
     wrap.addEventListener('mouseleave', () => {
-      if (this._selectedCell && this.els.formulaBar?.contains(document.activeElement)) return;
+      if (this.editor.selected && this.els.formulaBar?.contains(document.activeElement)) return;
       this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
     });
 
-    wrap.addEventListener('focusin', ev => {
-      const inp = ev.target.closest('.matrix-input');
-      if (!inp) return;
-      inp.select();
-      this._selectCell(Number(inp.dataset.r), Number(inp.dataset.c));
-    });
-
-    wrap.addEventListener('focusout', ev => {
-      const inp = ev.target.closest('.matrix-input');
-      if (!inp) return;
-      const doc = this.store.displayDoc;
-      if (!doc) return;
-      const r = Number(inp.dataset.r);
-      const c = Number(inp.dataset.c);
-      inp.value = formatMatrixScore(this._getCellDisplayScore(doc, r, c));
-      const inFormula = Boolean(this.els.formulaBar && this.els.formulaBar.contains(ev.relatedTarget));
-      if (!wrap.contains(ev.relatedTarget) && !inFormula) {
-        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
-      }
-    });
-
-    wrap.addEventListener('keydown', ev => {
-      const inp = ev.target.closest('.matrix-input');
-      if (!inp) return;
-      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-
-      const doc = this.store.displayDoc;
-      if (!doc) return;
-      const r = Number(inp.dataset.r);
-      const c = Number(inp.dataset.c);
-      const n = doc.nodes.length;
-      const rowPos = this._renderedRows.indexOf(r);
-
-      if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        inp.blur();
-        return;
-      }
-
-      if (ev.key === 'ArrowRight') {
-        ev.preventDefault();
-        let nextC = c + 1;
-        if (nextC === r) nextC++;
-        if (nextC < n) this._focusScoreCell(r, nextC);
-        return;
-      }
-      if (ev.key === 'ArrowLeft') {
-        ev.preventDefault();
-        let prevC = c - 1;
-        if (prevC === r) prevC--;
-        if (prevC >= 0) this._focusScoreCell(r, prevC);
-        return;
-      }
-      if (ev.key === 'ArrowDown' || (ev.key === 'Enter' && !ev.shiftKey)) {
-        ev.preventDefault();
-        for (let p = rowPos + 1; p < this._renderedRows.length; p++) {
-          const nextR = this._renderedRows[p];
-          if (nextR !== c) {
-            this._focusScoreCell(nextR, c);
-            return;
-          }
-        }
-        if (this._addInputEl) this._addInputEl.focus();
-        return;
-      }
-      if (ev.key === 'ArrowUp' || (ev.key === 'Enter' && ev.shiftKey)) {
-        ev.preventDefault();
-        for (let p = rowPos - 1; p >= 0; p--) {
-          const prevR = this._renderedRows[p];
-          if (prevR !== c) {
-            this._focusScoreCell(prevR, c);
-            return;
-          }
-        }
-        return;
-      }
-
-      if (ev.key.length === 1) {
-        const isDigit = ev.key >= '0' && ev.key <= '9';
-        const isDot = ev.key === '.';
-        if (!isDigit && !isDot) {
-          ev.preventDefault();
-          this._flashInvalid(inp);
-          return;
-        }
-        if (isDot && inp.value.includes('.') && inp.selectionStart === inp.selectionEnd) {
-          ev.preventDefault();
-          this._flashInvalid(inp);
-        }
-      }
-    });
-
-    wrap.addEventListener('input', ev => {
-      const inp = ev.target.closest('.matrix-input');
-      if (!inp) return;
-      const doc = this.store.displayDoc;
-      if (!doc) return;
-      const r = Number(inp.dataset.r);
-      const c = Number(inp.dataset.c);
-
-      const res = sanitizeMatrixScoreInput(inp.value);
-      if (inp.value !== res.text) {
-        inp.value = res.text;
-      }
-      if (!res.valid || res.clamped) {
-        this._flashInvalid(inp);
-      }
-      if (res.score !== null) {
-        if (this._isDirectionalView(doc)) {
-          this.store.setDirectedEdge(r, c, { score: res.score });
-        } else {
-          this.store.setEdgeScore(r, c, res.score);
-        }
-      }
-    });
-
-    this._bindFormulaBarEvents();
-  }
-
-  _bindFormulaBarEvents() {
-    const e = this.els;
-    if (!e.formulaBar) return;
-
-    e.formulaBar.addEventListener('focusin', () => {
-      if (this._selectedCell) {
-        this.store.setRuntime({
-          editorFocusIndex: this._selectedCell.r,
-          editorPairIndex: this._selectedCell.c,
-        });
-      }
-    });
-
-    e.formulaBar.addEventListener('focusout', ev => {
-      if (
-        !e.formulaBar.contains(ev.relatedTarget) &&
-        !e.tableWrap.contains(ev.relatedTarget)
-      ) {
-        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
-      }
-    });
-
-    e.formulaScore?.addEventListener('input', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this._selectedCell) return;
-      const { r, c } = this._selectedCell;
-      const res = sanitizeMatrixScoreInput(e.formulaScore.value);
-      if (e.formulaScore.value !== res.text) e.formulaScore.value = res.text;
-      if (!res.valid || res.clamped) this._flashInvalid(e.formulaScore);
-      if (res.score !== null) {
-        if (this._isDirectionalView(doc)) {
-          this.store.setDirectedEdge(r, c, { score: res.score });
-        } else {
-          this.store.setEdgeScore(r, c, res.score);
-        }
-      }
-    });
-
-    e.formulaScore?.addEventListener('blur', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this._selectedCell) return;
-      const { r, c } = this._selectedCell;
-      e.formulaScore.value = formatMatrixScore(this._getCellDisplayScore(doc, r, c));
-    });
-
-    e.formulaScore?.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        e.formulaLabel?.focus();
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        e.formulaScore.blur();
-      }
-    });
-
-    e.formulaLabel?.addEventListener('input', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this._selectedCell) return;
-      const { r, c } = this._selectedCell;
-      const dirOn = this._isDirectionalView(doc);
-      this.store.setDirectedEdge(r, c, {
-        label: e.formulaLabel.value,
-        mirror: !dirOn,
-        defaultScoreForLabel: 0.5,
-      });
-    });
-
-    e.formulaLabel?.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (this._selectedCell) {
-          this._focusScoreCell(this._selectedCell.r, this._selectedCell.c);
-        } else {
-          e.formulaLabel.blur();
-        }
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        e.formulaLabel.blur();
-      }
-    });
-
-    e.formulaSwap?.addEventListener('click', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this._selectedCell) return;
-      const nextR = this._selectedCell.c;
-      const nextC = this._selectedCell.r;
-      this._selectCell(nextR, nextC);
-      const cell = this._cellRefs.get(`${nextR}:${nextC}`);
-      if (cell) cell.inp.focus();
-    });
-
-    e.formulaMirror?.addEventListener('click', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this._selectedCell) return;
-      const { r, c } = this._selectedCell;
-      this.store.mirrorEdge(r, c);
-      this.onWhisper(`Mirrored ${doc.nodes[r].label} — ${doc.nodes[c].label} (non-directional)`, { ms: 2000 });
-    });
-  }
-
-  _isDirectionalView(doc) {
-    return Boolean(doc && doc.view?.showDirection !== false);
-  }
-
-  _getCellDisplayScore(doc, r, c) {
-    return this._isDirectionalView(doc) ? getDirectedEdgeScore(doc, r, c) : getEdgeScore(doc, r, c);
-  }
-
-  _selectCell(r, c) {
-    if (this._selectedCell) {
-      const prev = this._cellRefs.get(`${this._selectedCell.r}:${this._selectedCell.c}`);
-      prev?.td.classList.remove('is-cell-selected');
-    }
-    if (Number.isInteger(r) && Number.isInteger(c) && r !== c) {
-      this._selectedCell = { r, c };
-      const next = this._cellRefs.get(`${r}:${c}`);
-      next?.td.classList.add('is-cell-selected');
-      this.store.setRuntime({ editorFocusIndex: r, editorPairIndex: c });
-    } else {
-      this._selectedCell = null;
-    }
-    this._syncFormulaBar();
-  }
-
-  _syncFormulaBar() {
-    const e = this.els;
-    if (!e.formulaBar) return;
-    const doc = this.store.displayDoc;
-    const visible = Boolean(doc && this.store.ui.sidebarOpen && this._scoresRendered);
-    e.formulaBar.classList.toggle('hidden', !visible);
-    if (!visible) return;
-
-    const dirOn = this._isDirectionalView(doc);
-    e.formulaModeBadge?.classList.toggle('hidden', dirOn);
-
-    const sel = this._selectedCell;
-    const mask = this.store.runtime.visibleMask;
-    const valid = Boolean(
-      sel &&
-      sel.r >= 0 && sel.r < doc.nodes.length &&
-      sel.c >= 0 && sel.c < doc.nodes.length &&
-      sel.r !== sel.c &&
-      (!mask || mask[sel.r])
-    );
-
-    if (!valid) {
-      this._selectedCell = null;
-      e.formulaPair.textContent = 'Select a score cell to edit direction & label';
-      e.formulaPair.classList.add('is-empty');
-      e.formulaScore.disabled = true;
-      e.formulaLabel.disabled = true;
-      e.formulaSwap.disabled = true;
-      e.formulaMirror.disabled = true;
-      e.formulaMirror.classList.remove('is-symmetric');
-      if (document.activeElement !== e.formulaScore) e.formulaScore.value = '';
-      if (document.activeElement !== e.formulaLabel) e.formulaLabel.value = '';
-      return;
-    }
-
-    const { r, c } = sel;
-    const fromLabel = doc.nodes[r].label;
-    const toLabel = doc.nodes[c].label;
-    const ab = getDirectedEdgeScore(doc, r, c);
-    const ba = getDirectedEdgeScore(doc, c, r);
-    const edgeLabel = getDirectedEdgeLabel(doc, r, c);
-    const isSym = Math.abs(ab - ba) <= 1e-4;
-    const arrow = (!dirOn || isSym) ? '—' : '→';
-
-    e.formulaPair.textContent = `${fromLabel} ${arrow} ${toLabel}`;
-    e.formulaPair.title = `${fromLabel} ${arrow} ${toLabel}`;
-    e.formulaPair.classList.remove('is-empty');
-
-    e.formulaScore.disabled = false;
-    e.formulaLabel.disabled = false;
-    e.formulaSwap.disabled = !dirOn;
-    e.formulaMirror.disabled = !dirOn;
-    e.formulaMirror.classList.toggle('is-symmetric', isSym);
-
-    const shownScore = dirOn ? ab : getEdgeScore(doc, r, c);
-    if (document.activeElement !== e.formulaScore) {
-      e.formulaScore.value = formatMatrixScore(shownScore);
-    }
-    if (document.activeElement !== e.formulaLabel) {
-      e.formulaLabel.value = edgeLabel;
-    }
-  }
-
-  _flashInvalid(inp) {
-    inp.classList.add('invalid-flash');
-    clearTimeout(inp._flashTimer);
-    inp._flashTimer = setTimeout(() => inp.classList.remove('invalid-flash'), 260);
-  }
-
-  _focusScoreCell(r, c) {
-    const entry = this._cellRefs.get(`${r}:${c}`);
-    if (entry) entry.inp.focus();
   }
 
   _startInlineRename(idx) {
@@ -772,14 +391,14 @@ export class InspectorPanel {
     const entry = this._cellRefs.get(`${r}:${c}`);
     if (!entry) return;
     const { edgeLower, edgeUpper } = doc.view;
-    const dirOn = this._isDirectionalView(doc);
+    const dirOn = (doc.view.showDirection !== false);
     const pair = getEdgePair(doc, r, c);
-    const score = this._getCellDisplayScore(doc, r, c);
+    const score = cellScore(doc, r, c);
     const lbl = getDirectedEdgeLabel(doc, r, c);
     const passesFilter = pair ? edgePassesFilters(doc, pair) : true;
     const inRange = passesFilter && score > 0 && score >= edgeLower && score <= edgeUpper;
     const isLinkedToPinned = inRange && (model.pinnedSet.has(r) || model.pinnedSet.has(c));
-    const isSelected = Boolean(this._selectedCell && this._selectedCell.r === r && this._selectedCell.c === c);
+    const isSelected = Boolean(this.editor.selected && this.editor.selected.r === r && this.editor.selected.c === c);
 
     entry.td.style.background = scoreTintBackground(score, isTwilight, inRange);
     entry.td.classList.toggle('matrix-lower', !dirOn && r > c);
@@ -811,7 +430,7 @@ export class InspectorPanel {
     this._patchRowsAndHeaders(doc, model);
     this._patchCell(r, c, doc, model, isTwilight);
     this._patchCell(c, r, doc, model, isTwilight);
-    this._syncFormulaBar();
+    this.editor.syncFormulaBar();
   }
 
   _getLiveHighlightIndex() {
@@ -916,12 +535,12 @@ export class InspectorPanel {
 
     this._syncItemCount(model, showScores);
     this._syncPanelWidth(doc, showScores);
-    this._syncFormulaBar();
+    this.editor.syncFormulaBar();
     wrap.textContent = '';
 
     const n = doc.nodes.length;
     const isTwilight = Boolean(doc.view.twilight);
-    const dirOn = this._isDirectionalView(doc);
+    const dirOn = (doc.view.showDirection !== false);
     const canDelete = n > 2 && (showScores || n <= APP_CONFIG.maxInlineEditorItems);
     const canAdd = n < APP_CONFIG.maxInlineEditorItems && !model.query;
 
@@ -1142,9 +761,9 @@ export class InspectorPanel {
     this._syncPanelWidth(doc, showScores);
     this._patchRowsAndHeaders(doc, model);
     if (this._cornerLabelEl) {
-      this._cornerLabelEl.textContent = showScores && this._isDirectionalView(doc) ? 'From ↓ · To →' : 'Item';
+      this._cornerLabelEl.textContent = showScores && (doc.view.showDirection !== false) ? 'From ↓ · To →' : 'Item';
     }
-    this._syncFormulaBar();
+    this.editor.syncFormulaBar();
     if (!showScores) return;
 
     const isTwilight = Boolean(doc.view.twilight);

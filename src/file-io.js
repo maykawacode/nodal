@@ -102,7 +102,7 @@ function formatPickerError(err, action) {
   return new Error(`${err instanceof Error ? err.message : String(err)} ${COPY_HINT}`);
 }
 
-async function readPickedFilePayload(file) {
+export async function readPickedFilePayload(file) {
   const kind = classifyLocalFileKind(file.name);
   if (kind === 'xlsx') {
     const buffer = await file.arrayBuffer();

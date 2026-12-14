@@ -4,7 +4,8 @@
 // - EdgePopover: inline link label, visual directionality (→ / — / ←), and directional strength editor.
 
 import { NODE_COLOR_SWATCHES } from './config.js';
-import { computeEdgeHistogram, getDirectedEdgeScore, getDirectedEdgeLabel, getEdgePair } from './document.js';
+import { computeEdgeHistogram } from './graph.js';
+import { getDirectedEdgeScore, getDirectedEdgeLabel, getEdgePair } from './document.js';
 import { GRAPH_FILTERS, getEdgeDisplayScore } from './visuals.js';
 
 const SCRUBBER_HIST_BINS = 16;

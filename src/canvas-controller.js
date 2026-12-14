@@ -5,6 +5,7 @@
 // - Classifies Mac trackpad 2-finger pan vs. pinch-to-zoom vs. discrete mouse wheel,
 //   guards all pointer gestures by pointerId, and supports 2-finger touch pinch-zoom.
 
+import { clampZoom } from './config.js';
 import { ShakeDetector } from './physics.js';
 import { hasCommittedFocus } from './visuals.js';
 
@@ -313,7 +314,7 @@ export class CanvasController {
     this._camTween = null;
     this._resetAutoFit = null;
     const before = this.renderer.screenToWorld(sx, sy, doc.view);
-    const nextZoom = Math.max(0.12, Math.min(6.0, doc.view.zoom * factor));
+    const nextZoom = clampZoom(doc.view.zoom * factor);
     const xpan = sx - this.renderer.width * 0.5 - before.x * nextZoom;
     const ypan = sy - this.renderer.height * 0.5 - before.y * nextZoom;
     this.store.setCamera({ zoom: nextZoom, xpan, ypan });
@@ -606,7 +607,7 @@ export class CanvasController {
         const pts = Array.from(this._activePointers.values());
         const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
         const mid = this.renderer.clientToCanvas((pts[0].x + pts[1].x) * 0.5, (pts[0].y + pts[1].y) * 0.5);
-        const nextZoom = Math.max(0.12, Math.min(6.0, g.startZoom * (dist / g.startDist)));
+        const nextZoom = clampZoom(g.startZoom * (dist / g.startDist));
         const xpan = mid.x - this.renderer.width * 0.5 - g.startWorld.x * nextZoom;
         const ypan = mid.y - this.renderer.height * 0.5 - g.startWorld.y * nextZoom;
         this.store.setCamera({ zoom: nextZoom, xpan, ypan });

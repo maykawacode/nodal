@@ -332,6 +332,14 @@ export function getEdgeDisplayScore(edge, showDirection = true) {
   return Math.max(ab, ba);
 }
 
+export function visibleEdgeScore(doc, edge, mask = null, useRange = true) {
+  if (mask && (!mask[edge.i] || !mask[edge.j])) return 0;
+  if (!edgePassesFilters(doc, edge)) return 0;
+  const { showDirection, edgeLower, edgeUpper } = doc.view;
+  const score = getEdgeDisplayScore(edge, showDirection !== false);
+  return useRange && (score < edgeLower || score > edgeUpper) ? 0 : score;
+}
+
 /**
  * Compress a free-text relationship label cleanly with either end ellipsis
  * ("supplies raw…") or macOS-style middle ellipsis ("supplies r…al to").
@@ -487,8 +495,6 @@ export function fillFocusKeepMask(doc, focusIndices, outMask = null) {
   mask.fill(0, 0, n);
   if (!doc || n === 0) return mask;
 
-  const { edgeLower, edgeUpper, showDirection } = doc.view;
-  const dirOn = showDirection !== false;
   for (let k = 0; k < focusIndices.length; k++) {
     const idx = focusIndices[k];
     if (idx < 0 || idx >= n) continue;
@@ -496,12 +502,7 @@ export function fillFocusKeepMask(doc, focusIndices, outMask = null) {
     const links = doc.nodes[idx].links || [];
     for (let i = 0; i < links.length; i++) {
       const l = links[i];
-      const edge = l.edge || { score: l.score, ab: l.outScore, ba: l.inScore, label: l.label };
-      if (!edgePassesFilters(doc, edge)) continue;
-      const eff = getEdgeDisplayScore(edge, dirOn);
-      if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
-        mask[l.target] = 1;
-      }
+      if (visibleEdgeScore(doc, l.edge) > 0) mask[l.target] = 1;
     }
   }
   return mask;

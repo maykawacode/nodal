@@ -7,8 +7,7 @@ import { APP_CONFIG } from './config.js';
 import { getDirectedEdgeScore, getDirectedEdgeLabel, getEdgeScore } from './document.js';
 import {
   GRAPH_FILTERS,
-  edgePassesFilters,
-  getEdgeDisplayScore,
+  visibleEdgeScore,
 } from './visuals.js';
 import {
   detectInPlaceSaving,
@@ -283,10 +282,13 @@ export class ChromeController {
     const needsHistogram =
       type === 'load' ||
       type === 'structure' ||
-      type === 'scores' ||
+      (type === 'scores' && !ev.detail?.labelOnly && ev.detail?.commit !== false) ||
+      (type === 'meta' && ev.detail?.commit !== false &&
+        (this.store.runtime.visibleMask || this._histogramFiltered)) ||
       type === 'filter' ||
       (type === 'view' && !ev.detail?.pureCanvas);
     if (needsHistogram) {
+      this._histogramFiltered = Boolean(this.store.runtime.visibleMask);
       this.scrubber.syncHistogram();
     }
     this.popover.sync();
@@ -346,22 +348,19 @@ export class ChromeController {
 
   _formatTopLinksHint(doc, nodeIdx) {
     const node = doc.nodes[nodeIdx];
-    const { edgeLower, edgeUpper, showDirection } = doc.view;
-    const dirOn = showDirection !== false;
+    const dirOn = doc.view.showDirection !== false;
     const mask = this.store.runtime.visibleMask;
     const top = [];
     for (const link of node.links) {
-      const edge = link.edge || { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
-      if (!edgePassesFilters(doc, edge)) continue;
-      const eff = getEdgeDisplayScore(edge, dirOn);
-      if (eff <= 0 || eff < edgeLower || eff > edgeUpper) continue;
-      if (mask && !mask[link.target]) continue;
+      const edge = link.edge;
+      const eff = visibleEdgeScore(doc, edge, mask);
+      if (!eff) continue;
       const targetName = doc.nodes[link.target].label;
       if (dirOn && doc.hasDirectionalEdges) {
-        const outS = link.outScore ?? link.score;
-        const inS = link.inScore ?? link.score;
+        const outS = nodeIdx === edge.i ? edge.ab : edge.ba;
+        const inS = nodeIdx === edge.i ? edge.ba : edge.ab;
         const arrow = Math.abs(outS - inS) <= 1e-4 ? '—' : (outS > inS ? '→' : '←');
-        const lbl = link.label || '';
+        const lbl = edge.label;
         top.push(lbl ? `${arrow} ${targetName} (${lbl})` : `${arrow} ${targetName} ${eff.toFixed(2)}`);
       } else {
         top.push(`${targetName} ${eff.toFixed(2)}`);

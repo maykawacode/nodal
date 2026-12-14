@@ -1822,6 +1822,13 @@ const APP_CONFIG = {
   maxInlineEditorItems: 30,
 };
 
+const MIN_ZOOM = 0.12;
+const MAX_ZOOM = 6;
+
+function clampZoom(zoom) {
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+}
+
 // Canvas & export background/neutral colors (UI chrome colors live in styles.css)
 const PALETTE = {
   lightBg: '#FFFFFF',
@@ -2208,6 +2215,14 @@ function getEdgeDisplayScore(edge, showDirection = true) {
   return Math.max(ab, ba);
 }
 
+function visibleEdgeScore(doc, edge, mask = null, useRange = true) {
+  if (mask && (!mask[edge.i] || !mask[edge.j])) return 0;
+  if (!edgePassesFilters(doc, edge)) return 0;
+  const { showDirection, edgeLower, edgeUpper } = doc.view;
+  const score = getEdgeDisplayScore(edge, showDirection !== false);
+  return useRange && (score < edgeLower || score > edgeUpper) ? 0 : score;
+}
+
 /**
  * Compress a free-text relationship label cleanly with either end ellipsis
  * ("supplies raw…") or macOS-style middle ellipsis ("supplies r…al to").
@@ -2363,8 +2378,6 @@ function fillFocusKeepMask(doc, focusIndices, outMask = null) {
   mask.fill(0, 0, n);
   if (!doc || n === 0) return mask;
 
-  const { edgeLower, edgeUpper, showDirection } = doc.view;
-  const dirOn = showDirection !== false;
   for (let k = 0; k < focusIndices.length; k++) {
     const idx = focusIndices[k];
     if (idx < 0 || idx >= n) continue;
@@ -2372,12 +2385,7 @@ function fillFocusKeepMask(doc, focusIndices, outMask = null) {
     const links = doc.nodes[idx].links || [];
     for (let i = 0; i < links.length; i++) {
       const l = links[i];
-      const edge = l.edge || { score: l.score, ab: l.outScore, ba: l.inScore, label: l.label };
-      if (!edgePassesFilters(doc, edge)) continue;
-      const eff = getEdgeDisplayScore(edge, dirOn);
-      if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
-        mask[l.target] = 1;
-      }
+      if (visibleEdgeScore(doc, l.edge) > 0) mask[l.target] = 1;
     }
   }
   return mask;
@@ -3931,10 +3939,8 @@ async function buildXlsxWorkbookBytes(doc) {
   ]);
 }
 
-// === document.js ===
-// Canonical Nodal document model, invariants, metrics, active-edge index,
-// sidebar model queries, live mutations, and JSON persistence.
-
+// === graph.js ===
+// Derived graph state, view constraints and read-only queries.
 
 
 function defaultViewState() {
@@ -3962,7 +3968,7 @@ function defaultViewState() {
 /**
  * Enforce all view invariants in one place:
  * - edgeLower / edgeUpper clamped to [0, 1] with edgeLower <= edgeUpper
- * - zoom clamped to [0.12, 6.0] and pan finite
+ * - zoom clamped and pan finite
  * - pinnedOnly automatically disabled when zero items are pinned
  */
 function normalizeViewState(doc) {
@@ -4012,39 +4018,11 @@ function normalizeViewState(doc) {
     filters,
     minNodeSize,
     maxNodeSize,
-    zoom: Number.isFinite(src.zoom) ? Math.max(0.12, Math.min(6.0, src.zoom)) : defaults.zoom,
+    zoom: Number.isFinite(src.zoom) ? clampZoom(src.zoom) : defaults.zoom,
     xpan: Number.isFinite(src.xpan) ? src.xpan : defaults.xpan,
     ypan: Number.isFinite(src.ypan) ? src.ypan : defaults.ypan,
   };
   return doc.view;
-}
-
-function resolvePairScore(ab, ba, symmetryMode = 'average') {
-  if (symmetryMode === 'upper') return ab;
-  if (symmetryMode === 'max') return Math.max(ab, ba);
-  return (ab + ba) * 0.5;
-}
-
-function cleanEdgeLabel(raw) {
-  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 96);
-}
-
-function clampEdgeScore(raw) {
-  const num = Number(raw);
-  return Number.isFinite(num)
-    ? Math.max(0, Math.min(1, Math.round(num * 1000) / 1000))
-    : 0;
-}
-
-/**
- * Compute the canonical O(1) index of unordered pair (i, j) in an n-node
- * upper-triangle edge array. Returns -1 for invalid or diagonal indices.
- */
-function upperTriangleIndex(n, i, j) {
-  if (i === j || i < 0 || j < 0 || i >= n || j >= n) return -1;
-  const a = i < j ? i : j;
-  const b = i < j ? j : i;
-  return a * n - (a * (a + 1)) / 2 + (b - a - 1);
 }
 
 /**
@@ -4076,23 +4054,9 @@ function computeGraphMetrics(doc) {
     if (Math.abs(e.ab - e.ba) > 1e-4) hasDirectionalEdges = true;
     if (e.label) hasEdgeLabels = true;
 
-    adj[e.i].push({
-      target: e.j,
-      score: e.score,
-      outScore: e.ab,
-      inScore: e.ba,
-      label: e.label,
-      edge: e,
-    });
-    adj[e.j].push({
-      target: e.i,
-      score: e.score,
-      outScore: e.ba,
-      inScore: e.ab,
-      label: e.label,
-      edge: e,
-    });
     if (e.score > 0 || e.ab > 0 || e.ba > 0) {
+      adj[e.i].push({ target: e.j, edge: e });
+      adj[e.j].push({ target: e.i, edge: e });
       activeEdges.push(e);
       degree[e.i]++;
       degree[e.j]++;
@@ -4117,7 +4081,7 @@ function computeGraphMetrics(doc) {
     metric[i] = m;
     if (m < minMetric) minMetric = m;
     if (m > maxMetric) maxMetric = m;
-    adj[i].sort((a, b) => Math.max(b.outScore, b.inScore, b.score) - Math.max(a.outScore, a.inScore, a.score));
+    adj[i].sort((a, b) => Math.max(b.edge.ab, b.edge.ba) - Math.max(a.edge.ab, a.edge.ba));
   }
   if (!Number.isFinite(minMetric)) {
     minMetric = 0;
@@ -4158,7 +4122,155 @@ function computeGraphMetrics(doc) {
   return doc;
 }
 
-function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode) {
+/**
+ * Compute a fast Uint8Array visibility mask for the map (canvas, hit-test, Spotlight, SVG)
+ * that matches the sidebar list identically:
+ * - When doc.view.pinnedOnly is enabled (and >=1 item is pinned), restricts to pinned items.
+ * - When rawQuery is non-empty, restricts to items whose labels match the query.
+ * - Returns null when neither filter is active (all items visible — zero-cost fast path).
+ */
+function computeVisibleMask(doc, rawQuery = '') {
+  if (!doc) return null;
+  const n = doc.nodes.length;
+  const anyNodeFilter = hasActiveNodeFilter(doc);
+  const q = String(rawQuery || '').trim().toLowerCase();
+  if (!anyNodeFilter && !q) return null;
+
+  const mask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const node = doc.nodes[i];
+    if (anyNodeFilter && !nodePassesFilters(doc, node, i)) continue;
+    if (q && !node.label.toLowerCase().includes(q)) continue;
+    mask[i] = 1;
+  }
+  return mask;
+}
+
+/**
+ * Single source of truth for the unified Sidebar & Score Table and map filter state.
+ * Preserves stable document row order (never moving pinned items), matches visibleMask
+ * identically, and computes pinned/related highlight sets plus the <=30 score-table cap.
+ */
+function buildInspectorModel(doc, rawQuery = '') {
+  if (!doc) {
+    return {
+      query: '',
+      visibleMask: null,
+      visibleCount: 0,
+      totalCount: 0,
+      rows: [],
+      pinned: [],
+      pinnedSet: new Set(),
+      relatedSet: new Set(),
+      showUnpinAll: false,
+      overScoreCap: false,
+      canShowScores: false,
+    };
+  }
+
+  const query = String(rawQuery || '').trim().toLowerCase();
+  const visibleMask = computeVisibleMask(doc, query);
+  const n = doc.nodes.length;
+
+  const rows = [];
+  const pinned = [];
+  const pinnedSet = new Set();
+
+  for (let i = 0; i < n; i++) {
+    if (doc.nodes[i].locked) {
+      pinned.push(i);
+      pinnedSet.add(i);
+    }
+    if (!visibleMask || visibleMask[i]) {
+      rows.push(i);
+    }
+  }
+
+  const relatedSet = new Set();
+  if (pinned.length > 0) {
+    for (const pIdx of pinned) {
+      for (const link of doc.nodes[pIdx].links) {
+        if (pinnedSet.has(link.target)) continue;
+        if (visibleEdgeScore(doc, link.edge) > 0) relatedSet.add(link.target);
+      }
+    }
+  }
+
+  const maxRows = APP_CONFIG.maxInlineEditorItems;
+  const overScoreCap = rows.length > maxRows;
+
+  return {
+    query,
+    visibleMask,
+    visibleCount: rows.length,
+    totalCount: n,
+    rows,
+    pinned,
+    pinnedSet,
+    relatedSet,
+    showUnpinAll: pinned.length > 1,
+    overScoreCap,
+    canShowScores: !overScoreCap,
+  };
+}
+
+/**
+ * Compute normalized edge-score distribution histogram (bins in [0, 1]) for the scrubber track.
+ * Returns { counts: Uint32Array, maxCount: number, totalActive: number }.
+ */
+function computeEdgeHistogram(doc, bins = 16, visibleMask = null) {
+  const counts = new Uint32Array(bins);
+  if (!doc) return { counts, maxCount: 0, totalActive: 0 };
+  const edges = doc.activeEdges || doc.edges;
+  let maxCount = 0;
+  let totalActive = 0;
+  for (let k = 0; k < edges.length; k++) {
+    const e = edges[k];
+    const s = visibleEdgeScore(doc, e, visibleMask, false);
+    if (s <= 0) continue;
+    const b = Math.min(bins - 1, Math.max(0, Math.floor(s * bins)));
+    counts[b]++;
+    totalActive++;
+    if (counts[b] > maxCount) maxCount = counts[b];
+  }
+  return { counts, maxCount, totalActive };
+}
+
+// === document.js ===
+// Document creation and edits. Each pair owns both directional scores.
+
+
+
+
+function resolvePairScore(ab, ba, symmetryMode = 'average') {
+  if (symmetryMode === 'upper') return ab;
+  if (symmetryMode === 'max') return Math.max(ab, ba);
+  return (ab + ba) * 0.5;
+}
+
+function cleanEdgeLabel(raw) {
+  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 96);
+}
+
+function clampEdgeScore(raw) {
+  const num = Number(raw);
+  return Number.isFinite(num)
+    ? Math.max(0, Math.min(1, Math.round(num * 1000) / 1000))
+    : 0;
+}
+
+/**
+ * Compute the canonical O(1) index of unordered pair (i, j) in an n-node
+ * upper-triangle edge array. Returns -1 for invalid or diagonal indices.
+ */
+function upperTriangleIndex(n, i, j) {
+  if (i === j || i < 0 || j < 0 || i >= n || j >= n) return -1;
+  const a = i < j ? i : j;
+  const b = i < j ? j : i;
+  return a * n - (a * (a + 1)) / 2 + (b - a - 1);
+}
+
+function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode = 'average') {
   const n = parsed.labels.length;
   const edges = resolveSymmetricEdges(n, parsed.rawMatrix, symmetryMode, parsed.rawLabels || null);
 
@@ -4177,7 +4289,6 @@ function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode) {
     sourceFileName,
     symmetryMode,
     isAsymmetric: parsed.isAsymmetric,
-    rawMatrix: Array.from(parsed.rawMatrix),
     importMeta: {
       format: parsed.format || 'matrix',
       trimmedRows: parsed.trimmedRows || 0,
@@ -4220,28 +4331,306 @@ function createDocumentFromMatrixGrid(
  */
 function applySymmetryMode(doc, symmetryMode) {
   doc.symmetryMode = symmetryMode;
-  if (doc.rawMatrix && doc.rawMatrix.length === doc.nodes.length * doc.nodes.length) {
-    const prevLabels = new Map();
-    for (const e of doc.edges) {
-      if (e.label) prevLabels.set(`${e.i}:${e.j}`, e.label);
-    }
-    doc.edges = resolveSymmetricEdges(doc.nodes.length, doc.rawMatrix, symmetryMode);
-    for (const e of doc.edges) {
-      const saved = prevLabels.get(`${e.i}:${e.j}`);
-      if (saved) e.label = saved;
-    }
-  } else {
-    for (const e of doc.edges) {
-      const ab = Number.isFinite(e.ab) ? e.ab : e.score;
-      const ba = Number.isFinite(e.ba) ? e.ba : e.score;
-      e.ab = ab;
-      e.ba = ba;
-      e.score = resolvePairScore(ab, ba, symmetryMode);
-    }
+  for (const edge of doc.edges) {
+    edge.score = resolvePairScore(edge.ab, edge.ba, symmetryMode);
   }
   return computeGraphMetrics(doc);
 }
 
+/**
+ * Create a brand-new blank editable document (<= maxInlineEditorItems) ready for live authoring.
+ */
+function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item 2', 'Item 3']) {
+  const labels = Array.isArray(initialLabels) && initialLabels.length >= 2
+    ? initialLabels
+      .slice(0, APP_CONFIG.maxInlineEditorItems)
+      .map((l, idx) => String(l || `Item ${idx + 1}`).trim() || `Item ${idx + 1}`)
+    : ['Item 1', 'Item 2', 'Item 3'];
+
+  const n = labels.length;
+  const nodes = labels.map((label, idx) => ({
+    id: `n${idx}`,
+    label,
+    x: NaN,
+    y: NaN,
+    locked: false,
+    customColor: null,
+  }));
+
+  const edges = [];
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = i + 1; j < n; j++) {
+      edges.push({ i, j, score: 0, ab: 0, ba: 0, label: '' });
+    }
+  }
+
+  const doc = {
+    schemaVersion: APP_CONFIG.schemaVersion,
+    title: String(title || '').trim(),
+    sourceFileName: 'Untitled',
+    symmetryMode: 'average',
+    isAsymmetric: false,
+    nodes,
+    edges,
+    view: defaultViewState(),
+  };
+
+  return computeGraphMetrics(doc);
+}
+
+/**
+ * Look up the canonical pair record for nodes i and j (null if invalid or same).
+ */
+function getEdgePair(doc, i, j) {
+  if (!doc) return null;
+  const idx = upperTriangleIndex(doc.nodes.length, i, j);
+  if (idx === -1) return null;
+  const a = i < j ? i : j;
+  const b = i < j ? j : i;
+  const candidate = doc.edges[idx];
+  if (candidate && candidate.i === a && candidate.j === b) return candidate;
+  return doc.edges.find(e => e.i === a && e.j === b) || null;
+}
+
+/**
+ * Look up the symmetric / averaged pair score between node indices i and j (0 if invalid or same).
+ */
+function getEdgeScore(doc, i, j) {
+  const edge = getEdgePair(doc, i, j);
+  return edge ? edge.score : 0;
+}
+
+/**
+ * Look up the directed score from -> to (0 if invalid or same).
+ */
+function getDirectedEdgeScore(doc, from, to) {
+  const edge = getEdgePair(doc, from, to);
+  if (!edge) return 0;
+  return from < to ? (Number.isFinite(edge.ab) ? edge.ab : edge.score) : (Number.isFinite(edge.ba) ? edge.ba : edge.score);
+}
+
+/**
+ * Look up the singular free-text relationship label for pair (from, to) ('' if unset).
+ */
+function getDirectedEdgeLabel(doc, from, to) {
+  const edge = getEdgePair(doc, from, to);
+  return edge ? (edge.label || '') : '';
+}
+
+/**
+ * Set the symmetric relationship score (clamped to [0, 1]) between nodes i and j,
+ * updating both directions equally and recomputing graph metrics.
+ */
+function setEdgeScore(doc, i, j, score) {
+  return updateEdgePair(doc, i, j, { ab: score, ba: score })?.score ?? 0;
+}
+
+/**
+ * Update a directed score (from -> to) and/or the edge's singular relationship label,
+ * preserving the reverse score unless mirror === true. Typing a non-empty label on an
+ * empty (0) direction auto-seeds score to defaultScoreForLabel (0.5).
+ */
+function setDirectedEdge(
+  doc,
+  from,
+  to,
+  { score, label, mirror = false, defaultScoreForLabel = 0.5 } = {}
+) {
+  const edge = getEdgePair(doc, from, to);
+  if (!edge) return null;
+
+  const empty = edge.ab === 0 && edge.ba === 0;
+  if (score === undefined && empty && cleanEdgeLabel(label) && !edge.label) {
+    score = defaultScoreForLabel;
+  }
+  return updateEdgePair(doc, from, to, { ab: score, ba: mirror ? score : undefined, label });
+}
+
+/**
+ * Copy from -> to's score onto to -> from so the pair becomes non-directional.
+ */
+function mirrorEdgePair(doc, from, to) {
+  const edge = getEdgePair(doc, from, to);
+  if (!edge) return null;
+  const srcScore = getDirectedEdgeScore(doc, from, to);
+  return setDirectedEdge(doc, from, to, { score: srcScore, mirror: true });
+}
+
+/**
+ * Atomically update both directed scores (ab: min->max, ba: max->min) and/or the
+ * singular relationship label of pair (i, j). Used by the inline EdgePopover for
+ * live preview, Escape revert, direction flips, and link removal.
+ */
+function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
+  const edge = getEdgePair(doc, i, j);
+  if (!edge) return null;
+
+  const oldAB = edge.ab;
+  const oldBA = edge.ba;
+  if (ab !== undefined) edge[i < j ? 'ab' : 'ba'] = clampEdgeScore(ab);
+  if (ba !== undefined) edge[i < j ? 'ba' : 'ab'] = clampEdgeScore(ba);
+  if (label !== undefined) edge.label = cleanEdgeLabel(label);
+
+  if (oldAB !== edge.ab || oldBA !== edge.ba) {
+    edge.score = resolvePairScore(edge.ab, edge.ba, doc.symmetryMode);
+    computeGraphMetrics(doc);
+    doc.isAsymmetric = doc.hasDirectionalEdges;
+  } else if (label !== undefined) {
+    doc.hasEdgeLabels = Boolean(edge.label) || doc.edges.some(e => e.label);
+  }
+  return edge;
+}
+
+/**
+ * Generate the next unused node id (n0, n1, ...) so deletions never cause id collisions.
+ */
+function nextNodeId(nodes) {
+  let maxNum = -1;
+  for (const node of nodes) {
+    const m = /^n(\d+)$/.exec(node.id || '');
+    if (m) maxNum = Math.max(maxNum, Number(m[1]));
+  }
+  return `n${Math.max(maxNum + 1, nodes.length)}`;
+}
+
+/**
+ * Append a new item to a document (enforcing maxInlineEditorItems cap),
+ * rebuild canonical upper-triangle edges preserving all existing scores,
+ * and recompute metrics. Returns the new node index.
+ */
+function addNode(doc, label, position = null) {
+  if (!doc) throw new Error('No document loaded.');
+  const maxItems = APP_CONFIG.maxInlineEditorItems;
+  if (doc.nodes.length >= maxItems) {
+    throw new Error(`Built-in editor is capped at ${maxItems} items.`);
+  }
+  const cleanLabel = String(label || '').trim().slice(0, 64);
+  if (!cleanLabel) {
+    throw new Error('Item label cannot be empty.');
+  }
+
+  const prevN = doc.nodes.length;
+  const edgeMap = new Map();
+  for (const e of doc.edges) {
+    edgeMap.set(e.i * prevN + e.j, e);
+  }
+
+  const newIdx = prevN;
+  const x = position && Number.isFinite(position.x) ? position.x : NaN;
+  const y = position && Number.isFinite(position.y) ? position.y : NaN;
+
+  doc.nodes.push({
+    id: nextNodeId(doc.nodes),
+    label: cleanLabel,
+    x,
+    y,
+    locked: false,
+    customColor: null,
+  });
+
+  const nextN = doc.nodes.length;
+  const edges = [];
+  for (let i = 0; i < nextN - 1; i++) {
+    for (let j = i + 1; j < nextN; j++) {
+      const prev = j < prevN ? edgeMap.get(i * prevN + j) : null;
+      edges.push(prev
+        ? {
+            i,
+            j,
+            score: prev.score,
+            ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
+            ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
+            label: prev.label || '',
+          }
+        : { i, j, score: 0, ab: 0, ba: 0, label: '' });
+    }
+  }
+
+  doc.edges = edges;
+  computeGraphMetrics(doc);
+  doc.isAsymmetric = doc.hasDirectionalEdges;
+  return newIdx;
+}
+
+/**
+ * Remove an item by index (keeping at least 2 items), re-index all remaining
+ * edges cleanly in canonical upper-triangle order, and recompute metrics.
+ */
+function removeNode(doc, index) {
+  if (!doc) throw new Error('No document loaded.');
+  const prevN = doc.nodes.length;
+  if (prevN <= 2) {
+    throw new Error('A network must keep at least 2 items.');
+  }
+  if (!Number.isInteger(index) || index < 0 || index >= prevN) {
+    throw new Error('Invalid item index.');
+  }
+
+  const edgeMap = new Map();
+  for (const e of doc.edges) {
+    edgeMap.set(e.i * prevN + e.j, e);
+  }
+
+  const keptOldIndices = [];
+  for (let i = 0; i < prevN; i++) {
+    if (i !== index) keptOldIndices.push(i);
+  }
+
+  doc.nodes.splice(index, 1);
+
+  const nextN = doc.nodes.length;
+  const edges = [];
+  for (let i = 0; i < nextN - 1; i++) {
+    const oldI = keptOldIndices[i];
+    for (let j = i + 1; j < nextN; j++) {
+      const oldJ = keptOldIndices[j];
+      const prev = edgeMap.get(oldI * prevN + oldJ);
+      edges.push(prev
+        ? {
+            i,
+            j,
+            score: prev.score,
+            ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
+            ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
+            label: prev.label || '',
+          }
+        : { i, j, score: 0, ab: 0, ba: 0, label: '' });
+    }
+  }
+
+  doc.edges = edges;
+  computeGraphMetrics(doc);
+  doc.isAsymmetric = doc.hasDirectionalEdges;
+  return doc;
+}
+
+/**
+ * Rename a node in place (trimmed, max 64 chars). Returns true if updated.
+ */
+function renameNode(doc, index, label) {
+  if (!doc || index < 0 || index >= doc.nodes.length) return false;
+  const clean = String(label || '').trim().slice(0, 64);
+  if (!clean) return false;
+  if (doc.nodes[index].label === clean) return false;
+  doc.nodes[index].label = clean;
+  return true;
+}
+
+/**
+ * Set or clear a node's manual custom color and update its cached RGB.
+ * Returns true if the color changed.
+ */
+function setNodeColor(doc, index, color) {
+  if (!doc || index < 0 || index >= doc.nodes.length) return false;
+  const next = typeof color === 'string' && color ? color : null;
+  const node = doc.nodes[index];
+  if (node.customColor === next) return false;
+  node.customColor = next;
+  node.customRgb = next ? hexToRgb(next) : null;
+  return true;
+}
+
+// === project-codec.js ===
 /**
  * Serialize a document into canonical JSON.
  * Pass { pretty: false, includeTimestamp: false } for deterministic, compact undo history entries.
@@ -4384,480 +4773,12 @@ function deserializeDocument(jsonText, fallbackFileName = 'Project.nodal') {
     sourceFileName: String(parsed.sourceFileName || fallbackFileName),
     symmetryMode: symMode,
     isAsymmetric: Boolean(parsed.isAsymmetric || detectedAsym),
-    rawMatrix: null,
     nodes,
     edges,
     view: parsed.view || {},
   };
 
   return computeGraphMetrics(doc);
-}
-
-/**
- * Compute a fast Uint8Array visibility mask for the map (canvas, hit-test, Spotlight, SVG)
- * that matches the sidebar list identically:
- * - When doc.view.pinnedOnly is enabled (and >=1 item is pinned), restricts to pinned items.
- * - When rawQuery is non-empty, restricts to items whose labels match the query.
- * - Returns null when neither filter is active (all items visible — zero-cost fast path).
- */
-function computeVisibleMask(doc, rawQuery = '') {
-  if (!doc) return null;
-  const n = doc.nodes.length;
-  const anyNodeFilter = hasActiveNodeFilter(doc);
-  const q = String(rawQuery || '').trim().toLowerCase();
-  if (!anyNodeFilter && !q) return null;
-
-  const mask = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    const node = doc.nodes[i];
-    if (anyNodeFilter && !nodePassesFilters(doc, node, i)) continue;
-    if (q && !node.label.toLowerCase().includes(q)) continue;
-    mask[i] = 1;
-  }
-  return mask;
-}
-
-/**
- * Single source of truth for the unified Sidebar & Score Table and map filter state.
- * Preserves stable document row order (never moving pinned items), matches visibleMask
- * identically, and computes pinned/related highlight sets plus the <=30 score-table cap.
- */
-function buildInspectorModel(doc, rawQuery = '') {
-  if (!doc) {
-    return {
-      query: '',
-      visibleMask: null,
-      visibleCount: 0,
-      totalCount: 0,
-      rows: [],
-      pinned: [],
-      pinnedSet: new Set(),
-      relatedSet: new Set(),
-      showUnpinAll: false,
-      overScoreCap: false,
-      canShowScores: false,
-    };
-  }
-
-  const query = String(rawQuery || '').trim().toLowerCase();
-  const visibleMask = computeVisibleMask(doc, query);
-  const n = doc.nodes.length;
-
-  const rows = [];
-  const pinned = [];
-  const pinnedSet = new Set();
-
-  for (let i = 0; i < n; i++) {
-    if (doc.nodes[i].locked) {
-      pinned.push(i);
-      pinnedSet.add(i);
-    }
-    if (!visibleMask || visibleMask[i]) {
-      rows.push(i);
-    }
-  }
-
-  const relatedSet = new Set();
-  if (pinned.length > 0) {
-    const { edgeLower, edgeUpper, showDirection } = doc.view;
-    const dirOn = showDirection !== false;
-    for (const pIdx of pinned) {
-      for (const link of doc.nodes[pIdx].links) {
-        if (pinnedSet.has(link.target)) continue;
-        const edge = link.edge || { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
-        if (!edgePassesFilters(doc, edge)) continue;
-        const eff = getEdgeDisplayScore(edge, dirOn);
-        if (eff > 0 && eff >= edgeLower && eff <= edgeUpper) {
-          relatedSet.add(link.target);
-        }
-      }
-    }
-  }
-
-  const maxRows = APP_CONFIG.maxInlineEditorItems;
-  const overScoreCap = rows.length > maxRows;
-
-  return {
-    query,
-    visibleMask,
-    visibleCount: rows.length,
-    totalCount: n,
-    rows,
-    pinned,
-    pinnedSet,
-    relatedSet,
-    showUnpinAll: pinned.length > 1,
-    overScoreCap,
-    canShowScores: !overScoreCap,
-  };
-}
-
-/**
- * Compute normalized edge-score distribution histogram (bins in [0, 1]) for the scrubber track.
- * Returns { counts: Uint32Array, maxCount: number, totalActive: number }.
- */
-function computeEdgeHistogram(doc, bins = 16, visibleMask = null) {
-  const counts = new Uint32Array(bins);
-  if (!doc) return { counts, maxCount: 0, totalActive: 0 };
-  const edges = doc.activeEdges || doc.edges;
-  const showDir = doc.view?.showDirection !== false;
-  let maxCount = 0;
-  let totalActive = 0;
-  for (let k = 0; k < edges.length; k++) {
-    const e = edges[k];
-    if (!edgePassesFilters(doc, e)) continue;
-    const s = getEdgeDisplayScore(e, showDir);
-    if (s <= 0) continue;
-    if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
-    const b = Math.min(bins - 1, Math.max(0, Math.floor(s * bins)));
-    counts[b]++;
-    totalActive++;
-    if (counts[b] > maxCount) maxCount = counts[b];
-  }
-  return { counts, maxCount, totalActive };
-}
-
-/**
- * Create a brand-new blank editable document (<= maxInlineEditorItems) ready for live authoring.
- */
-function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item 2', 'Item 3']) {
-  const labels = Array.isArray(initialLabels) && initialLabels.length >= 2
-    ? initialLabels
-      .slice(0, APP_CONFIG.maxInlineEditorItems)
-      .map((l, idx) => String(l || `Item ${idx + 1}`).trim() || `Item ${idx + 1}`)
-    : ['Item 1', 'Item 2', 'Item 3'];
-
-  const n = labels.length;
-  const nodes = labels.map((label, idx) => ({
-    id: `n${idx}`,
-    label,
-    x: NaN,
-    y: NaN,
-    locked: false,
-    customColor: null,
-  }));
-
-  const edges = [];
-  for (let i = 0; i < n - 1; i++) {
-    for (let j = i + 1; j < n; j++) {
-      edges.push({ i, j, score: 0, ab: 0, ba: 0, label: '' });
-    }
-  }
-
-  const doc = {
-    schemaVersion: APP_CONFIG.schemaVersion,
-    title: String(title || '').trim(),
-    sourceFileName: 'Untitled',
-    symmetryMode: 'average',
-    isAsymmetric: false,
-    rawMatrix: null,
-    nodes,
-    edges,
-    view: defaultViewState(),
-  };
-
-  return computeGraphMetrics(doc);
-}
-
-/**
- * Look up the canonical pair record for nodes i and j (null if invalid or same).
- */
-function getEdgePair(doc, i, j) {
-  if (!doc) return null;
-  const idx = upperTriangleIndex(doc.nodes.length, i, j);
-  if (idx === -1) return null;
-  const a = i < j ? i : j;
-  const b = i < j ? j : i;
-  const candidate = doc.edges[idx];
-  if (candidate && candidate.i === a && candidate.j === b) return candidate;
-  return doc.edges.find(e => e.i === a && e.j === b) || null;
-}
-
-/**
- * Look up the symmetric / averaged pair score between node indices i and j (0 if invalid or same).
- */
-function getEdgeScore(doc, i, j) {
-  const edge = getEdgePair(doc, i, j);
-  return edge ? edge.score : 0;
-}
-
-/**
- * Look up the directed score from -> to (0 if invalid or same).
- */
-function getDirectedEdgeScore(doc, from, to) {
-  const edge = getEdgePair(doc, from, to);
-  if (!edge) return 0;
-  return from < to ? (Number.isFinite(edge.ab) ? edge.ab : edge.score) : (Number.isFinite(edge.ba) ? edge.ba : edge.score);
-}
-
-/**
- * Look up the singular free-text relationship label for pair (from, to) ('' if unset).
- */
-function getDirectedEdgeLabel(doc, from, to) {
-  const edge = getEdgePair(doc, from, to);
-  return edge ? (edge.label || '') : '';
-}
-
-/**
- * Set the symmetric relationship score (clamped to [0, 1]) between nodes i and j,
- * updating both directions equally and recomputing graph metrics.
- */
-function setEdgeScore(doc, i, j, score) {
-  const edge = getEdgePair(doc, i, j);
-  if (!edge) return 0;
-
-  const clamped = clampEdgeScore(score);
-
-  edge.ab = clamped;
-  edge.ba = clamped;
-  edge.score = clamped;
-  doc.rawMatrix = null;
-  computeGraphMetrics(doc);
-  doc.isAsymmetric = doc.hasDirectionalEdges;
-  return clamped;
-}
-
-/**
- * Update a directed score (from -> to) and/or the edge's singular relationship label,
- * preserving the reverse score unless mirror === true. Typing a non-empty label on an
- * empty (0) direction auto-seeds score to defaultScoreForLabel (0.5).
- */
-function setDirectedEdge(
-  doc,
-  from,
-  to,
-  { score, label, mirror = false, defaultScoreForLabel = 0.5 } = {}
-) {
-  const edge = getEdgePair(doc, from, to);
-  if (!edge) return null;
-
-  const isForward = from < to;
-  if (!Number.isFinite(edge.ab)) edge.ab = edge.score;
-  if (!Number.isFinite(edge.ba)) edge.ba = edge.score;
-  if (typeof edge.label !== 'string') edge.label = '';
-
-  let nextScore = isForward ? edge.ab : edge.ba;
-
-  if (score !== undefined) {
-    nextScore = clampEdgeScore(score);
-  }
-
-  if (label !== undefined) {
-    const nextLabel = cleanEdgeLabel(label);
-    edge.label = nextLabel;
-    if (nextLabel && score === undefined && nextScore <= 0 && edge.ab <= 0 && edge.ba <= 0) {
-      nextScore = defaultScoreForLabel;
-    }
-  }
-
-  if (mirror && (score !== undefined || (edge.ab === 0 && edge.ba === 0))) {
-    edge.ab = nextScore;
-    edge.ba = nextScore;
-  } else if (isForward) {
-    edge.ab = nextScore;
-  } else {
-    edge.ba = nextScore;
-  }
-
-  edge.score = resolvePairScore(edge.ab, edge.ba, doc.symmetryMode || 'average');
-  doc.rawMatrix = null;
-  computeGraphMetrics(doc);
-  doc.isAsymmetric = doc.hasDirectionalEdges;
-  return edge;
-}
-
-/**
- * Copy from -> to's score onto to -> from so the pair becomes non-directional.
- */
-function mirrorEdgePair(doc, from, to) {
-  const edge = getEdgePair(doc, from, to);
-  if (!edge) return null;
-  const srcScore = getDirectedEdgeScore(doc, from, to);
-  return setDirectedEdge(doc, from, to, { score: srcScore, mirror: true });
-}
-
-/**
- * Atomically update both directed scores (ab: min->max, ba: max->min) and/or the
- * singular relationship label of pair (i, j). Used by the inline EdgePopover for
- * live preview, Escape revert, direction flips, and link removal.
- */
-function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
-  const edge = getEdgePair(doc, i, j);
-  if (!edge) return null;
-
-  if (!Number.isFinite(edge.ab)) edge.ab = edge.score;
-  if (!Number.isFinite(edge.ba)) edge.ba = edge.score;
-  if (typeof edge.label !== 'string') edge.label = '';
-
-  const flipped = i > j;
-  if (ab !== undefined) {
-    if (flipped) edge.ba = clampEdgeScore(ab);
-    else edge.ab = clampEdgeScore(ab);
-  }
-  if (ba !== undefined) {
-    if (flipped) edge.ab = clampEdgeScore(ba);
-    else edge.ba = clampEdgeScore(ba);
-  }
-  if (label !== undefined) {
-    edge.label = cleanEdgeLabel(label);
-  }
-
-  edge.score = resolvePairScore(edge.ab, edge.ba, doc.symmetryMode || 'average');
-  doc.rawMatrix = null;
-  computeGraphMetrics(doc);
-  doc.isAsymmetric = doc.hasDirectionalEdges;
-  return edge;
-}
-
-/**
- * Generate the next unused node id (n0, n1, ...) so deletions never cause id collisions.
- */
-function nextNodeId(nodes) {
-  let maxNum = -1;
-  for (const node of nodes) {
-    const m = /^n(\d+)$/.exec(node.id || '');
-    if (m) maxNum = Math.max(maxNum, Number(m[1]));
-  }
-  return `n${Math.max(maxNum + 1, nodes.length)}`;
-}
-
-/**
- * Append a new item to a document (enforcing maxInlineEditorItems cap),
- * rebuild canonical upper-triangle edges preserving all existing scores,
- * and recompute metrics. Returns the new node index.
- */
-function addNode(doc, label, position = null) {
-  if (!doc) throw new Error('No document loaded.');
-  const maxItems = APP_CONFIG.maxInlineEditorItems;
-  if (doc.nodes.length >= maxItems) {
-    throw new Error(`Built-in editor is capped at ${maxItems} items.`);
-  }
-  const cleanLabel = String(label || '').trim().slice(0, 64);
-  if (!cleanLabel) {
-    throw new Error('Item label cannot be empty.');
-  }
-
-  const prevN = doc.nodes.length;
-  const edgeMap = new Map();
-  for (const e of doc.edges) {
-    edgeMap.set(e.i * prevN + e.j, e);
-  }
-
-  const newIdx = prevN;
-  const x = position && Number.isFinite(position.x) ? position.x : NaN;
-  const y = position && Number.isFinite(position.y) ? position.y : NaN;
-
-  doc.nodes.push({
-    id: nextNodeId(doc.nodes),
-    label: cleanLabel,
-    x,
-    y,
-    locked: false,
-    customColor: null,
-  });
-
-  const nextN = doc.nodes.length;
-  const edges = [];
-  for (let i = 0; i < nextN - 1; i++) {
-    for (let j = i + 1; j < nextN; j++) {
-      const prev = j < prevN ? edgeMap.get(i * prevN + j) : null;
-      edges.push(prev
-        ? {
-            i,
-            j,
-            score: prev.score,
-            ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
-            ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
-            label: prev.label || '',
-          }
-        : { i, j, score: 0, ab: 0, ba: 0, label: '' });
-    }
-  }
-
-  doc.edges = edges;
-  doc.rawMatrix = null;
-  computeGraphMetrics(doc);
-  doc.isAsymmetric = doc.hasDirectionalEdges;
-  return newIdx;
-}
-
-/**
- * Remove an item by index (keeping at least 2 items), re-index all remaining
- * edges cleanly in canonical upper-triangle order, and recompute metrics.
- */
-function removeNode(doc, index) {
-  if (!doc) throw new Error('No document loaded.');
-  const prevN = doc.nodes.length;
-  if (prevN <= 2) {
-    throw new Error('A network must keep at least 2 items.');
-  }
-  if (!Number.isInteger(index) || index < 0 || index >= prevN) {
-    throw new Error('Invalid item index.');
-  }
-
-  const edgeMap = new Map();
-  for (const e of doc.edges) {
-    edgeMap.set(e.i * prevN + e.j, e);
-  }
-
-  const keptOldIndices = [];
-  for (let i = 0; i < prevN; i++) {
-    if (i !== index) keptOldIndices.push(i);
-  }
-
-  doc.nodes.splice(index, 1);
-
-  const nextN = doc.nodes.length;
-  const edges = [];
-  for (let i = 0; i < nextN - 1; i++) {
-    const oldI = keptOldIndices[i];
-    for (let j = i + 1; j < nextN; j++) {
-      const oldJ = keptOldIndices[j];
-      const prev = edgeMap.get(oldI * prevN + oldJ);
-      edges.push(prev
-        ? {
-            i,
-            j,
-            score: prev.score,
-            ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
-            ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
-            label: prev.label || '',
-          }
-        : { i, j, score: 0, ab: 0, ba: 0, label: '' });
-    }
-  }
-
-  doc.edges = edges;
-  doc.rawMatrix = null;
-  computeGraphMetrics(doc);
-  doc.isAsymmetric = doc.hasDirectionalEdges;
-  return doc;
-}
-
-/**
- * Rename a node in place (trimmed, max 64 chars). Returns true if updated.
- */
-function renameNode(doc, index, label) {
-  if (!doc || index < 0 || index >= doc.nodes.length) return false;
-  const clean = String(label || '').trim().slice(0, 64);
-  if (!clean) return false;
-  if (doc.nodes[index].label === clean) return false;
-  doc.nodes[index].label = clean;
-  return true;
-}
-
-/**
- * Set or clear a node's manual custom color and update its cached RGB.
- * Returns true if the color changed.
- */
-function setNodeColor(doc, index, color) {
-  if (!doc || index < 0 || index >= doc.nodes.length) return false;
-  const next = typeof color === 'string' && color ? color : null;
-  const node = doc.nodes[index];
-  if (node.customColor === next) return false;
-  node.customColor = next;
-  node.customRgb = next ? hexToRgb(next) : null;
-  return true;
 }
 
 // === physics.js ===
@@ -5603,6 +5524,9 @@ class HistoryStack {
 
 
 
+
+
+
 // Proven canvas-only view flags that never alter visibility masks, inspector rows/cells,
 // or the edge-strength histogram. Any other key (including future keys) safely takes the full sync path.
 const PURE_CANVAS_VIEW_KEYS = new Set([
@@ -5901,84 +5825,58 @@ class WorkspaceStore {
     return true;
   }
 
-  setEdgeScore(i, j, score) {
-    if (!this.doc) return 0;
-    const clamped = setEdgeScore(this.doc, i, j, score);
-    this.physics.updateEdgeScore(i, j, clamped);
-    this._recomputeDerived({ pruneRuntime: false });
+  _editEdge(i, j, apply, key = null) {
+    const edge = this.doc && getEdgePair(this.doc, i, j);
+    if (!edge) return null;
+    const { ab, ba, score, label } = edge;
+    const hadPreview = this._preview !== null;
+    this._preview = null;
+    apply(this.doc);
+    const labelOnly = ab === edge.ab && ba === edge.ba;
+    if (labelOnly && label === edge.label) {
+      if (hadPreview) this._emit('scores', { i, j, commit: false });
+      return edge;
+    }
+    if (score !== edge.score) this.physics.updateEdgeScore(i, j, edge.score);
+    if (!labelOnly) this._recomputeDerived({ pruneRuntime: false });
     this._markDirty();
-    const pairKey = `score:${Math.min(i, j)}:${Math.max(i, j)}`;
-    this._recordHistory(pairKey);
-    this._emit('scores', { i, j, score: clamped });
-    return clamped;
+    this._recordHistory(key);
+    this._emit('scores', { i, j, score: edge.score, labelOnly });
+    return edge;
+  }
+
+  setEdgeScore(i, j, score) {
+    const key = `score:${Math.min(i, j)}:${Math.max(i, j)}`;
+    return this._editEdge(i, j, doc => updateEdgePair(doc, i, j, { ab: score, ba: score }), key)?.score ?? 0;
   }
 
   setDirectedEdge(from, to, opts = {}) {
-    if (!this.doc) return null;
-    const prev = getEdgePair(this.doc, from, to);
-    const prevSpringScore = prev ? prev.score : 0;
-    const updated = setDirectedEdge(this.doc, from, to, opts);
-    if (!updated) return null;
-    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
-      this.physics.updateEdgeScore(from, to, updated.score);
-    }
-    this._recomputeDerived({ pruneRuntime: false });
-    this._markDirty();
-    const key = opts.label !== undefined && opts.score === undefined
-      ? `edge-label:${from}:${to}`
-      : `edge-dir:${from}:${to}`;
-    this._recordHistory(key);
-    this._emit('scores', { i: from, j: to, score: updated.score, directed: true });
-    return updated;
+    const kind = opts.label !== undefined && opts.score === undefined ? 'label' : 'score';
+    return this._editEdge(from, to, doc => setDirectedEdge(doc, from, to, opts), `${kind}:${from}>${to}`);
+  }
+
+  setRelationshipLabel(from, to, label) {
+    if (!this.doc) return;
+    return this.setDirectedEdge(from, to, { label, mirror: this.doc.view.showDirection === false });
   }
 
   mirrorEdge(from, to) {
-    if (!this.doc) return null;
-    const prev = getEdgePair(this.doc, from, to);
-    const prevSpringScore = prev ? prev.score : 0;
-    const updated = mirrorEdgePair(this.doc, from, to);
-    if (!updated) return null;
-    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
-      this.physics.updateEdgeScore(from, to, updated.score);
-    }
-    this._recomputeDerived({ pruneRuntime: false });
-    this._markDirty();
-    this._recordHistory();
-    this._emit('scores', { i: from, j: to, score: updated.score, mirrored: true });
-    return updated;
+    return this._editEdge(from, to, doc => mirrorEdgePair(doc, from, to));
   }
 
-  /**
-   * Update both directed scores (ab: i->j, ba: j->i) and/or label for pair (i, j).
-   * Pass { commit: false } for live preview inside EdgePopover (no history/dirty
-   * pollution if Escape is pressed), then { commit: true } on confirm.
-   */
   setEdgePair(i, j, patch = {}, { commit = true } = {}) {
-    if (!this.doc) return null;
-    const prev = getEdgePair(this.doc, i, j);
+    if (commit) return this._editEdge(i, j, doc => updateEdgePair(doc, i, j, patch));
+    const prev = this.doc && getEdgePair(this.doc, i, j);
     if (!prev) return null;
-    if (!commit) {
-      const slot = upperTriangleIndex(this.doc.nodes.length, i, j);
-      if (this._preview?.slot !== slot) {
-        const doc = { ...this.doc, nodes: this.doc.nodes.map(n => ({ ...n })), edges: this.doc.edges.slice() };
-        doc.edges[slot] = { ...prev };
-        this._preview = { type: 'scores', detail: { i, j }, doc, slot };
-      }
-      const updated = updateEdgePair(this.displayDoc, i, j, patch);
-      this._emit('scores', { i, j, commit: false });
-      return updated;
+    const slot = upperTriangleIndex(this.doc.nodes.length, i, j);
+    if (this._preview?.slot !== slot) {
+      const doc = { ...this.doc, nodes: this.doc.nodes.map(n => ({ ...n })), edges: this.doc.edges.slice() };
+      doc.edges[slot] = { ...prev };
+      doc.activeEdges = doc.activeEdges.map(e => e === prev ? doc.edges[slot] : e);
+      this._preview = { type: 'scores', detail: { i, j }, doc, slot };
     }
-    this._preview = null;
-    const prevSpringScore = prev.score;
-    const updated = updateEdgePair(this.doc, i, j, patch);
-    if (!updated) return null;
-    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
-      this.physics.updateEdgeScore(i, j, updated.score);
-    }
-    this._recomputeDerived({ pruneRuntime: false });
-    this._markDirty();
-    this._recordHistory();
-    this._emit('scores', { i, j, score: updated.score, directed: true, commit });
+    const updated = updateEdgePair(this.displayDoc, i, j, patch);
+    this._emit('scores', { i, j, commit: false });
     return updated;
   }
 
@@ -6268,7 +6166,7 @@ class WorkspaceStore {
 
   setCamera({ zoom, xpan, ypan }, { markDirty = false } = {}) {
     if (!this.doc) return;
-    if (Number.isFinite(zoom)) this.doc.view.zoom = Math.max(0.12, Math.min(6.0, zoom));
+    if (Number.isFinite(zoom)) this.doc.view.zoom = clampZoom(zoom);
     if (Number.isFinite(xpan)) this.doc.view.xpan = xpan;
     if (Number.isFinite(ypan)) this.doc.view.ypan = ypan;
     if (markDirty) this._markDirty();
@@ -6678,7 +6576,7 @@ function computeFitView(doc, physics, viewport, options = {}) {
 
   const fillRatio = options.fillRatio ?? 0.90;
   const minMarginPx = options.minMarginPx ?? 22;
-  const minZoom = options.minZoom ?? 0.12;
+  const minZoom = options.minZoom ?? MIN_ZOOM;
   const maxZoom = options.maxZoom ?? 2.2;
   const singleItemZoom = options.singleItemZoom ?? 1.25;
   const measureLabel = options.measureLabel || null;
@@ -6893,8 +6791,7 @@ class CanvasRenderer {
   hitTestEdge(sx, sy, doc, physics, runtime = {}) {
     if (!doc || !physics) return null;
     const view = doc.view;
-    const { edgeLower, edgeUpper, showEdges } = view;
-    const showDirection = view.showDirection !== false;
+    const { showEdges } = view;
     const visibleMask = runtime.visibleMask || null;
     const animateIdx = runtime.animateIndex ?? -1;
     const editorFocusIdx = runtime.editorFocusIndex ?? -1;
@@ -6913,10 +6810,8 @@ class CanvasRenderer {
 
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
-      if (!edgePassesFilters(doc, e)) continue;
-      const dispScore = getEdgeDisplayScore(e, showDirection);
-      if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
-      if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+      const dispScore = visibleEdgeScore(doc, e, visibleMask);
+      if (!dispScore) continue;
 
       const isPair =
         (editorFocusIdx >= 0 && editorPairIdx >= 0 && (
@@ -7023,7 +6918,7 @@ class CanvasRenderer {
     ctx.translate(width * 0.5 + view.xpan, height * 0.5 + view.ypan);
     ctx.scale(view.zoom, view.zoom);
 
-    const { edgeLower, edgeUpper, showEdges } = view;
+    const { showEdges } = view;
     const showDirection = view.showDirection !== false;
     const isTwilight = Boolean(view.twilight);
     const n = doc.nodes.length;
@@ -7130,10 +7025,8 @@ class CanvasRenderer {
 
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
-      if (!edgePassesFilters(doc, e)) continue;
-      const dispScore = getEdgeDisplayScore(e, showDirection);
-      if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
-      if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+      const dispScore = visibleEdgeScore(doc, e, visibleMask);
+      if (!dispScore) continue;
 
       const hiA = isCommittedLinks(e.i);
       const hiB = isCommittedLinks(e.j);
@@ -7727,7 +7620,7 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
   lines.push(`  <g transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${z.toFixed(4)})">`);
 
   // Two-pass edges matching CanvasRenderer z-order: neutral background first, highlighted on top
-  const { edgeLower, edgeUpper, showEdges } = view;
+  const { showEdges } = view;
   const showDir = view.showDirection !== false;
   const hasPinned = hasVisiblePinnedNode(doc, visibleMask);
   const bgEdgeHex = view.twilight ? EDGE_VISUAL_CONFIG.linkColorTwilight : EDGE_VISUAL_CONFIG.linkColorLight;
@@ -7740,10 +7633,8 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
 
   for (let k = 0; k < edges.length; k++) {
     const e = edges[k];
-    if (!edgePassesFilters(doc, e)) continue;
-    const dispScore = getEdgeDisplayScore(e, showDir);
-    if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
-    if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+    const dispScore = visibleEdgeScore(doc, e, visibleMask);
+    if (!dispScore) continue;
     const na = doc.nodes[e.i];
     const nb = doc.nodes[e.j];
     if (na.locked || nb.locked) {
@@ -8028,6 +7919,7 @@ class SpotlightBell {
 // - Uses a 60Hz fixed-timestep accumulator so 120Hz/144Hz monitors match 60Hz feel.
 // - Classifies Mac trackpad 2-finger pan vs. pinch-to-zoom vs. discrete mouse wheel,
 //   guards all pointer gestures by pointerId, and supports 2-finger touch pinch-zoom.
+
 
 
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
@@ -8335,7 +8227,7 @@ class CanvasController {
     this._camTween = null;
     this._resetAutoFit = null;
     const before = this.renderer.screenToWorld(sx, sy, doc.view);
-    const nextZoom = Math.max(0.12, Math.min(6.0, doc.view.zoom * factor));
+    const nextZoom = clampZoom(doc.view.zoom * factor);
     const xpan = sx - this.renderer.width * 0.5 - before.x * nextZoom;
     const ypan = sy - this.renderer.height * 0.5 - before.y * nextZoom;
     this.store.setCamera({ zoom: nextZoom, xpan, ypan });
@@ -8628,7 +8520,7 @@ class CanvasController {
         const pts = Array.from(this._activePointers.values());
         const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
         const mid = this.renderer.clientToCanvas((pts[0].x + pts[1].x) * 0.5, (pts[0].y + pts[1].y) * 0.5);
-        const nextZoom = Math.max(0.12, Math.min(6.0, g.startZoom * (dist / g.startDist)));
+        const nextZoom = clampZoom(g.startZoom * (dist / g.startDist));
         const xpan = mid.x - this.renderer.width * 0.5 - g.startWorld.x * nextZoom;
         const ypan = mid.y - this.renderer.height * 0.5 - g.startWorld.y * nextZoom;
         this.store.setCamera({ zoom: nextZoom, xpan, ypan });
@@ -8996,17 +8888,7 @@ class CanvasController {
   }
 }
 
-// === inspector.js ===
-// Unified expandable Sidebar & Editable Score Table for Nodal.
-// - Pure view/input adapter subscribing to WorkspaceStore (never mutates doc directly).
-// - Preserves stable document row order (pinned & related items highlight in place).
-// - Expanding Scores reveals score columns aligned 1:1 with the list (<=30 visible rows;
-//   keeps all N columns on filtered slices so any item's links stay inspectable).
-// - Coalesces in-place DOM patches via requestAnimationFrame and targets mirrored cell pairs
-//   on single-score edits for snappy typing and smooth scrubber dragging.
-
-
-
+// === score-editor.js ===
 /**
  * Constrain raw score input text to valid numeric input in [0, 1] (up to 3 decimals).
  * Returns { text, score, valid, clamped }.
@@ -9070,6 +8952,327 @@ function formatMatrixScore(score) {
   return Number(score.toFixed(3)).toString();
 }
 
+function cellScore(doc, r, c) {
+  return doc.view.showDirection === false ? getEdgeScore(doc, r, c) : getDirectedEdgeScore(doc, r, c);
+}
+
+class ScoreEditor {
+  constructor(store, els, cells, onWhisper = () => {}) {
+    this.store = store;
+    this.els = els;
+    this._cellRefs = cells;
+    this.onWhisper = onWhisper;
+    this.selected = null;
+    const wrap = els.tableWrap;
+
+    wrap.addEventListener('focusin', ev => {
+      const inp = ev.target.closest('.matrix-input');
+      if (!inp) return;
+      inp.select();
+      this._selectCell(Number(inp.dataset.r), Number(inp.dataset.c));
+    });
+
+    wrap.addEventListener('focusout', ev => {
+      const inp = ev.target.closest('.matrix-input');
+      if (!inp) return;
+      const doc = this.store.displayDoc;
+      if (!doc) return;
+      const r = Number(inp.dataset.r);
+      const c = Number(inp.dataset.c);
+      inp.value = formatMatrixScore(cellScore(doc, r, c));
+      const inFormula = Boolean(this.els.formulaBar && this.els.formulaBar.contains(ev.relatedTarget));
+      if (!wrap.contains(ev.relatedTarget) && !inFormula) {
+        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
+      }
+    });
+
+    wrap.addEventListener('keydown', ev => {
+      const inp = ev.target.closest('.matrix-input');
+      if (!inp) return;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+
+      const doc = this.store.displayDoc;
+      if (!doc) return;
+      const r = Number(inp.dataset.r);
+      const c = Number(inp.dataset.c);
+      const n = doc.nodes.length;
+      const rowPos = this.store.model.rows.indexOf(r);
+
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        inp.blur();
+        return;
+      }
+
+      if (ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        let nextC = c + 1;
+        if (nextC === r) nextC++;
+        if (nextC < n) this._focusScoreCell(r, nextC);
+        return;
+      }
+      if (ev.key === 'ArrowLeft') {
+        ev.preventDefault();
+        let prevC = c - 1;
+        if (prevC === r) prevC--;
+        if (prevC >= 0) this._focusScoreCell(r, prevC);
+        return;
+      }
+      if (ev.key === 'ArrowDown' || (ev.key === 'Enter' && !ev.shiftKey)) {
+        ev.preventDefault();
+        for (let p = rowPos + 1; p < this.store.model.rows.length; p++) {
+          const nextR = this.store.model.rows[p];
+          if (nextR !== c) {
+            this._focusScoreCell(nextR, c);
+            return;
+          }
+        }
+        this.els.tableWrap.querySelector('.sidebar-add-input')?.focus();
+        return;
+      }
+      if (ev.key === 'ArrowUp' || (ev.key === 'Enter' && ev.shiftKey)) {
+        ev.preventDefault();
+        for (let p = rowPos - 1; p >= 0; p--) {
+          const prevR = this.store.model.rows[p];
+          if (prevR !== c) {
+            this._focusScoreCell(prevR, c);
+            return;
+          }
+        }
+        return;
+      }
+
+      if (ev.key.length === 1) {
+        const isDigit = ev.key >= '0' && ev.key <= '9';
+        const isDot = ev.key === '.';
+        if (!isDigit && !isDot) {
+          ev.preventDefault();
+          this._flashInvalid(inp);
+          return;
+        }
+        if (isDot && inp.value.includes('.') && inp.selectionStart === inp.selectionEnd) {
+          ev.preventDefault();
+          this._flashInvalid(inp);
+        }
+      }
+    });
+
+    wrap.addEventListener('input', ev => {
+      const inp = ev.target.closest('.matrix-input');
+      if (!inp) return;
+      const doc = this.store.displayDoc;
+      if (!doc) return;
+      const r = Number(inp.dataset.r);
+      const c = Number(inp.dataset.c);
+
+      this._inputScore(inp, r, c);
+    });
+
+    this._bindFormulaBarEvents();
+  }
+
+  _bindFormulaBarEvents() {
+    const e = this.els;
+    if (!e.formulaBar) return;
+
+    e.formulaBar.addEventListener('focusin', () => {
+      if (this.selected) {
+        this.store.setRuntime({
+          editorFocusIndex: this.selected.r,
+          editorPairIndex: this.selected.c,
+        });
+      }
+    });
+
+    e.formulaBar.addEventListener('focusout', ev => {
+      if (
+        !e.formulaBar.contains(ev.relatedTarget) &&
+        !e.tableWrap.contains(ev.relatedTarget)
+      ) {
+        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
+      }
+    });
+
+    e.formulaScore?.addEventListener('input', () => {
+      const doc = this.store.displayDoc;
+      if (!doc || !this.selected) return;
+      const { r, c } = this.selected;
+      this._inputScore(e.formulaScore, r, c);
+    });
+
+    e.formulaScore?.addEventListener('blur', () => {
+      const doc = this.store.displayDoc;
+      if (!doc || !this.selected) return;
+      const { r, c } = this.selected;
+      e.formulaScore.value = formatMatrixScore(cellScore(doc, r, c));
+    });
+
+    e.formulaScore?.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        e.formulaLabel?.focus();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        e.formulaScore.blur();
+      }
+    });
+
+    e.formulaLabel?.addEventListener('input', () => {
+      const doc = this.store.displayDoc;
+      if (!doc || !this.selected) return;
+      const { r, c } = this.selected;
+      this.store.setRelationshipLabel(r, c, e.formulaLabel.value);
+    });
+
+    e.formulaLabel?.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (this.selected) {
+          this._focusScoreCell(this.selected.r, this.selected.c);
+        } else {
+          e.formulaLabel.blur();
+        }
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        e.formulaLabel.blur();
+      }
+    });
+
+    e.formulaSwap?.addEventListener('click', () => {
+      const doc = this.store.displayDoc;
+      if (!doc || !this.selected) return;
+      const nextR = this.selected.c;
+      const nextC = this.selected.r;
+      this._selectCell(nextR, nextC);
+      const cell = this._cellRefs.get(`${nextR}:${nextC}`);
+      if (cell) cell.inp.focus();
+    });
+
+    e.formulaMirror?.addEventListener('click', () => {
+      const doc = this.store.displayDoc;
+      if (!doc || !this.selected) return;
+      const { r, c } = this.selected;
+      this.store.mirrorEdge(r, c);
+      this.onWhisper(`Mirrored ${doc.nodes[r].label} — ${doc.nodes[c].label} (non-directional)`, { ms: 2000 });
+    });
+  }
+
+  _inputScore(input, r, c) {
+    const { text, score, valid, clamped } = sanitizeMatrixScoreInput(input.value);
+    if (input.value !== text) input.value = text;
+    if (!valid || clamped) this._flashInvalid(input);
+    if (score === null) return;
+    if (this.store.doc.view.showDirection === false) this.store.setEdgeScore(r, c, score);
+    else this.store.setDirectedEdge(r, c, { score });
+  }
+
+  _selectCell(r, c) {
+    if (this.selected) {
+      const prev = this._cellRefs.get(`${this.selected.r}:${this.selected.c}`);
+      prev?.td.classList.remove('is-cell-selected');
+    }
+    if (Number.isInteger(r) && Number.isInteger(c) && r !== c) {
+      this.selected = { r, c };
+      const next = this._cellRefs.get(`${r}:${c}`);
+      next?.td.classList.add('is-cell-selected');
+      this.store.setRuntime({ editorFocusIndex: r, editorPairIndex: c });
+    } else {
+      this.selected = null;
+    }
+    this.syncFormulaBar();
+  }
+
+  syncFormulaBar() {
+    const e = this.els;
+    if (!e.formulaBar) return;
+    const doc = this.store.displayDoc;
+    const visible = Boolean(doc && this.store.ui.sidebarOpen && this.store.ui.scoresOpen && this.store.model.canShowScores);
+    e.formulaBar.classList.toggle('hidden', !visible);
+    if (!visible) return;
+
+    const dirOn = (doc.view.showDirection !== false);
+    e.formulaModeBadge?.classList.toggle('hidden', dirOn);
+
+    const sel = this.selected;
+    const mask = this.store.runtime.visibleMask;
+    const valid = Boolean(
+      sel &&
+      sel.r >= 0 && sel.r < doc.nodes.length &&
+      sel.c >= 0 && sel.c < doc.nodes.length &&
+      sel.r !== sel.c &&
+      (!mask || mask[sel.r])
+    );
+
+    if (!valid) {
+      this.selected = null;
+      e.formulaPair.textContent = 'Select a score cell to edit direction & label';
+      e.formulaPair.classList.add('is-empty');
+      e.formulaScore.disabled = true;
+      e.formulaLabel.disabled = true;
+      e.formulaSwap.disabled = true;
+      e.formulaMirror.disabled = true;
+      e.formulaMirror.classList.remove('is-symmetric');
+      if (document.activeElement !== e.formulaScore) e.formulaScore.value = '';
+      if (document.activeElement !== e.formulaLabel) e.formulaLabel.value = '';
+      return;
+    }
+
+    const { r, c } = sel;
+    const fromLabel = doc.nodes[r].label;
+    const toLabel = doc.nodes[c].label;
+    const ab = getDirectedEdgeScore(doc, r, c);
+    const ba = getDirectedEdgeScore(doc, c, r);
+    const edgeLabel = getDirectedEdgeLabel(doc, r, c);
+    const isSym = Math.abs(ab - ba) <= 1e-4;
+    const arrow = (!dirOn || isSym) ? '—' : '→';
+
+    e.formulaPair.textContent = `${fromLabel} ${arrow} ${toLabel}`;
+    e.formulaPair.title = `${fromLabel} ${arrow} ${toLabel}`;
+    e.formulaPair.classList.remove('is-empty');
+
+    e.formulaScore.disabled = false;
+    e.formulaLabel.disabled = false;
+    e.formulaSwap.disabled = !dirOn;
+    e.formulaMirror.disabled = !dirOn;
+    e.formulaMirror.classList.toggle('is-symmetric', isSym);
+
+    const shownScore = dirOn ? ab : getEdgeScore(doc, r, c);
+    if (document.activeElement !== e.formulaScore) {
+      e.formulaScore.value = formatMatrixScore(shownScore);
+    }
+    if (document.activeElement !== e.formulaLabel) {
+      e.formulaLabel.value = edgeLabel;
+    }
+  }
+
+  _flashInvalid(inp) {
+    inp.classList.add('invalid-flash');
+    clearTimeout(inp._flashTimer);
+    inp._flashTimer = setTimeout(() => inp.classList.remove('invalid-flash'), 260);
+  }
+
+  _focusScoreCell(r, c) {
+    const entry = this._cellRefs.get(`${r}:${c}`);
+    if (entry) entry.inp.focus();
+  }
+}
+
+// === inspector.js ===
+// Unified expandable Sidebar & Editable Score Table for Nodal.
+// - Pure view/input adapter subscribing to WorkspaceStore (never mutates doc directly).
+// - Preserves stable document row order (pinned & related items highlight in place).
+// - Expanding Scores reveals score columns aligned 1:1 with the list (<=30 visible rows;
+//   keeps all N columns on filtered slices so any item's links stay inspectable).
+// - Coalesces in-place DOM patches via requestAnimationFrame and targets mirrored cell pairs
+//   on single-score edits for snappy typing and smooth scrubber dragging.
+
+
+
+
 function scoreTintBackground(score, isTwilight, inRange) {
   if (!score || score <= 0 || !inRange) return '';
   const alpha = isTwilight
@@ -9106,7 +9309,6 @@ class InspectorPanel {
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
     this._activeRowIdx = -1;
-    this._selectedCell = null;     // { r, c } | null
     this._cornerLabelEl = null;
     this._patchRafId = null;
 
@@ -9124,6 +9326,7 @@ class InspectorPanel {
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
 
+    this.editor = new ScoreEditor(store, this.els, this._cellRefs, this.onWhisper);
     this._bindEvents();
     this.store.subscribe(ev => this._onStoreEvent(ev));
   }
@@ -9142,7 +9345,7 @@ class InspectorPanel {
     }
 
     if (type === 'load') {
-      this._selectedCell = null;
+      this.editor.selected = null;
       this.els.search.value = this.store.query;
       this.render({ forceRebuild: true });
       return;
@@ -9152,7 +9355,7 @@ class InspectorPanel {
       this._syncLayoutClasses();
       if (!this.store.ui.sidebarOpen) {
         this.onClearWhisper('score-cap');
-        this._syncFormulaBar();
+        this.editor.syncFormulaBar();
         return;
       }
       this.render({ forceRebuild: this._domStale || ('scoresOpen' in (detail || {})) });
@@ -9160,7 +9363,7 @@ class InspectorPanel {
     }
 
     if (type === 'structure' || type === 'filter') {
-      if (type === 'structure') this._selectedCell = null;
+      if (type === 'structure') this.editor.selected = null;
       if (this.els.search.value !== this.store.query) {
         this.els.search.value = this.store.query;
       }
@@ -9348,329 +9551,10 @@ class InspectorPanel {
     });
 
     wrap.addEventListener('mouseleave', () => {
-      if (this._selectedCell && this.els.formulaBar?.contains(document.activeElement)) return;
+      if (this.editor.selected && this.els.formulaBar?.contains(document.activeElement)) return;
       this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
     });
 
-    wrap.addEventListener('focusin', ev => {
-      const inp = ev.target.closest('.matrix-input');
-      if (!inp) return;
-      inp.select();
-      this._selectCell(Number(inp.dataset.r), Number(inp.dataset.c));
-    });
-
-    wrap.addEventListener('focusout', ev => {
-      const inp = ev.target.closest('.matrix-input');
-      if (!inp) return;
-      const doc = this.store.displayDoc;
-      if (!doc) return;
-      const r = Number(inp.dataset.r);
-      const c = Number(inp.dataset.c);
-      inp.value = formatMatrixScore(this._getCellDisplayScore(doc, r, c));
-      const inFormula = Boolean(this.els.formulaBar && this.els.formulaBar.contains(ev.relatedTarget));
-      if (!wrap.contains(ev.relatedTarget) && !inFormula) {
-        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
-      }
-    });
-
-    wrap.addEventListener('keydown', ev => {
-      const inp = ev.target.closest('.matrix-input');
-      if (!inp) return;
-      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-
-      const doc = this.store.displayDoc;
-      if (!doc) return;
-      const r = Number(inp.dataset.r);
-      const c = Number(inp.dataset.c);
-      const n = doc.nodes.length;
-      const rowPos = this._renderedRows.indexOf(r);
-
-      if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        inp.blur();
-        return;
-      }
-
-      if (ev.key === 'ArrowRight') {
-        ev.preventDefault();
-        let nextC = c + 1;
-        if (nextC === r) nextC++;
-        if (nextC < n) this._focusScoreCell(r, nextC);
-        return;
-      }
-      if (ev.key === 'ArrowLeft') {
-        ev.preventDefault();
-        let prevC = c - 1;
-        if (prevC === r) prevC--;
-        if (prevC >= 0) this._focusScoreCell(r, prevC);
-        return;
-      }
-      if (ev.key === 'ArrowDown' || (ev.key === 'Enter' && !ev.shiftKey)) {
-        ev.preventDefault();
-        for (let p = rowPos + 1; p < this._renderedRows.length; p++) {
-          const nextR = this._renderedRows[p];
-          if (nextR !== c) {
-            this._focusScoreCell(nextR, c);
-            return;
-          }
-        }
-        if (this._addInputEl) this._addInputEl.focus();
-        return;
-      }
-      if (ev.key === 'ArrowUp' || (ev.key === 'Enter' && ev.shiftKey)) {
-        ev.preventDefault();
-        for (let p = rowPos - 1; p >= 0; p--) {
-          const prevR = this._renderedRows[p];
-          if (prevR !== c) {
-            this._focusScoreCell(prevR, c);
-            return;
-          }
-        }
-        return;
-      }
-
-      if (ev.key.length === 1) {
-        const isDigit = ev.key >= '0' && ev.key <= '9';
-        const isDot = ev.key === '.';
-        if (!isDigit && !isDot) {
-          ev.preventDefault();
-          this._flashInvalid(inp);
-          return;
-        }
-        if (isDot && inp.value.includes('.') && inp.selectionStart === inp.selectionEnd) {
-          ev.preventDefault();
-          this._flashInvalid(inp);
-        }
-      }
-    });
-
-    wrap.addEventListener('input', ev => {
-      const inp = ev.target.closest('.matrix-input');
-      if (!inp) return;
-      const doc = this.store.displayDoc;
-      if (!doc) return;
-      const r = Number(inp.dataset.r);
-      const c = Number(inp.dataset.c);
-
-      const res = sanitizeMatrixScoreInput(inp.value);
-      if (inp.value !== res.text) {
-        inp.value = res.text;
-      }
-      if (!res.valid || res.clamped) {
-        this._flashInvalid(inp);
-      }
-      if (res.score !== null) {
-        if (this._isDirectionalView(doc)) {
-          this.store.setDirectedEdge(r, c, { score: res.score });
-        } else {
-          this.store.setEdgeScore(r, c, res.score);
-        }
-      }
-    });
-
-    this._bindFormulaBarEvents();
-  }
-
-  _bindFormulaBarEvents() {
-    const e = this.els;
-    if (!e.formulaBar) return;
-
-    e.formulaBar.addEventListener('focusin', () => {
-      if (this._selectedCell) {
-        this.store.setRuntime({
-          editorFocusIndex: this._selectedCell.r,
-          editorPairIndex: this._selectedCell.c,
-        });
-      }
-    });
-
-    e.formulaBar.addEventListener('focusout', ev => {
-      if (
-        !e.formulaBar.contains(ev.relatedTarget) &&
-        !e.tableWrap.contains(ev.relatedTarget)
-      ) {
-        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
-      }
-    });
-
-    e.formulaScore?.addEventListener('input', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this._selectedCell) return;
-      const { r, c } = this._selectedCell;
-      const res = sanitizeMatrixScoreInput(e.formulaScore.value);
-      if (e.formulaScore.value !== res.text) e.formulaScore.value = res.text;
-      if (!res.valid || res.clamped) this._flashInvalid(e.formulaScore);
-      if (res.score !== null) {
-        if (this._isDirectionalView(doc)) {
-          this.store.setDirectedEdge(r, c, { score: res.score });
-        } else {
-          this.store.setEdgeScore(r, c, res.score);
-        }
-      }
-    });
-
-    e.formulaScore?.addEventListener('blur', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this._selectedCell) return;
-      const { r, c } = this._selectedCell;
-      e.formulaScore.value = formatMatrixScore(this._getCellDisplayScore(doc, r, c));
-    });
-
-    e.formulaScore?.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        e.formulaLabel?.focus();
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        e.formulaScore.blur();
-      }
-    });
-
-    e.formulaLabel?.addEventListener('input', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this._selectedCell) return;
-      const { r, c } = this._selectedCell;
-      const dirOn = this._isDirectionalView(doc);
-      this.store.setDirectedEdge(r, c, {
-        label: e.formulaLabel.value,
-        mirror: !dirOn,
-        defaultScoreForLabel: 0.5,
-      });
-    });
-
-    e.formulaLabel?.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (this._selectedCell) {
-          this._focusScoreCell(this._selectedCell.r, this._selectedCell.c);
-        } else {
-          e.formulaLabel.blur();
-        }
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        e.formulaLabel.blur();
-      }
-    });
-
-    e.formulaSwap?.addEventListener('click', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this._selectedCell) return;
-      const nextR = this._selectedCell.c;
-      const nextC = this._selectedCell.r;
-      this._selectCell(nextR, nextC);
-      const cell = this._cellRefs.get(`${nextR}:${nextC}`);
-      if (cell) cell.inp.focus();
-    });
-
-    e.formulaMirror?.addEventListener('click', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this._selectedCell) return;
-      const { r, c } = this._selectedCell;
-      this.store.mirrorEdge(r, c);
-      this.onWhisper(`Mirrored ${doc.nodes[r].label} — ${doc.nodes[c].label} (non-directional)`, { ms: 2000 });
-    });
-  }
-
-  _isDirectionalView(doc) {
-    return Boolean(doc && doc.view?.showDirection !== false);
-  }
-
-  _getCellDisplayScore(doc, r, c) {
-    return this._isDirectionalView(doc) ? getDirectedEdgeScore(doc, r, c) : getEdgeScore(doc, r, c);
-  }
-
-  _selectCell(r, c) {
-    if (this._selectedCell) {
-      const prev = this._cellRefs.get(`${this._selectedCell.r}:${this._selectedCell.c}`);
-      prev?.td.classList.remove('is-cell-selected');
-    }
-    if (Number.isInteger(r) && Number.isInteger(c) && r !== c) {
-      this._selectedCell = { r, c };
-      const next = this._cellRefs.get(`${r}:${c}`);
-      next?.td.classList.add('is-cell-selected');
-      this.store.setRuntime({ editorFocusIndex: r, editorPairIndex: c });
-    } else {
-      this._selectedCell = null;
-    }
-    this._syncFormulaBar();
-  }
-
-  _syncFormulaBar() {
-    const e = this.els;
-    if (!e.formulaBar) return;
-    const doc = this.store.displayDoc;
-    const visible = Boolean(doc && this.store.ui.sidebarOpen && this._scoresRendered);
-    e.formulaBar.classList.toggle('hidden', !visible);
-    if (!visible) return;
-
-    const dirOn = this._isDirectionalView(doc);
-    e.formulaModeBadge?.classList.toggle('hidden', dirOn);
-
-    const sel = this._selectedCell;
-    const mask = this.store.runtime.visibleMask;
-    const valid = Boolean(
-      sel &&
-      sel.r >= 0 && sel.r < doc.nodes.length &&
-      sel.c >= 0 && sel.c < doc.nodes.length &&
-      sel.r !== sel.c &&
-      (!mask || mask[sel.r])
-    );
-
-    if (!valid) {
-      this._selectedCell = null;
-      e.formulaPair.textContent = 'Select a score cell to edit direction & label';
-      e.formulaPair.classList.add('is-empty');
-      e.formulaScore.disabled = true;
-      e.formulaLabel.disabled = true;
-      e.formulaSwap.disabled = true;
-      e.formulaMirror.disabled = true;
-      e.formulaMirror.classList.remove('is-symmetric');
-      if (document.activeElement !== e.formulaScore) e.formulaScore.value = '';
-      if (document.activeElement !== e.formulaLabel) e.formulaLabel.value = '';
-      return;
-    }
-
-    const { r, c } = sel;
-    const fromLabel = doc.nodes[r].label;
-    const toLabel = doc.nodes[c].label;
-    const ab = getDirectedEdgeScore(doc, r, c);
-    const ba = getDirectedEdgeScore(doc, c, r);
-    const edgeLabel = getDirectedEdgeLabel(doc, r, c);
-    const isSym = Math.abs(ab - ba) <= 1e-4;
-    const arrow = (!dirOn || isSym) ? '—' : '→';
-
-    e.formulaPair.textContent = `${fromLabel} ${arrow} ${toLabel}`;
-    e.formulaPair.title = `${fromLabel} ${arrow} ${toLabel}`;
-    e.formulaPair.classList.remove('is-empty');
-
-    e.formulaScore.disabled = false;
-    e.formulaLabel.disabled = false;
-    e.formulaSwap.disabled = !dirOn;
-    e.formulaMirror.disabled = !dirOn;
-    e.formulaMirror.classList.toggle('is-symmetric', isSym);
-
-    const shownScore = dirOn ? ab : getEdgeScore(doc, r, c);
-    if (document.activeElement !== e.formulaScore) {
-      e.formulaScore.value = formatMatrixScore(shownScore);
-    }
-    if (document.activeElement !== e.formulaLabel) {
-      e.formulaLabel.value = edgeLabel;
-    }
-  }
-
-  _flashInvalid(inp) {
-    inp.classList.add('invalid-flash');
-    clearTimeout(inp._flashTimer);
-    inp._flashTimer = setTimeout(() => inp.classList.remove('invalid-flash'), 260);
-  }
-
-  _focusScoreCell(r, c) {
-    const entry = this._cellRefs.get(`${r}:${c}`);
-    if (entry) entry.inp.focus();
   }
 
   _startInlineRename(idx) {
@@ -9769,14 +9653,14 @@ class InspectorPanel {
     const entry = this._cellRefs.get(`${r}:${c}`);
     if (!entry) return;
     const { edgeLower, edgeUpper } = doc.view;
-    const dirOn = this._isDirectionalView(doc);
+    const dirOn = (doc.view.showDirection !== false);
     const pair = getEdgePair(doc, r, c);
-    const score = this._getCellDisplayScore(doc, r, c);
+    const score = cellScore(doc, r, c);
     const lbl = getDirectedEdgeLabel(doc, r, c);
     const passesFilter = pair ? edgePassesFilters(doc, pair) : true;
     const inRange = passesFilter && score > 0 && score >= edgeLower && score <= edgeUpper;
     const isLinkedToPinned = inRange && (model.pinnedSet.has(r) || model.pinnedSet.has(c));
-    const isSelected = Boolean(this._selectedCell && this._selectedCell.r === r && this._selectedCell.c === c);
+    const isSelected = Boolean(this.editor.selected && this.editor.selected.r === r && this.editor.selected.c === c);
 
     entry.td.style.background = scoreTintBackground(score, isTwilight, inRange);
     entry.td.classList.toggle('matrix-lower', !dirOn && r > c);
@@ -9808,7 +9692,7 @@ class InspectorPanel {
     this._patchRowsAndHeaders(doc, model);
     this._patchCell(r, c, doc, model, isTwilight);
     this._patchCell(c, r, doc, model, isTwilight);
-    this._syncFormulaBar();
+    this.editor.syncFormulaBar();
   }
 
   _getLiveHighlightIndex() {
@@ -9913,12 +9797,12 @@ class InspectorPanel {
 
     this._syncItemCount(model, showScores);
     this._syncPanelWidth(doc, showScores);
-    this._syncFormulaBar();
+    this.editor.syncFormulaBar();
     wrap.textContent = '';
 
     const n = doc.nodes.length;
     const isTwilight = Boolean(doc.view.twilight);
-    const dirOn = this._isDirectionalView(doc);
+    const dirOn = (doc.view.showDirection !== false);
     const canDelete = n > 2 && (showScores || n <= APP_CONFIG.maxInlineEditorItems);
     const canAdd = n < APP_CONFIG.maxInlineEditorItems && !model.query;
 
@@ -10139,9 +10023,9 @@ class InspectorPanel {
     this._syncPanelWidth(doc, showScores);
     this._patchRowsAndHeaders(doc, model);
     if (this._cornerLabelEl) {
-      this._cornerLabelEl.textContent = showScores && this._isDirectionalView(doc) ? 'From ↓ · To →' : 'Item';
+      this._cornerLabelEl.textContent = showScores && (doc.view.showDirection !== false) ? 'From ↓ · To →' : 'Item';
     }
-    this._syncFormulaBar();
+    this.editor.syncFormulaBar();
     if (!showScores) return;
 
     const isTwilight = Boolean(doc.view.twilight);
@@ -10443,6 +10327,7 @@ class StudioDialogs {
 
 
 
+
 function formatRawNumber(v) {
   if (!Number.isFinite(v)) return '0';
   return Number(v.toFixed(3)).toString();
@@ -10485,27 +10370,31 @@ class SessionController {
     return true;
   }
 
-  /**
-   * Inspect a 2D table grid for scores outside [0, 1] (e.g. 1–5 Likert or 0–100%).
-   * Never silently clamps >1 values without telling the researcher first.
-   * Returns { cancelled, normalize } or throws on invalid table shape.
-   */
-  async _resolveScaleForGrid(grid, sourceName) {
-    const probe = buildMatrixFromGrid(grid, { normalize: false });
+  async _importGrid(grid, name, { sheet = '', pasted = false, version } = {}) {
+    const probe = buildMatrixFromGrid(grid);
+    let parsed = probe;
     if (probe.scale.maxRaw > 1 && probe.scale.outOfRangeCount > 0) {
       const minStr = formatRawNumber(probe.scale.minRaw);
       const maxStr = formatRawNumber(probe.scale.maxRaw);
       const choice = await this.dialogs.openConfirm({
         title: 'Scores outside 0–1 detected',
-        message: `"${sourceName}" contains scores from ${minStr} to ${maxStr}. Normalize proportionally into 0–1 (divide by ${maxStr})?`,
+        message: `"${name}" contains scores from ${minStr} to ${maxStr}. Normalize proportionally into 0–1 (divide by ${maxStr})?`,
         okLabel: `Normalize (÷ ${maxStr})`,
         altLabel: 'Clamp >1 to 1',
         cancelLabel: 'Cancel',
       });
-      if (choice === 'cancel') return { cancelled: true, normalize: false };
-      return { cancelled: false, normalize: choice === 'ok' };
+      if (choice === 'cancel') return false;
+      if (choice === 'ok') parsed = buildMatrixFromGrid(grid, { normalize: true });
     }
-    return { cancelled: false, normalize: false };
+
+    if (version !== this.store.editVersion) {
+      const action = pasted ? 'paste from clipboard' : `open "${name}"`;
+      if (!await this.confirmUnsavedChanges(action)) return false;
+    }
+    const doc = createDocumentFromParsedMatrix(parsed, name);
+    this.store.loadDocument(doc, name, { isDirty: true, fitFn: this.fitForWarmStart });
+    this.onWhisper(this._buildImportSummary(pasted ? 'Pasted from clipboard' : `Opened ${name}`, doc, sheet));
+    return true;
   }
 
   _buildImportSummary(prefix, doc, extraLabel = '') {
@@ -10519,7 +10408,7 @@ class SessionController {
     return `${prefix} (${head}${parts.join(', ')})`;
   }
 
-  async importFilePayload(payload, { skipDirtyCheck = false } = {}) {
+  async importFilePayload(payload, version = null) {
     if (!payload) return false;
     if (payload.kind === 'xls') {
       this.onWhisper(
@@ -10529,14 +10418,10 @@ class SessionController {
       return false;
     }
 
-    if (!skipDirtyCheck) {
-      const ok = await this.confirmUnsavedChanges(`open "${payload.name}"`);
-      if (!ok) return false;
-    }
-
     try {
       if (payload.kind === 'project') {
         const loaded = deserializeDocument(payload.text, payload.name);
+        if (version !== this.store.editVersion && !await this.confirmUnsavedChanges(`open "${payload.name}"`)) return false;
         this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
         this._handle = payload.handle ?? null;
         this.onWhisper(`Opened ${payload.name}`);
@@ -10552,36 +10437,9 @@ class SessionController {
           if (sheetIdx < 0) return false;
         }
         const sheet = workbook.sheets[sheetIdx];
-        const scaleChoice = await this._resolveScaleForGrid(sheet.rows, payload.name);
-        if (scaleChoice.cancelled) return false;
-
-        const loaded = createDocumentFromMatrixGrid(sheet.rows, payload.name, 'average', {
-          normalize: scaleChoice.normalize,
-        });
-        this.store.loadDocument(loaded, payload.name, {
-          warmStart: true,
-          isDirty: true,
-          fitFn: (d, p) => this.fitForWarmStart(d, p),
-        });
-        this.onWhisper(this._buildImportSummary(`Opened ${payload.name}`, loaded, sheet.name));
-        return true;
+        return await this._importGrid(sheet.rows, payload.name, { sheet: sheet.name, version });
       }
-
-      // CSV / TSV text matrix or edge list
-      const grid = parseDelimited(payload.text);
-      const scaleChoice = await this._resolveScaleForGrid(grid, payload.name);
-      if (scaleChoice.cancelled) return false;
-
-      const loaded = createDocumentFromMatrixGrid(grid, payload.name, 'average', {
-        normalize: scaleChoice.normalize,
-      });
-      this.store.loadDocument(loaded, payload.name, {
-        warmStart: true,
-        isDirty: true,
-        fitFn: (d, p) => this.fitForWarmStart(d, p),
-      });
-      this.onWhisper(this._buildImportSummary(`Opened ${payload.name}`, loaded));
-      return true;
+      return await this._importGrid(parseDelimited(payload.text), payload.name, { version });
     } catch (err) {
       this.onWhisper(`Could not open ${payload.name}: ${err.message}`, { isError: true });
       return false;
@@ -10591,6 +10449,7 @@ class SessionController {
   async handleOpenFile() {
     const ok = await this.confirmUnsavedChanges('open another file');
     if (!ok) return;
+    const version = this.store.editVersion;
     let picked;
     try {
       picked = await openLocalFile();
@@ -10598,20 +10457,13 @@ class SessionController {
       this.onWhisper(`Could not open file: ${err.message}`, { isError: true });
       return;
     }
-    await this.importFilePayload(picked, { skipDirtyCheck: true });
+    await this.importFilePayload(picked, version);
   }
 
   async handleDroppedFile(file) {
     if (!file) return;
     try {
-      const kind = classifyLocalFileKind(file.name);
-      if (kind === 'xlsx') {
-        await this.importFilePayload({ name: file.name, kind, buffer: await file.arrayBuffer() });
-      } else if (kind === 'xls') {
-        await this.importFilePayload({ name: file.name, kind });
-      } else {
-        await this.importFilePayload({ name: file.name, kind, text: await file.text() });
-      }
+      await this.importFilePayload(await readPickedFilePayload(file));
     } catch (err) {
       this.onWhisper(`Import failed: ${err.message}`, { isError: true });
     }
@@ -10619,33 +10471,10 @@ class SessionController {
 
   async handlePastedText(text) {
     if (!text || text.trim().length < 5) return;
-    let grid;
+    const grid = parseDelimited(text);
+    if (grid.length < 2 || grid[0].length < 2) return;
     try {
-      grid = parseDelimited(text);
-      // Verify text actually parses as a matrix or edge list before prompting
-      buildMatrixFromGrid(grid, { normalize: false });
-    } catch {
-      if (grid?.length >= 3 && grid[0].length >= 3) {
-        this.onWhisper('Could not paste table. Check that the matrix is square.', { isError: true });
-      }
-      return;
-    }
-
-    const ok = await this.confirmUnsavedChanges('paste from clipboard');
-    if (!ok) return;
-
-    try {
-      const scaleChoice = await this._resolveScaleForGrid(grid, 'Pasted Table');
-      if (scaleChoice.cancelled) return;
-      const pasted = createDocumentFromMatrixGrid(grid, 'Pasted Matrix.csv', 'average', {
-        normalize: scaleChoice.normalize,
-      });
-      this.store.loadDocument(pasted, 'Pasted Matrix.csv', {
-        warmStart: true,
-        isDirty: true,
-        fitFn: (d, p) => this.fitForWarmStart(d, p),
-      });
-      this.onWhisper(this._buildImportSummary('Pasted from clipboard', pasted));
+      await this._importGrid(grid, 'Pasted Matrix.csv', { pasted: true });
     } catch (err) {
       this.onWhisper(`Could not paste table: ${err.message}`, { isError: true });
     }
@@ -10771,52 +10600,27 @@ class SessionController {
     }
   }
 
-  async handleLoadStarter() {
-    const ok = await this.confirmUnsavedChanges('load the starter example');
-    if (!ok) return;
-    const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
-    this.store.loadDocument(starterDoc, STARTER_DATASET_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this.fitForWarmStart(d, p),
-    });
-    this.onWhisper('Loaded Kitchen Staples (30 items) — click Table to edit scores');
+  async loadExample(name, text) {
+    if (!await this.confirmUnsavedChanges(`load ${displayFileStem(name)}`)) return;
+    const doc = createDocumentFromMatrixText(text, name);
+    this.store.loadDocument(doc, name, { fitFn: this.fitForWarmStart });
+    this.onWhisper(this._buildImportSummary(`Loaded ${displayFileStem(name)}`, doc));
   }
 
-  async handleLoadKitchenDirected() {
-    const ok = await this.confirmUnsavedChanges('load Kitchen Staples (Directed)');
-    if (!ok) return;
-    const kdDoc = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'average');
-    this.store.loadDocument(kdDoc, KITCHEN_DIRECTED_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this.fitForWarmStart(d, p),
-    });
-    this.onWhisper('Loaded Kitchen Staples (Directed) — 30 items, mixed weights, directionality & labels');
+  handleLoadStarter() {
+    return this.loadExample(STARTER_DATASET_NAME, STARTER_DATASET_CSV);
   }
 
-  async handleLoadDirectedSample() {
-    const ok = await this.confirmUnsavedChanges('load the Product Studio example');
-    if (!ok) return;
-    const dirDoc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME, 'average');
-    this.store.loadDocument(dirDoc, DIRECTED_SAMPLE_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this.fitForWarmStart(d, p),
-    });
-    this.onWhisper('Loaded Product Studio (12 items — mixed directional & labeled links)');
+  handleLoadKitchenDirected() {
+    return this.loadExample(KITCHEN_DIRECTED_NAME, KITCHEN_DIRECTED_CSV);
   }
 
-  async handleLoadSample() {
-    const ok = await this.confirmUnsavedChanges('load the Shop example');
-    if (!ok) return;
-    const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
-    this.store.loadDocument(sampleDoc, SAMPLE_DATASET_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this.fitForWarmStart(d, p),
-    });
-    this.onWhisper(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
+  handleLoadDirectedSample() {
+    return this.loadExample(DIRECTED_SAMPLE_NAME, DIRECTED_SAMPLE_CSV);
+  }
+
+  handleLoadSample() {
+    return this.loadExample(SAMPLE_DATASET_NAME, SAMPLE_DATASET_CSV);
   }
 
   startNewNetwork() {
@@ -10824,7 +10628,7 @@ class SessionController {
     this.store.loadDocument(blank, 'Untitled', {
       warmStart: true,
       isDirty: false,
-      fitFn: (d, p) => this.fitForWarmStart(d, p),
+      fitFn: this.fitForWarmStart,
     });
     this.store.setUI({ sidebarOpen: true, scoresOpen: true });
     this.onAfterNew();
@@ -10843,6 +10647,7 @@ class SessionController {
 // - LinkScrubber: dual-handle Link Strength slider + 16-bin score histogram + keyboard a11y.
 // - NodePopover: inline item rename (live preview + Escape revert), custom color swatches, and pin toggle.
 // - EdgePopover: inline link label, visual directionality (→ / — / ←), and directional strength editor.
+
 
 
 
@@ -11775,10 +11580,13 @@ class ChromeController {
     const needsHistogram =
       type === 'load' ||
       type === 'structure' ||
-      type === 'scores' ||
+      (type === 'scores' && !ev.detail?.labelOnly && ev.detail?.commit !== false) ||
+      (type === 'meta' && ev.detail?.commit !== false &&
+        (this.store.runtime.visibleMask || this._histogramFiltered)) ||
       type === 'filter' ||
       (type === 'view' && !ev.detail?.pureCanvas);
     if (needsHistogram) {
+      this._histogramFiltered = Boolean(this.store.runtime.visibleMask);
       this.scrubber.syncHistogram();
     }
     this.popover.sync();
@@ -11838,22 +11646,19 @@ class ChromeController {
 
   _formatTopLinksHint(doc, nodeIdx) {
     const node = doc.nodes[nodeIdx];
-    const { edgeLower, edgeUpper, showDirection } = doc.view;
-    const dirOn = showDirection !== false;
+    const dirOn = doc.view.showDirection !== false;
     const mask = this.store.runtime.visibleMask;
     const top = [];
     for (const link of node.links) {
-      const edge = link.edge || { score: link.score, ab: link.outScore, ba: link.inScore, label: link.label };
-      if (!edgePassesFilters(doc, edge)) continue;
-      const eff = getEdgeDisplayScore(edge, dirOn);
-      if (eff <= 0 || eff < edgeLower || eff > edgeUpper) continue;
-      if (mask && !mask[link.target]) continue;
+      const edge = link.edge;
+      const eff = visibleEdgeScore(doc, edge, mask);
+      if (!eff) continue;
       const targetName = doc.nodes[link.target].label;
       if (dirOn && doc.hasDirectionalEdges) {
-        const outS = link.outScore ?? link.score;
-        const inS = link.inScore ?? link.score;
+        const outS = nodeIdx === edge.i ? edge.ab : edge.ba;
+        const inS = nodeIdx === edge.i ? edge.ba : edge.ab;
         const arrow = Math.abs(outS - inS) <= 1e-4 ? '—' : (outS > inS ? '→' : '←');
-        const lbl = link.label || '';
+        const lbl = edge.label;
         top.push(lbl ? `${arrow} ${targetName} (${lbl})` : `${arrow} ${targetName} ${eff.toFixed(2)}`);
       } else {
         top.push(`${targetName} ${eff.toFixed(2)}`);

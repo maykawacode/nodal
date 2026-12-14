@@ -1,16 +1,14 @@
 // Centralized workspace state, invariants, semantic commands, and history policy.
 // Zero DOM dependencies so all state transitions and edge cases are directly unit-testable.
 
+import { clampZoom } from './config.js';
+import { normalizeViewState, buildInspectorModel } from './graph.js';
+import { serializeDocument, deserializeDocument } from './project-codec.js';
 import { defaultFilterState } from './visuals.js';
 import {
-  normalizeViewState,
   upperTriangleIndex,
   applySymmetryMode,
-  serializeDocument,
-  deserializeDocument,
-  buildInspectorModel,
   getEdgePair,
-  setEdgeScore,
   setDirectedEdge,
   mirrorEdgePair,
   updateEdgePair,
@@ -319,84 +317,58 @@ export class WorkspaceStore {
     return true;
   }
 
-  setEdgeScore(i, j, score) {
-    if (!this.doc) return 0;
-    const clamped = setEdgeScore(this.doc, i, j, score);
-    this.physics.updateEdgeScore(i, j, clamped);
-    this._recomputeDerived({ pruneRuntime: false });
+  _editEdge(i, j, apply, key = null) {
+    const edge = this.doc && getEdgePair(this.doc, i, j);
+    if (!edge) return null;
+    const { ab, ba, score, label } = edge;
+    const hadPreview = this._preview !== null;
+    this._preview = null;
+    apply(this.doc);
+    const labelOnly = ab === edge.ab && ba === edge.ba;
+    if (labelOnly && label === edge.label) {
+      if (hadPreview) this._emit('scores', { i, j, commit: false });
+      return edge;
+    }
+    if (score !== edge.score) this.physics.updateEdgeScore(i, j, edge.score);
+    if (!labelOnly) this._recomputeDerived({ pruneRuntime: false });
     this._markDirty();
-    const pairKey = `score:${Math.min(i, j)}:${Math.max(i, j)}`;
-    this._recordHistory(pairKey);
-    this._emit('scores', { i, j, score: clamped });
-    return clamped;
+    this._recordHistory(key);
+    this._emit('scores', { i, j, score: edge.score, labelOnly });
+    return edge;
+  }
+
+  setEdgeScore(i, j, score) {
+    const key = `score:${Math.min(i, j)}:${Math.max(i, j)}`;
+    return this._editEdge(i, j, doc => updateEdgePair(doc, i, j, { ab: score, ba: score }), key)?.score ?? 0;
   }
 
   setDirectedEdge(from, to, opts = {}) {
-    if (!this.doc) return null;
-    const prev = getEdgePair(this.doc, from, to);
-    const prevSpringScore = prev ? prev.score : 0;
-    const updated = setDirectedEdge(this.doc, from, to, opts);
-    if (!updated) return null;
-    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
-      this.physics.updateEdgeScore(from, to, updated.score);
-    }
-    this._recomputeDerived({ pruneRuntime: false });
-    this._markDirty();
-    const key = opts.label !== undefined && opts.score === undefined
-      ? `edge-label:${from}:${to}`
-      : `edge-dir:${from}:${to}`;
-    this._recordHistory(key);
-    this._emit('scores', { i: from, j: to, score: updated.score, directed: true });
-    return updated;
+    const kind = opts.label !== undefined && opts.score === undefined ? 'label' : 'score';
+    return this._editEdge(from, to, doc => setDirectedEdge(doc, from, to, opts), `${kind}:${from}>${to}`);
+  }
+
+  setRelationshipLabel(from, to, label) {
+    if (!this.doc) return;
+    return this.setDirectedEdge(from, to, { label, mirror: this.doc.view.showDirection === false });
   }
 
   mirrorEdge(from, to) {
-    if (!this.doc) return null;
-    const prev = getEdgePair(this.doc, from, to);
-    const prevSpringScore = prev ? prev.score : 0;
-    const updated = mirrorEdgePair(this.doc, from, to);
-    if (!updated) return null;
-    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
-      this.physics.updateEdgeScore(from, to, updated.score);
-    }
-    this._recomputeDerived({ pruneRuntime: false });
-    this._markDirty();
-    this._recordHistory();
-    this._emit('scores', { i: from, j: to, score: updated.score, mirrored: true });
-    return updated;
+    return this._editEdge(from, to, doc => mirrorEdgePair(doc, from, to));
   }
 
-  /**
-   * Update both directed scores (ab: i->j, ba: j->i) and/or label for pair (i, j).
-   * Pass { commit: false } for live preview inside EdgePopover (no history/dirty
-   * pollution if Escape is pressed), then { commit: true } on confirm.
-   */
   setEdgePair(i, j, patch = {}, { commit = true } = {}) {
-    if (!this.doc) return null;
-    const prev = getEdgePair(this.doc, i, j);
+    if (commit) return this._editEdge(i, j, doc => updateEdgePair(doc, i, j, patch));
+    const prev = this.doc && getEdgePair(this.doc, i, j);
     if (!prev) return null;
-    if (!commit) {
-      const slot = upperTriangleIndex(this.doc.nodes.length, i, j);
-      if (this._preview?.slot !== slot) {
-        const doc = { ...this.doc, nodes: this.doc.nodes.map(n => ({ ...n })), edges: this.doc.edges.slice() };
-        doc.edges[slot] = { ...prev };
-        this._preview = { type: 'scores', detail: { i, j }, doc, slot };
-      }
-      const updated = updateEdgePair(this.displayDoc, i, j, patch);
-      this._emit('scores', { i, j, commit: false });
-      return updated;
+    const slot = upperTriangleIndex(this.doc.nodes.length, i, j);
+    if (this._preview?.slot !== slot) {
+      const doc = { ...this.doc, nodes: this.doc.nodes.map(n => ({ ...n })), edges: this.doc.edges.slice() };
+      doc.edges[slot] = { ...prev };
+      doc.activeEdges = doc.activeEdges.map(e => e === prev ? doc.edges[slot] : e);
+      this._preview = { type: 'scores', detail: { i, j }, doc, slot };
     }
-    this._preview = null;
-    const prevSpringScore = prev.score;
-    const updated = updateEdgePair(this.doc, i, j, patch);
-    if (!updated) return null;
-    if (Math.abs(updated.score - prevSpringScore) > 1e-6) {
-      this.physics.updateEdgeScore(i, j, updated.score);
-    }
-    this._recomputeDerived({ pruneRuntime: false });
-    this._markDirty();
-    this._recordHistory();
-    this._emit('scores', { i, j, score: updated.score, directed: true, commit });
+    const updated = updateEdgePair(this.displayDoc, i, j, patch);
+    this._emit('scores', { i, j, commit: false });
     return updated;
   }
 
@@ -686,7 +658,7 @@ export class WorkspaceStore {
 
   setCamera({ zoom, xpan, ypan }, { markDirty = false } = {}) {
     if (!this.doc) return;
-    if (Number.isFinite(zoom)) this.doc.view.zoom = Math.max(0.12, Math.min(6.0, zoom));
+    if (Number.isFinite(zoom)) this.doc.view.zoom = clampZoom(zoom);
     if (Number.isFinite(xpan)) this.doc.view.xpan = xpan;
     if (Number.isFinite(ypan)) this.doc.view.ypan = ypan;
     if (markDirty) this._markDirty();

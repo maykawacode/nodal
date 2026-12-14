@@ -2,13 +2,13 @@
 // Renders compact activeEdges with neutral resting links, emitter-strong directional gradients,
 // weak-side chevrons, rotated edge labels, translucent nodes, zoom-compensated labels, and exact hit-testing.
 
-import { PHYSICS_DEFAULTS } from './config.js';
+import { MIN_ZOOM, PHYSICS_DEFAULTS } from './config.js';
 import {
   EDGE_VISUAL_CONFIG,
   NODE_LABEL_FONT_FAMILY,
   computeLabelFontPx,
   computeRimSegment,
-  edgePassesFilters,
+  visibleEdgeScore,
   getEdgeDisplayScore,
   getNodeDiameter,
   getNodeRgb,
@@ -54,7 +54,7 @@ export function computeFitView(doc, physics, viewport, options = {}) {
 
   const fillRatio = options.fillRatio ?? 0.90;
   const minMarginPx = options.minMarginPx ?? 22;
-  const minZoom = options.minZoom ?? 0.12;
+  const minZoom = options.minZoom ?? MIN_ZOOM;
   const maxZoom = options.maxZoom ?? 2.2;
   const singleItemZoom = options.singleItemZoom ?? 1.25;
   const measureLabel = options.measureLabel || null;
@@ -269,8 +269,7 @@ export class CanvasRenderer {
   hitTestEdge(sx, sy, doc, physics, runtime = {}) {
     if (!doc || !physics) return null;
     const view = doc.view;
-    const { edgeLower, edgeUpper, showEdges } = view;
-    const showDirection = view.showDirection !== false;
+    const { showEdges } = view;
     const visibleMask = runtime.visibleMask || null;
     const animateIdx = runtime.animateIndex ?? -1;
     const editorFocusIdx = runtime.editorFocusIndex ?? -1;
@@ -289,10 +288,8 @@ export class CanvasRenderer {
 
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
-      if (!edgePassesFilters(doc, e)) continue;
-      const dispScore = getEdgeDisplayScore(e, showDirection);
-      if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
-      if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+      const dispScore = visibleEdgeScore(doc, e, visibleMask);
+      if (!dispScore) continue;
 
       const isPair =
         (editorFocusIdx >= 0 && editorPairIdx >= 0 && (
@@ -399,7 +396,7 @@ export class CanvasRenderer {
     ctx.translate(width * 0.5 + view.xpan, height * 0.5 + view.ypan);
     ctx.scale(view.zoom, view.zoom);
 
-    const { edgeLower, edgeUpper, showEdges } = view;
+    const { showEdges } = view;
     const showDirection = view.showDirection !== false;
     const isTwilight = Boolean(view.twilight);
     const n = doc.nodes.length;
@@ -506,10 +503,8 @@ export class CanvasRenderer {
 
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
-      if (!edgePassesFilters(doc, e)) continue;
-      const dispScore = getEdgeDisplayScore(e, showDirection);
-      if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
-      if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+      const dispScore = visibleEdgeScore(doc, e, visibleMask);
+      if (!dispScore) continue;
 
       const hiA = isCommittedLinks(e.i);
       const hiB = isCommittedLinks(e.j);

@@ -5,10 +5,10 @@
 import { parseDelimited, buildMatrixFromGrid } from './csv.js';
 import {
   createDocumentFromMatrixText,
-  createDocumentFromMatrixGrid,
+  createDocumentFromParsedMatrix,
   createBlankDocument,
-  deserializeDocument,
 } from './document.js';
+import { deserializeDocument } from './project-codec.js';
 import {
   detectInPlaceSaving,
   openLocalFile,
@@ -17,7 +17,7 @@ import {
   suggestProjectFilename,
   displayFileStem,
   isUntitledFileName,
-  classifyLocalFileKind,
+  readPickedFilePayload,
 } from './file-io.js';
 import { parseXlsxWorkbook, selectMatrixSheet } from './xlsx.js';
 import {
@@ -73,27 +73,31 @@ export class SessionController {
     return true;
   }
 
-  /**
-   * Inspect a 2D table grid for scores outside [0, 1] (e.g. 1–5 Likert or 0–100%).
-   * Never silently clamps >1 values without telling the researcher first.
-   * Returns { cancelled, normalize } or throws on invalid table shape.
-   */
-  async _resolveScaleForGrid(grid, sourceName) {
-    const probe = buildMatrixFromGrid(grid, { normalize: false });
+  async _importGrid(grid, name, { sheet = '', pasted = false, version } = {}) {
+    const probe = buildMatrixFromGrid(grid);
+    let parsed = probe;
     if (probe.scale.maxRaw > 1 && probe.scale.outOfRangeCount > 0) {
       const minStr = formatRawNumber(probe.scale.minRaw);
       const maxStr = formatRawNumber(probe.scale.maxRaw);
       const choice = await this.dialogs.openConfirm({
         title: 'Scores outside 0–1 detected',
-        message: `"${sourceName}" contains scores from ${minStr} to ${maxStr}. Normalize proportionally into 0–1 (divide by ${maxStr})?`,
+        message: `"${name}" contains scores from ${minStr} to ${maxStr}. Normalize proportionally into 0–1 (divide by ${maxStr})?`,
         okLabel: `Normalize (÷ ${maxStr})`,
         altLabel: 'Clamp >1 to 1',
         cancelLabel: 'Cancel',
       });
-      if (choice === 'cancel') return { cancelled: true, normalize: false };
-      return { cancelled: false, normalize: choice === 'ok' };
+      if (choice === 'cancel') return false;
+      if (choice === 'ok') parsed = buildMatrixFromGrid(grid, { normalize: true });
     }
-    return { cancelled: false, normalize: false };
+
+    if (version !== this.store.editVersion) {
+      const action = pasted ? 'paste from clipboard' : `open "${name}"`;
+      if (!await this.confirmUnsavedChanges(action)) return false;
+    }
+    const doc = createDocumentFromParsedMatrix(parsed, name);
+    this.store.loadDocument(doc, name, { isDirty: true, fitFn: this.fitForWarmStart });
+    this.onWhisper(this._buildImportSummary(pasted ? 'Pasted from clipboard' : `Opened ${name}`, doc, sheet));
+    return true;
   }
 
   _buildImportSummary(prefix, doc, extraLabel = '') {
@@ -107,7 +111,7 @@ export class SessionController {
     return `${prefix} (${head}${parts.join(', ')})`;
   }
 
-  async importFilePayload(payload, { skipDirtyCheck = false } = {}) {
+  async importFilePayload(payload, version = null) {
     if (!payload) return false;
     if (payload.kind === 'xls') {
       this.onWhisper(
@@ -117,14 +121,10 @@ export class SessionController {
       return false;
     }
 
-    if (!skipDirtyCheck) {
-      const ok = await this.confirmUnsavedChanges(`open "${payload.name}"`);
-      if (!ok) return false;
-    }
-
     try {
       if (payload.kind === 'project') {
         const loaded = deserializeDocument(payload.text, payload.name);
+        if (version !== this.store.editVersion && !await this.confirmUnsavedChanges(`open "${payload.name}"`)) return false;
         this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
         this._handle = payload.handle ?? null;
         this.onWhisper(`Opened ${payload.name}`);
@@ -140,36 +140,9 @@ export class SessionController {
           if (sheetIdx < 0) return false;
         }
         const sheet = workbook.sheets[sheetIdx];
-        const scaleChoice = await this._resolveScaleForGrid(sheet.rows, payload.name);
-        if (scaleChoice.cancelled) return false;
-
-        const loaded = createDocumentFromMatrixGrid(sheet.rows, payload.name, 'average', {
-          normalize: scaleChoice.normalize,
-        });
-        this.store.loadDocument(loaded, payload.name, {
-          warmStart: true,
-          isDirty: true,
-          fitFn: (d, p) => this.fitForWarmStart(d, p),
-        });
-        this.onWhisper(this._buildImportSummary(`Opened ${payload.name}`, loaded, sheet.name));
-        return true;
+        return await this._importGrid(sheet.rows, payload.name, { sheet: sheet.name, version });
       }
-
-      // CSV / TSV text matrix or edge list
-      const grid = parseDelimited(payload.text);
-      const scaleChoice = await this._resolveScaleForGrid(grid, payload.name);
-      if (scaleChoice.cancelled) return false;
-
-      const loaded = createDocumentFromMatrixGrid(grid, payload.name, 'average', {
-        normalize: scaleChoice.normalize,
-      });
-      this.store.loadDocument(loaded, payload.name, {
-        warmStart: true,
-        isDirty: true,
-        fitFn: (d, p) => this.fitForWarmStart(d, p),
-      });
-      this.onWhisper(this._buildImportSummary(`Opened ${payload.name}`, loaded));
-      return true;
+      return await this._importGrid(parseDelimited(payload.text), payload.name, { version });
     } catch (err) {
       this.onWhisper(`Could not open ${payload.name}: ${err.message}`, { isError: true });
       return false;
@@ -179,6 +152,7 @@ export class SessionController {
   async handleOpenFile() {
     const ok = await this.confirmUnsavedChanges('open another file');
     if (!ok) return;
+    const version = this.store.editVersion;
     let picked;
     try {
       picked = await openLocalFile();
@@ -186,20 +160,13 @@ export class SessionController {
       this.onWhisper(`Could not open file: ${err.message}`, { isError: true });
       return;
     }
-    await this.importFilePayload(picked, { skipDirtyCheck: true });
+    await this.importFilePayload(picked, version);
   }
 
   async handleDroppedFile(file) {
     if (!file) return;
     try {
-      const kind = classifyLocalFileKind(file.name);
-      if (kind === 'xlsx') {
-        await this.importFilePayload({ name: file.name, kind, buffer: await file.arrayBuffer() });
-      } else if (kind === 'xls') {
-        await this.importFilePayload({ name: file.name, kind });
-      } else {
-        await this.importFilePayload({ name: file.name, kind, text: await file.text() });
-      }
+      await this.importFilePayload(await readPickedFilePayload(file));
     } catch (err) {
       this.onWhisper(`Import failed: ${err.message}`, { isError: true });
     }
@@ -207,33 +174,10 @@ export class SessionController {
 
   async handlePastedText(text) {
     if (!text || text.trim().length < 5) return;
-    let grid;
+    const grid = parseDelimited(text);
+    if (grid.length < 2 || grid[0].length < 2) return;
     try {
-      grid = parseDelimited(text);
-      // Verify text actually parses as a matrix or edge list before prompting
-      buildMatrixFromGrid(grid, { normalize: false });
-    } catch {
-      if (grid?.length >= 3 && grid[0].length >= 3) {
-        this.onWhisper('Could not paste table. Check that the matrix is square.', { isError: true });
-      }
-      return;
-    }
-
-    const ok = await this.confirmUnsavedChanges('paste from clipboard');
-    if (!ok) return;
-
-    try {
-      const scaleChoice = await this._resolveScaleForGrid(grid, 'Pasted Table');
-      if (scaleChoice.cancelled) return;
-      const pasted = createDocumentFromMatrixGrid(grid, 'Pasted Matrix.csv', 'average', {
-        normalize: scaleChoice.normalize,
-      });
-      this.store.loadDocument(pasted, 'Pasted Matrix.csv', {
-        warmStart: true,
-        isDirty: true,
-        fitFn: (d, p) => this.fitForWarmStart(d, p),
-      });
-      this.onWhisper(this._buildImportSummary('Pasted from clipboard', pasted));
+      await this._importGrid(grid, 'Pasted Matrix.csv', { pasted: true });
     } catch (err) {
       this.onWhisper(`Could not paste table: ${err.message}`, { isError: true });
     }
@@ -359,52 +303,27 @@ export class SessionController {
     }
   }
 
-  async handleLoadStarter() {
-    const ok = await this.confirmUnsavedChanges('load the starter example');
-    if (!ok) return;
-    const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
-    this.store.loadDocument(starterDoc, STARTER_DATASET_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this.fitForWarmStart(d, p),
-    });
-    this.onWhisper('Loaded Kitchen Staples (30 items) — click Table to edit scores');
+  async loadExample(name, text) {
+    if (!await this.confirmUnsavedChanges(`load ${displayFileStem(name)}`)) return;
+    const doc = createDocumentFromMatrixText(text, name);
+    this.store.loadDocument(doc, name, { fitFn: this.fitForWarmStart });
+    this.onWhisper(this._buildImportSummary(`Loaded ${displayFileStem(name)}`, doc));
   }
 
-  async handleLoadKitchenDirected() {
-    const ok = await this.confirmUnsavedChanges('load Kitchen Staples (Directed)');
-    if (!ok) return;
-    const kdDoc = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'average');
-    this.store.loadDocument(kdDoc, KITCHEN_DIRECTED_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this.fitForWarmStart(d, p),
-    });
-    this.onWhisper('Loaded Kitchen Staples (Directed) — 30 items, mixed weights, directionality & labels');
+  handleLoadStarter() {
+    return this.loadExample(STARTER_DATASET_NAME, STARTER_DATASET_CSV);
   }
 
-  async handleLoadDirectedSample() {
-    const ok = await this.confirmUnsavedChanges('load the Product Studio example');
-    if (!ok) return;
-    const dirDoc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME, 'average');
-    this.store.loadDocument(dirDoc, DIRECTED_SAMPLE_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this.fitForWarmStart(d, p),
-    });
-    this.onWhisper('Loaded Product Studio (12 items — mixed directional & labeled links)');
+  handleLoadKitchenDirected() {
+    return this.loadExample(KITCHEN_DIRECTED_NAME, KITCHEN_DIRECTED_CSV);
   }
 
-  async handleLoadSample() {
-    const ok = await this.confirmUnsavedChanges('load the Shop example');
-    if (!ok) return;
-    const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
-    this.store.loadDocument(sampleDoc, SAMPLE_DATASET_NAME, {
-      warmStart: true,
-      isDirty: false,
-      fitFn: (d, p) => this.fitForWarmStart(d, p),
-    });
-    this.onWhisper(`Loaded example: ${SAMPLE_DATASET_NAME} (32 activities)`);
+  handleLoadDirectedSample() {
+    return this.loadExample(DIRECTED_SAMPLE_NAME, DIRECTED_SAMPLE_CSV);
+  }
+
+  handleLoadSample() {
+    return this.loadExample(SAMPLE_DATASET_NAME, SAMPLE_DATASET_CSV);
   }
 
   startNewNetwork() {
@@ -412,7 +331,7 @@ export class SessionController {
     this.store.loadDocument(blank, 'Untitled', {
       warmStart: true,
       isDirty: false,
-      fitFn: (d, p) => this.fitForWarmStart(d, p),
+      fitFn: this.fitForWarmStart,
     });
     this.store.setUI({ sidebarOpen: true, scoresOpen: true });
     this.onAfterNew();

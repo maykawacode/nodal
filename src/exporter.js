@@ -6,7 +6,7 @@ import {
   EDGE_VISUAL_CONFIG,
   NODE_LABEL_FONT_FAMILY,
   computeLabelFontPx,
-  edgePassesFilters,
+  visibleEdgeScore,
   getEdgeDisplayScore,
   getNodeDiameter,
   getNodeHex,
@@ -85,7 +85,7 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
   lines.push(`  <g transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${z.toFixed(4)})">`);
 
   // Two-pass edges matching CanvasRenderer z-order: neutral background first, highlighted on top
-  const { edgeLower, edgeUpper, showEdges } = view;
+  const { showEdges } = view;
   const showDir = view.showDirection !== false;
   const hasPinned = hasVisiblePinnedNode(doc, visibleMask);
   const bgEdgeHex = view.twilight ? EDGE_VISUAL_CONFIG.linkColorTwilight : EDGE_VISUAL_CONFIG.linkColorLight;
@@ -98,10 +98,8 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
 
   for (let k = 0; k < edges.length; k++) {
     const e = edges[k];
-    if (!edgePassesFilters(doc, e)) continue;
-    const dispScore = getEdgeDisplayScore(e, showDir);
-    if (dispScore <= 0 || dispScore < edgeLower || dispScore > edgeUpper) continue;
-    if (visibleMask && (!visibleMask[e.i] || !visibleMask[e.j])) continue;
+    const dispScore = visibleEdgeScore(doc, e, visibleMask);
+    if (!dispScore) continue;
     const na = doc.nodes[e.i];
     const nb = doc.nodes[e.j];
     if (na.locked || nb.locked) {
