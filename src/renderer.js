@@ -1,7 +1,3 @@
-// HiDPI HTML5 2D Canvas renderer for Nodal.
-// Renders compact activeEdges with neutral resting links, emitter-strong directional gradients,
-// weak-side chevrons, rotated edge labels, translucent nodes, zoom-compensated labels, and exact hit-testing.
-
 import { EdgePainter } from './edge-painter.js';
 import { MIN_ZOOM, PHYSICS_DEFAULTS } from './config.js';
 import {

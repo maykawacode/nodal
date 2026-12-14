@@ -1,8 +1,3 @@
-// TEMPORARY isolated developer helper for live-tweaking Light & Twilight node
-// fill, border, and muted-label attributes in real time.
-// Removal footprint: delete this file, remove its entry in build.py, and remove
-// the 2-line import/call in main.js.
-
 import { PHYSICS_DEFAULTS } from './config.js';
 import { LABEL_ZOOM_CONFIG, getThemeVisuals, hexToRgb } from './visuals.js';
 
@@ -326,7 +321,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
   ];
   const sizeControlMap = new Map();
 
-  function applyNodeSize(key, rawValue, { live = true } = {}) {
+  function applyNodeSize(key, rawValue) {
     const doc = store.doc;
     if (!doc) return;
     const num = Math.round(Number(rawValue));
@@ -339,7 +334,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     } else {
       hi = Math.max(Math.max(24, lo), Math.min(240, num));
     }
-    store.setView({ minNodeSize: lo, maxNodeSize: hi }, { live, markDirty: !live });
+    store.setView({ minNodeSize: lo, maxNodeSize: hi });
     syncNodeSizeControls();
     syncLabelZoomControls();
     if (!codeBox.classList.contains('hidden')) {
@@ -366,8 +361,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     const valEl = document.createElement('span');
     valEl.className = 'dev-vis-val';
 
-    inp.addEventListener('input', () => applyNodeSize(field.key, inp.value, { live: true }));
-    inp.addEventListener('change', () => applyNodeSize(field.key, inp.value, { live: false }));
+    inp.addEventListener('input', () => applyNodeSize(field.key, inp.value));
 
     row.append(lbl, inp, valEl);
     sizeGroup.appendChild(row);
@@ -701,7 +695,7 @@ export function mountDevVisualsPanel(store, canvasCtrl) {
     if (ev.type === 'ui') {
       triggerBtn.classList.toggle('bar-hidden', !store.ui.controlsVisible);
     }
-    if ((ev.type === 'view' || ev.type === 'load' || ev.type === 'view-live') && store.doc) {
+    if ((ev.type === 'view' || ev.type === 'load') && store.doc) {
       const nextMode = store.doc.view.twilight ? 'twilight' : 'light';
       if (nextMode !== activeMode) {
         setMode(nextMode, { syncView: false });

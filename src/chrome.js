@@ -240,11 +240,6 @@ export class ChromeController {
       return;
     }
 
-    if (type === 'view-live') {
-      // Live slider drags (e.g. Dev Visuals Node Size) repaint Canvas directly without DOM chrome churn
-      return;
-    }
-
     if (type === 'runtime') {
       if (ev.detail?.action === 'dragMove') return;
       this._updateTopInfoText();

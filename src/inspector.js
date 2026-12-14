@@ -71,7 +71,7 @@ export class InspectorPanel {
 
   _onStoreEvent(ev) {
     const { type, detail } = ev;
-    if (type === 'camera' || type === 'status' || type === 'scrubber' || type === 'view-live') return;
+    if (type === 'camera' || type === 'status' || type === 'scrubber') return;
 
     if (type === 'runtime') {
       if (!this.store.ui.sidebarOpen || this._domStale) return;

@@ -2,8 +2,9 @@
 """Assemble modular ES source files in App/src/ into one standalone,
 zero-dependency HTML file at App/dist/nodal.html.
 
-Usage: python3 App/build.py
+Usage: python3 App/build.py [--dev] [--check]
 """
+import argparse
 import re
 from pathlib import Path
 
@@ -71,8 +72,7 @@ def check_top_level_collisions(named_chunks: list[tuple[str, str]]) -> None:
         raise RuntimeError("Top-level symbol collision(s) in bundle:\n  - " + "\n  - ".join(collisions))
 
 
-def build() -> Path:
-    DIST.mkdir(parents=True, exist_ok=True)
+def assemble(dev: bool = False) -> str:
     template = (SRC / "template.html").read_text(encoding="utf-8")
     css = (SRC / "styles.css").read_text(encoding="utf-8")
 
@@ -82,6 +82,8 @@ def build() -> Path:
 
     named_chunks: list[tuple[str, str]] = []
     for mod in MODULE_ORDER:
+        if mod.startswith("dev-") and not dev:
+            continue
         raw = (SRC / mod).read_text(encoding="utf-8")
         cleaned = strip_module_syntax(raw, mod)
         named_chunks.append((mod, cleaned))
@@ -94,14 +96,28 @@ def build() -> Path:
     bundle_js = bundle_js.replace("</script>", "<\\/script>")
 
     html = template.replace("<!-- INLINE_CSS -->", f"<style>\n{css}\n</style>")
-    html = html.replace("<!-- INLINE_JS -->", f"<script>\n{bundle_js}\n</script>")
+    return html.replace("<!-- INLINE_JS -->", f"<script>\n{bundle_js}\n</script>")
 
-    out_path = DIST / "nodal.html"
-    out_path.write_text(html, encoding="utf-8")
-    size_kb = out_path.stat().st_size / 1024
-    print(f"Built {out_path} ({size_kb:.1f} KB)")
-    return out_path
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build the standalone Nodal HTML file.")
+    parser.add_argument("--dev", action="store_true", help="Include the visual tuning panels")
+    parser.add_argument("--check", action="store_true", help="Verify the current build without writing")
+    args = parser.parse_args()
+
+    content = assemble(dev=args.dev).encode("utf-8")
+    output = DIST / "nodal.html"
+    if args.check:
+        if not output.is_file() or output.read_bytes() != content:
+            command = "python3 build.py" + (" --dev" if args.dev else "")
+            raise SystemExit(f"dist/nodal.html does not match the source. Run {command}")
+        print("dist/nodal.html matches the source.")
+        return
+
+    DIST.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(content)
+    print(f"Built {output} ({len(content) / 1024:.1f} KB)")
 
 
 if __name__ == "__main__":
-    build()
+    main()

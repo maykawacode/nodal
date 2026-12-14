@@ -13,14 +13,22 @@ python3 -m http.server -d dist 8080
 
 Then open `http://localhost:8080/nodal.html`.
 
-## Build & Test
+## Build and test
 
-Requires Python 3 and Node 24+ (no third-party packages).
+Run these commands from `App/` with Python 3.9+ and Node 24+. No packages are required.
 
 ```sh
 python3 build.py
 node --test tests/core.test.mjs
 ```
+
+The tests check the production build and use sample files from the neighboring `NetExplorer Old App/` and `Project Demo/` folders. Run `python3 build.py --check` to check just the HTML against the source without writing anything.
+
+For visual tuning, run `python3 build.py --dev`. Both builds write `dist/nodal.html`. Run `python3 build.py` again before testing, committing or sharing.
+
+## Saving work
+
+Use `.nodal` to keep positions, pins, colors, view settings, scores and relationship labels. CSV and Excel export both directions of the score matrix to four decimal places. Use SVG or PNG for a figure of the visible network.
 
 ## Documentation
 

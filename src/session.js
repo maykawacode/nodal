@@ -1,7 +1,3 @@
-// File, import, save, rename, paste, and unsaved-changes session orchestration for Nodal.
-// Separates async I/O & data-trust guardrails (scale normalization, edge-list import,
-// universal unsaved-changes prompts) from UI chrome widgets.
-
 import { parseDelimited, buildMatrixFromGrid } from './csv.js';
 import {
   createDocumentFromMatrixText,
@@ -50,10 +46,6 @@ export class SessionController {
     });
   }
 
-  /**
-   * Guard destructive document replacement when unsaved changes exist.
-   * Offers Save / Discard / Cancel so researchers never lose work accidentally.
-   */
   async confirmUnsavedChanges(nextActionDesc = 'open another file') {
     if (!this.store.doc || !this.store.dirty) return true;
     const stem = displayFileStem(this.store.fileName);

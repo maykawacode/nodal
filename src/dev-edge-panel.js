@@ -1,8 +1,3 @@
-// TEMPORARY isolated developer helper for live-tweaking single-line directional
-// gradients, contrast/saturation curves, and compressed edge label visuals.
-// Removal footprint: delete this file, remove its entry in build.py, and remove
-// the 2-line import/call in main.js.
-
 import { PHYSICS_DEFAULTS } from './config.js';
 import { EDGE_VISUAL_CONFIG } from './visuals.js';
 

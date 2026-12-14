@@ -1,7 +1,4 @@
-// Zero-dependency all-pairs Verlet spring solver matching Toxiclibs VerletPhysics2D.
-// Uses flat Float64Arrays with simultaneous force accumulation to eliminate row-order
-// bias and rotational limit-cycle drift while staying fast (<1ms/step on 190+ nodes).
-
+// Accumulate forces before moving nodes so spring order cannot bias a step.
 import { PHYSICS_DEFAULTS } from './config.js';
 import { upperTriangleIndex } from './document.js';
 

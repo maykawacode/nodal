@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -83,7 +84,8 @@ import {
 } from '../src/sample-data.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
+const APP_ROOT = path.resolve(__dirname, '..');
+const PROJECT_ROOT = path.dirname(APP_ROOT);
 const DATA_COPY = path.join(PROJECT_ROOT, 'NetExplorer Old App', 'Distribution', 'NetworkExplorer Distribution Test', 'data copy');
 
 test('parses all legacy project CSV matrices including CR-only line endings', () => {
@@ -922,7 +924,6 @@ test('Excel (.xlsx) export writes Matrix + Items sheets and round-trips back int
   assert.equal(itemsRows[1][4], 'Yes');
   assert.equal(itemsRows[1][5], '#E07A38');
 
-  // Verify Matrix sheet round-trips back into Nodal with 100% score & label fidelity
   const roundTripped = createDocumentFromMatrixGrid(wb.sheets[sel.autoIndex].rows, 'Kitchen Staples.xlsx');
   assert.equal(roundTripped.title, doc.title);
   assert.equal(roundTripped.nodes.length, doc.nodes.length);
@@ -937,7 +938,7 @@ test('Excel (.xlsx) export writes Matrix + Items sheets and round-trips back int
   }
 });
 
-test('assembled single-file HTML contains valid inline JS with zero placeholders and Nodal branding', () => {
+test('production HTML matches source, excludes tuning panels and contains valid inline JS', () => {
   assert.equal(APP_CONFIG.name, 'Nodal');
   assert.equal(APP_CONFIG.fileExtension, '.nodal');
   assert.equal(suggestProjectFilename('Shop.csv'), 'Shop.nodal');
@@ -945,10 +946,12 @@ test('assembled single-file HTML contains valid inline JS with zero placeholders
   assert.equal(suggestProjectFilename('Shop.nodal.json'), 'Shop.nodal');
   assert.equal(suggestProjectFilename('Legacy.netexp.json'), 'Legacy.nodal');
 
-  const htmlPath = path.join(PROJECT_ROOT, 'App', 'dist', 'nodal.html');
+  execFileSync('python3', ['-B', 'build.py', '--check'], { cwd: APP_ROOT });
+  const htmlPath = path.join(APP_ROOT, 'dist', 'nodal.html');
   assert.ok(fs.existsSync(htmlPath), 'dist/nodal.html should exist');
   const html = fs.readFileSync(htmlPath, 'utf8');
   assert.ok(html.includes('<title>Nodal</title>'));
+  assert.doesNotMatch(html, /function mountDev|dev-vis-trigger|dev-edge-trigger/);
   assert.ok(!html.includes('<!-- INLINE_CSS -->'));
   assert.ok(!html.includes('<!-- INLINE_JS -->'));
   const m = html.match(/<script>([\s\S]*)<\/script>/);
@@ -1102,12 +1105,13 @@ test('computeEdgeHistogram, figure-framed SVG, live scrubber fast-path, and Spot
   assert.ok(seen.includes('view'));
   assert.equal(store.dirty, true);
 
-  // Live node-size fast-path emits 'view-live' without marking dirty; empty filter stops Spotlight
   seen.length = 0;
   store.dirty = false;
-  store.setView({ minNodeSize: 20 }, { markDirty: false, live: true });
-  assert.deepEqual(seen, ['view-live']);
-  assert.equal(store.dirty, false);
+  const model = store.model;
+  store.setView({ minNodeSize: 20 });
+  assert.deepEqual(seen, ['status', 'view']);
+  assert.equal(store.dirty, true);
+  assert.equal(store.model, model);
   store.setRuntime({ animating: true, animateIndex: 0 });
   store.setQuery('zzz-no-match');
   assert.equal(store.runtime.animating, false, 'Spotlight stops cleanly when filter hides all items');

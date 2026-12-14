@@ -218,11 +218,7 @@ export function mirrorEdgePair(doc, from, to) {
   return setDirectedEdge(doc, from, to, { score: srcScore, mirror: true });
 }
 
-/**
- * Atomically update both directed scores (ab: min->max, ba: max->min) and/or the
- * singular relationship label of pair (i, j). Used by the inline EdgePopover for
- * live preview, Escape revert, direction flips, and link removal.
- */
+// Patch scores follow the caller’s order: ab is i → j, even when i > j.
 export function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
   const edge = getEdgePair(doc, i, j);
   if (!edge) return null;

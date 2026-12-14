@@ -473,12 +473,7 @@ export class WorkspaceStore {
     return true;
   }
 
-  /**
-   * Unpin all nodes and reset the graph to its lowest-stress balanced layout.
-   * When instant is false (default), seeds live Verlet physics at a compact scale
-   * (seedScale) along the optimal equilibrium's exact angles so real springs expand
-   * and settle naturally without folding into local minima.
-   */
+  // Apply the solution only if the workspace is still current.
   async resetLayout({ seedScale = 0.14, instant = false, cancelled = () => false } = {}) {
     if (!this.doc || this.doc.nodes.length === 0) return null;
 
@@ -584,7 +579,7 @@ export class WorkspaceStore {
     return true;
   }
 
-  setView(patch, { markDirty = true, live = false } = {}) {
+  setView(patch, { markDirty = true } = {}) {
     if (!this.doc || !patch) return;
     const prev = { ...this.doc.view, filters: { ...(this.doc.view.filters || defaultFilterState()) } };
     const nextFilters = { ...prev.filters, ...(patch.filters || {}) };
@@ -592,16 +587,11 @@ export class WorkspaceStore {
       nextFilters.pinnedNodes = Boolean(patch.pinnedOnly);
     }
     Object.assign(this.doc.view, patch, { filters: nextFilters });
-    if (live) {
-      normalizeViewState(this.doc);
-      const changed = Object.keys(this.doc.view).some(k => k !== 'filters' && this.doc.view[k] !== prev[k]);
-      if (changed) this._emit('view-live', patch);
-      return;
-    }
     const patchKeys = Object.keys(patch);
     const pureCanvas = patchKeys.length > 0 && patchKeys.every(k => PURE_CANVAS_VIEW_KEYS.has(k));
     if (pureCanvas) {
       normalizeViewState(this.doc);
+      if (this._preview) this._preview.doc.view = this.doc.view;
     } else {
       this._recomputeDerived();
     }
