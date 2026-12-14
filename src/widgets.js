@@ -470,7 +470,7 @@ export class EdgePopover {
       const dispScore = pair ? getEdgeDisplayScore(pair, showDir) : 0;
       const { edgeLower, edgeUpper } = doc.view;
       if (pair && dispScore > 0 && !edgePassesFilters(doc, pair)) {
-        e.noticeText.textContent = 'Hidden by "Show Directed links only"';
+        e.noticeText.textContent = 'Hidden by "Show Directed only"';
         e.noticeBtn.textContent = 'Turn off';
         e.noticeBtn.dataset.action = 'clear-dir-filter';
         e.notice.classList.remove('hidden');

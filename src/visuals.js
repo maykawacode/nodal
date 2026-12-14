@@ -224,7 +224,7 @@ export const GRAPH_FILTERS = [
   {
     id: 'directedLinks',
     scope: 'edge',
-    label: 'Show Directed links only',
+    label: 'Show Directed only',
     shortcut: 'F',
     isAvailable: doc => Boolean(doc && doc.hasDirectionalEdges),
     disabledHint: 'No directional links in this map',

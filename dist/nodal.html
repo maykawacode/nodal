@@ -1034,20 +1034,18 @@ button, input, select, textarea {
 
 .help-columns {
   display: grid;
-  grid-template-columns: repeat(6, auto);
-  justify-content: space-between;
-  gap: 10px 20px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px 14px;
   font-size: 10.5px;
 }
 @media (max-width: 1020px) {
   .help-columns {
-    grid-template-columns: repeat(3, minmax(150px, 1fr));
-    justify-content: stretch;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 640px) {
   .help-columns {
-    grid-template-columns: repeat(2, minmax(130px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .help-col {
@@ -1622,7 +1620,6 @@ button, input, select, textarea {
             <div class="help-hint-row"><kbd>↑↓</kbd><span>Wheel / keys zoom</span></div>
             <button id="btn-unpin-all" class="help-action" type="button" disabled><kbd>U</kbd><span>Unpin all</span></button>
             <button id="sc-undo" class="help-action" type="button" disabled><kbd data-mod-key="Z">Cmd+Z</kbd><span>Undo edit</span></button>
-            <div class="help-hint-row"><kbd>Right</kbd><span>Click to style node / link</span></div>
           </div>
         </div>
 
@@ -1635,6 +1632,7 @@ button, input, select, textarea {
               <button id="btn-spot-next" class="help-action help-step-btn" type="button" disabled title="Next item (→)"><kbd>→</kbd><span>Step spotlight</span></button>
             </div>
             <label class="help-toggle"><input id="chk-twilight" type="checkbox" /><kbd>V</kbd><span>Twilight mode</span></label>
+            <div class="help-hint-row"><kbd>Right</kbd><span>Click to Edit</span></div>
           </div>
         </div>
       </div>
@@ -2102,7 +2100,7 @@ const GRAPH_FILTERS = [
   {
     id: 'directedLinks',
     scope: 'edge',
-    label: 'Show Directed links only',
+    label: 'Show Directed only',
     shortcut: 'F',
     isAvailable: doc => Boolean(doc && doc.hasDirectionalEdges),
     disabledHint: 'No directional links in this map',
@@ -11345,7 +11343,7 @@ class EdgePopover {
       const dispScore = pair ? getEdgeDisplayScore(pair, showDir) : 0;
       const { edgeLower, edgeUpper } = doc.view;
       if (pair && dispScore > 0 && !edgePassesFilters(doc, pair)) {
-        e.noticeText.textContent = 'Hidden by "Show Directed links only"';
+        e.noticeText.textContent = 'Hidden by "Show Directed only"';
         e.noticeBtn.textContent = 'Turn off';
         e.noticeBtn.dataset.action = 'clear-dir-filter';
         e.notice.classList.remove('hidden');
@@ -12482,7 +12480,7 @@ class ChromeController {
         return;
       }
 
-      // Registry-driven filter shortcuts (e.g. I = Pinned only, F = Show Directed links only)
+      // Registry-driven filter shortcuts (e.g. I = Pinned only, F = Show Directed only)
       const filterId = this._filterByShortcut.get(k);
       if (filterId) {
         ev.preventDefault();

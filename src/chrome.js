@@ -936,7 +936,7 @@ export class ChromeController {
         return;
       }
 
-      // Registry-driven filter shortcuts (e.g. I = Pinned only, F = Show Directed links only)
+      // Registry-driven filter shortcuts (e.g. I = Pinned only, F = Show Directed only)
       const filterId = this._filterByShortcut.get(k);
       if (filterId) {
         ev.preventDefault();
