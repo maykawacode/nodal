@@ -17,14 +17,14 @@ export function serializeDocument(doc, { pretty = true, includeTimestamp = true 
     const label = typeof e.label === 'string' ? e.label : '';
     const isExtended = ab !== ba || Boolean(label);
     if (!isExtended) {
-      return [e.i, e.j, Number(e.score.toFixed(6))];
+      return [e.i, e.j, e.score];
     }
     const meta = {
-      ab: Number(ab.toFixed(6)),
-      ba: Number(ba.toFixed(6)),
+      ab,
+      ba,
       ...(label ? { label } : {}),
     };
-    return [e.i, e.j, Number(e.score.toFixed(6)), meta];
+    return [e.i, e.j, e.score, meta];
   });
 
   const baseView = { ...defaultViewState(), ...doc.view };

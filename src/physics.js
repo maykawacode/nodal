@@ -420,7 +420,7 @@ export class VerletEngine {
    * several untangled candidate seeds in an isolated scratch solver and returning
    * the recentered coordinates of the best-balanced result.
    */
-  solveBalancedLayout(drawOrder = null) {
+  async solveBalancedLayout(drawOrder = null, cancelled = () => false) {
     const n = this.n;
     if (n === 0) {
       return { x: new Float64Array(0), y: new Float64Array(0), stress: 0 };
@@ -487,6 +487,13 @@ export class VerletEngine {
     let bestX = new Float64Array(n);
     let bestY = new Float64Array(n);
 
+    // Let input run between small batches. The trial never moves the live graph.
+    let deadline = performance.now() + 5;
+    const yieldToInput = async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      deadline = performance.now() + 5;
+    };
+
     for (let c = 0; c < candidates.length; c++) {
       const cand = candidates[c];
       const ord = cand.order;
@@ -511,8 +518,13 @@ export class VerletEngine {
       }
 
       trial.alpha = 1.0;
-      for (let s = 0; s < hotSteps; s++) trial.step({ cool: false });
-      for (let s = 0; s < coolSteps && !trial.isSleeping(); s++) trial.step({ cool: true });
+      for (let step = 0; step < hotSteps + coolSteps && !trial.isSleeping(); step++) {
+        trial.step({ cool: step >= hotSteps });
+        if (performance.now() >= deadline) {
+          await yieldToInput();
+          if (cancelled()) return null;
+        }
+      }
 
       const stress = trial.computeStress();
       if (stress < bestStress) {
@@ -534,6 +546,10 @@ export class VerletEngine {
     while (!trial.isSleeping() && extra < 220) {
       trial.step({ cool: true });
       extra++;
+      if (performance.now() >= deadline) {
+        await yieldToInput();
+        if (cancelled()) return null;
+      }
     }
     trial.recenter();
     bestX.set(trial.x);

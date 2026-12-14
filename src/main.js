@@ -62,7 +62,7 @@ function bootApp() {
     clearTimeout(recoveryTimer);
     if (!store.doc) return;
     recoveryTimer = setTimeout(() => {
-      const json = store.serializeCurrent();
+      const json = store.serializeCurrent({ pretty: false });
       if (json) writeRecoverySnapshot(json, store.fileName, store.dirty);
     }, 600);
   }
@@ -84,7 +84,7 @@ function bootApp() {
   });
 
   window.addEventListener('pagehide', () => {
-    const json = store.serializeCurrent();
+    const json = store.serializeCurrent({ pretty: false });
     if (json) writeRecoverySnapshot(json, store.fileName, store.dirty);
   });
 

@@ -115,7 +115,7 @@ export class InspectorPanel {
         return;
       }
       // Fast O(N) targeted patch for the edited pair + node colors/highlights
-      this._patchScorePair(detail.i, detail.j);
+      this._patchScorePair(detail.i, detail.j, detail.labelOnly);
       return;
     }
 
@@ -419,15 +419,16 @@ export class InspectorPanel {
    * Fast O(N) patch when a single pair score (r, c) changes: updates the pair cells,
    * row/column dots, pinned/related classes, and active formula bar.
    */
-  _patchScorePair(r, c) {
+  _patchScorePair(r, c, labelOnly) {
     const doc = this.store.displayDoc;
     const model = this.store.model;
+    if (labelOnly && !this._scoresRendered) return;
     if (!doc || !this._scoresRendered || this._domStale) {
       this._schedulePatch();
       return;
     }
     const isTwilight = Boolean(doc.view.twilight);
-    this._patchRowsAndHeaders(doc, model);
+    if (!labelOnly) this._patchRowsAndHeaders(doc, model);
     this._patchCell(r, c, doc, model, isTwilight);
     this._patchCell(c, r, doc, model, isTwilight);
     this.editor.syncFormulaBar();
@@ -682,7 +683,7 @@ export class InspectorPanel {
               inp.setAttribute('aria-label', `${node.label} to ${doc.nodes[j].label}`);
 
               td.appendChild(inp);
-              this._cellRefs.set(`${i}:${j}`, { td, inp });
+              this._cellRefs.set(`${i}:${j}`, { td, inp, r: i, c: j });
               this._patchCell(i, j, doc, model, isTwilight);
             }
             tr.appendChild(td);
@@ -767,9 +768,8 @@ export class InspectorPanel {
     if (!showScores) return;
 
     const isTwilight = Boolean(doc.view.twilight);
-    for (const key of this._cellRefs.keys()) {
-      const sep = key.indexOf(':');
-      this._patchCell(Number(key.slice(0, sep)), Number(key.slice(sep + 1)), doc, model, isTwilight);
+    for (const { r, c } of this._cellRefs.values()) {
+      this._patchCell(r, c, doc, model, isTwilight);
     }
   }
 }

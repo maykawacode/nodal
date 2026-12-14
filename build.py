@@ -25,6 +25,7 @@ MODULE_ORDER = [
     "history.js",
     "store.js",
     "file-io.js",
+    "edge-painter.js",
     "renderer.js",
     "exporter.js",
     "sound.js",

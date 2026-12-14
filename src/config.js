@@ -13,7 +13,7 @@ export const APP_CONFIG = {
   maxInlineEditorItems: 30,
 };
 
-export const MIN_ZOOM = 0.12;
+export const MIN_ZOOM = 0.001;
 export const MAX_ZOOM = 6;
 
 export function clampZoom(zoom) {

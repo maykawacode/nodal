@@ -1822,7 +1822,7 @@ const APP_CONFIG = {
   maxInlineEditorItems: 30,
 };
 
-const MIN_ZOOM = 0.12;
+const MIN_ZOOM = 0.001;
 const MAX_ZOOM = 6;
 
 function clampZoom(zoom) {
@@ -4645,14 +4645,14 @@ function serializeDocument(doc, { pretty = true, includeTimestamp = true } = {})
     const label = typeof e.label === 'string' ? e.label : '';
     const isExtended = ab !== ba || Boolean(label);
     if (!isExtended) {
-      return [e.i, e.j, Number(e.score.toFixed(6))];
+      return [e.i, e.j, e.score];
     }
     const meta = {
-      ab: Number(ab.toFixed(6)),
-      ba: Number(ba.toFixed(6)),
+      ab,
+      ba,
       ...(label ? { label } : {}),
     };
-    return [e.i, e.j, Number(e.score.toFixed(6)), meta];
+    return [e.i, e.j, e.score, meta];
   });
 
   const baseView = { ...defaultViewState(), ...doc.view };
@@ -5202,7 +5202,7 @@ class VerletEngine {
    * several untangled candidate seeds in an isolated scratch solver and returning
    * the recentered coordinates of the best-balanced result.
    */
-  solveBalancedLayout(drawOrder = null) {
+  async solveBalancedLayout(drawOrder = null, cancelled = () => false) {
     const n = this.n;
     if (n === 0) {
       return { x: new Float64Array(0), y: new Float64Array(0), stress: 0 };
@@ -5269,6 +5269,13 @@ class VerletEngine {
     let bestX = new Float64Array(n);
     let bestY = new Float64Array(n);
 
+    // Let input run between small batches. The trial never moves the live graph.
+    let deadline = performance.now() + 5;
+    const yieldToInput = async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      deadline = performance.now() + 5;
+    };
+
     for (let c = 0; c < candidates.length; c++) {
       const cand = candidates[c];
       const ord = cand.order;
@@ -5293,8 +5300,13 @@ class VerletEngine {
       }
 
       trial.alpha = 1.0;
-      for (let s = 0; s < hotSteps; s++) trial.step({ cool: false });
-      for (let s = 0; s < coolSteps && !trial.isSleeping(); s++) trial.step({ cool: true });
+      for (let step = 0; step < hotSteps + coolSteps && !trial.isSleeping(); step++) {
+        trial.step({ cool: step >= hotSteps });
+        if (performance.now() >= deadline) {
+          await yieldToInput();
+          if (cancelled()) return null;
+        }
+      }
 
       const stress = trial.computeStress();
       if (stress < bestStress) {
@@ -5316,6 +5328,10 @@ class VerletEngine {
     while (!trial.isSleeping() && extra < 220) {
       trial.step({ cool: true });
       extra++;
+      if (performance.now() >= deadline) {
+        await yieldToInput();
+        if (cancelled()) return null;
+      }
     }
     trial.recenter();
     bestX.set(trial.x);
@@ -5705,10 +5721,10 @@ class WorkspaceStore {
     }
   }
 
-  serializeCurrent() {
+  serializeCurrent(options) {
     if (!this.doc) return null;
     this.physics.syncToNodes(this.doc.nodes);
-    return serializeDocument(this.doc);
+    return serializeDocument(this.doc, options);
   }
 
   nextVisibleIndex(startIdx = 0) {
@@ -5772,7 +5788,7 @@ class WorkspaceStore {
       json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
       settled: this.physics.isSleeping(),
     });
-    this._emit('load');
+    this._emit('load', { autoFit: !hadPositions && warmStart });
   }
 
   /**
@@ -5876,7 +5892,7 @@ class WorkspaceStore {
       this._preview = { type: 'scores', detail: { i, j }, doc, slot };
     }
     const updated = updateEdgePair(this.displayDoc, i, j, patch);
-    this._emit('scores', { i, j, commit: false });
+    this._emit('scores', { i, j, commit: false, labelOnly: patch.ab === undefined && patch.ba === undefined });
     return updated;
   }
 
@@ -5987,14 +6003,17 @@ class WorkspaceStore {
    * (seedScale) along the optimal equilibrium's exact angles so real springs expand
    * and settle naturally without folding into local minima.
    */
-  resetLayout({ seedScale = 0.14, instant = false } = {}) {
+  async resetLayout({ seedScale = 0.14, instant = false, cancelled = () => false } = {}) {
     if (!this.doc || this.doc.nodes.length === 0) return null;
 
-    // Clear all pins and transient focus states
+    const version = this.editVersion;
+    const stale = () => version !== this.editVersion || cancelled();
+    const solved = await this.physics.solveBalancedLayout(this.doc.drawOrder, stale);
+    if (!solved || stale()) return null;
+
     for (const n of this.doc.nodes) n.locked = false;
     this._resetTransientRuntime();
 
-    const solved = this.physics.solveBalancedLayout(this.doc.drawOrder);
     const n = this.physics.n;
     const scale = instant ? 1 : Math.max(0.05, Math.min(1, Number(seedScale) || 0.14));
 
@@ -6008,11 +6027,7 @@ class WorkspaceStore {
       this.physics.locked[i] = 0;
     }
 
-    if (instant) {
-      this.physics.alpha = 0;
-    } else {
-      this.physics.alpha = 1.0;
-    }
+    this.physics.alpha = instant ? 0 : 1;
 
     this._recomputeDerived();
     this._markDirty();
@@ -6538,10 +6553,247 @@ function readRecoverySnapshot() {
   }
 }
 
+// === edge-painter.js ===
+class EdgePainter {
+  constructor() {
+    this._rimScratch = {};
+    this._rgbScratch = {};
+  }
+
+  draw(ctx, doc, physics, view, {
+    width, height, cull, nodeRadii, bgEdges, hoverEdges, hiEdges, bgEdgeDimScale,
+    isPairEdge, isCommittedLinks, effHoverMix, effHoverIdx, stable,
+  }) {
+    const { showEdges, twilight: isTwilight } = view;
+    const showDirection = view.showDirection !== false;
+    const pad = 24 + EDGE_VISUAL_CONFIG.maxEdgeWeight * view.zoom;
+    const left = (-width / 2 - view.xpan - pad) / view.zoom;
+    const right = (width / 2 - view.xpan + pad) / view.zoom;
+    const top = (-height / 2 - view.ypan - pad) / view.zoom;
+    const bottom = (height / 2 - view.ypan + pad) / view.zoom;
+    // Scores rebuild activeEdges. Color stops can survive motion, gradients cannot.
+    const key = JSON.stringify([isTwilight, showDirection, bgEdgeDimScale, EDGE_VISUAL_CONFIG]);
+    if (stable && (this._key !== key || this._edges !== doc.activeEdges)) {
+      this._resting = new WeakMap();
+      this._key = key;
+      this._edges = doc.activeEdges;
+    }
+
+    const edgeCfg = EDGE_VISUAL_CONFIG;
+    const rim = this._rimScratch;
+    const rgbScratch = this._rgbScratch;
+    const defaultAlpha = isTwilight ? edgeCfg.defaultAlphaTwilight : edgeCfg.defaultAlphaLight;
+    const baseLinkRgb = hexToRgb(isTwilight ? edgeCfg.linkColorTwilight : edgeCfg.linkColorLight);
+    const neutralGray = isTwilight ? 128 : 184;
+    const zScale = Math.max(view.zoom, 0.35);
+    const chevHalfRad = ((Number(edgeCfg.chevronAngleDeg) || 38) * Math.PI) / 180;
+    const chevTan = Math.max(0.25, Math.tan(chevHalfRad));
+
+    const formatStopColor = (rgb, sat, alpha, contrastBoost) => {
+      let r = neutralGray + (rgb.r - neutralGray) * sat;
+      let g = neutralGray + (rgb.g - neutralGray) * sat;
+      let b = neutralGray + (rgb.b - neutralGray) * sat;
+      if (contrastBoost > 0) {
+        if (isTwilight) {
+          r += (255 - r) * contrastBoost;
+          g += (255 - g) * contrastBoost;
+          b += (255 - b) * contrastBoost;
+        } else {
+          const keep = 1 - contrastBoost;
+          r *= keep;
+          g *= keep;
+          b *= keep;
+        }
+      }
+      return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${alpha.toFixed(3)})`;
+    };
+
+    const style = (e, background) => {
+      if (background && stable) {
+        const cached = this._resting.get(e);
+        if (cached) return cached;
+      }
+      const pairHit = !background && isPairEdge(e.i, e.j);
+      const wA = (isCommittedLinks(e.i) || pairHit)
+        ? 1
+        : (effHoverMix > 0.005 && e.i === effHoverIdx ? effHoverMix : 0);
+      const wB = (isCommittedLinks(e.j) || pairHit)
+        ? 1
+        : (effHoverMix > 0.005 && e.j === effHoverIdx ? effHoverMix : 0);
+      const focusMix = wA > wB ? wA : wB;
+      const isHoverOnly = focusMix > 0 && wA < 1 && wB < 1;
+
+      const isDir = showDirection && isDirectionalEdge(e);
+      let tA = 1;
+      let tB = 1;
+      let weakIsB = true;
+      if (isDir) {
+        const ab = Number.isFinite(e.ab) ? e.ab : e.score;
+        const ba = Number.isFinite(e.ba) ? e.ba : e.score;
+        // 'source' (default): emitter/strong side gets high sat & alpha; weak side gets low + chevron
+        const vA = edgeCfg.gradientPolarity === 'target' ? ba : ab;
+        const vB = edgeCfg.gradientPolarity === 'target' ? ab : ba;
+        const hi = Math.max(vA, vB, 1e-6);
+        tA = vA / hi;
+        tB = vB / hi;
+        weakIsB = vA >= vB;
+      }
+
+      // Blend resting link color smoothly toward weighted endpoint focus color
+      let rgb = baseLinkRgb;
+      const wSum = wA + wB;
+      if (focusMix > 0.005 && wSum > 0) {
+        let fRgb = baseLinkRgb;
+        if (edgeCfg.focusColorMode !== 'link') {
+          const cA = getNodeRgb(doc.nodes[e.i], view);
+          const cB = getNodeRgb(doc.nodes[e.j], view);
+          rgbScratch.r = (cA.r * wA + cB.r * wB) / wSum;
+          rgbScratch.g = (cA.g * wA + cB.g * wB) / wSum;
+          rgbScratch.b = (cA.b * wA + cB.b * wB) / wSum;
+          fRgb = rgbScratch;
+        }
+        if (focusMix >= 0.995) {
+          rgb = fRgb;
+        } else {
+          rgbScratch.r = baseLinkRgb.r + (fRgb.r - baseLinkRgb.r) * focusMix;
+          rgbScratch.g = baseLinkRgb.g + (fRgb.g - baseLinkRgb.g) * focusMix;
+          rgbScratch.b = baseLinkRgb.b + (fRgb.b - baseLinkRgb.b) * focusMix;
+          rgb = rgbScratch;
+        }
+      }
+
+      const dispScore = getEdgeDisplayScore(e, showDirection);
+      const scoreAlphaAmt = Math.max(0, Math.min(1, Number(edgeCfg.edgeScoreAlpha) || 0));
+      const scoreAlphaScale = scoreAlphaAmt > 0
+        ? (1 - scoreAlphaAmt) + scoreAlphaAmt * dispScore
+        : 1;
+      const restingStrongAlpha = isHoverOnly && !showEdges
+        ? 0
+        : defaultAlpha * scoreAlphaScale * bgEdgeDimScale;
+      const restingWeakAlpha = isHoverOnly && !showEdges
+        ? 0
+        : edgeCfg.weakAlpha * bgEdgeDimScale;
+
+      const strongSat = edgeCfg.defaultSat + (edgeCfg.focusSat - edgeCfg.defaultSat) * focusMix;
+      const strongAlpha = restingStrongAlpha + (edgeCfg.focusAlpha - restingStrongAlpha) * focusMix;
+      const strongBoost = edgeCfg.focusContrastBoost * focusMix;
+
+      const weakSat = edgeCfg.weakSat + (Math.min(0.30, edgeCfg.weakSat + 0.10) - edgeCfg.weakSat) * focusMix;
+      const weakAlpha = restingWeakAlpha + (Math.min(0.28, edgeCfg.weakAlpha * 2.2 + 0.06) - restingWeakAlpha) * focusMix;
+
+      const satA = weakSat + (strongSat - weakSat) * tA;
+      const satB = weakSat + (strongSat - weakSat) * tB;
+      const alphaA = weakAlpha + (strongAlpha - weakAlpha) * tA;
+      const alphaB = weakAlpha + (strongAlpha - weakAlpha) * tB;
+      const boostA = strongBoost * tA;
+      const boostB = strongBoost * tB;
+
+      const stopA = formatStopColor(rgb, satA, alphaA, boostA);
+      const stopB = isDir ? formatStopColor(rgb, satB, alphaB, boostB) : stopA;
+      const result = { isDir, weakIsB, stopA, stopB, edgeWeight: scoreToEdgeWeight(dispScore) };
+      if (background && stable) this._resting.set(e, result);
+      return result;
+    };
+
+    const arrowWidth = (Number(edgeCfg.chevronWidth) || 1.4) / zScale;
+    // At overview scale thousands of background arrows share the same stroke.
+    const batch = cull && showDirection && bgEdges.length > 1000 && !edgeCfg.edgeScoreAlpha &&
+      arrowWidth >= edgeCfg.maxEdgeWeight * 0.22 && typeof Path2D !== 'undefined';
+    const arrows = batch ? new Path2D() : null;
+    let arrowColor;
+
+    const stroke = (e, background) => {
+      const xA = physics.x[e.i];
+      const yA = physics.y[e.i];
+      const xB = physics.x[e.j];
+      const yB = physics.y[e.j];
+      // Keep crossing lines even if both endpoints are outside the viewport.
+      if (cull && ((xA < left && xB < left) || (xA > right && xB > right) ||
+          (yA < top && yB < top) || (yA > bottom && yB > bottom))) return;
+
+      const { isDir, weakIsB, stopA, stopB, edgeWeight } = style(e, background);
+
+      const rA = nodeRadii[e.i];
+      const rB = nodeRadii[e.j];
+      if (isDir) {
+        computeRimSegment(xA, yA, rA, xB, yB, rB, rim);
+      }
+
+      ctx.lineWidth = edgeWeight;
+      const strongStop = weakIsB ? stopA : stopB;
+      if (!isDir || rim.span <= 1) {
+        ctx.strokeStyle = strongStop;
+      } else {
+        const grad = ctx.createLinearGradient(rim.rimAx, rim.rimAy, rim.rimBx, rim.rimBy);
+        grad.addColorStop(0, stopA);
+        grad.addColorStop(1, stopB);
+        ctx.strokeStyle = grad;
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(xA, yA);
+      ctx.lineTo(xB, yB);
+      ctx.stroke();
+
+      const widthScale = Number(edgeCfg.chevronWidthScale) || 0;
+      if (isDir && widthScale > 0 && rim.span > 1 && rim.dist > 1e-4) {
+        const halfSpan = Math.max(
+          edgeWeight * 0.5 * widthScale,
+          ((Number(edgeCfg.chevronMinSpan) || 0) * 0.5) / zScale
+        );
+        const backLen = halfSpan / chevTan;
+        const gap = (Number(edgeCfg.chevronGap) || 0) / zScale;
+        if (rim.span > backLen * 1.2 + gap) {
+          const ux = (weakIsB ? (xB - xA) : (xA - xB)) / rim.dist;
+          const uy = (weakIsB ? (yB - yA) : (yA - yB)) / rim.dist;
+          const px = -uy;
+          const py = ux;
+          const rimX = weakIsB ? rim.rimBx : rim.rimAx;
+          const rimY = weakIsB ? rim.rimBy : rim.rimAy;
+          const tipX = rimX - ux * gap;
+          const tipY = rimY - uy * gap;
+          const baseX = tipX - ux * backLen;
+          const baseY = tipY - uy * backLen;
+
+          const w1x = baseX + px * halfSpan;
+          const w1y = baseY + py * halfSpan;
+          const w2x = baseX - px * halfSpan;
+          const w2y = baseY - py * halfSpan;
+
+          if (background && arrows) {
+            arrows.moveTo(w1x, w1y);
+            arrows.lineTo(tipX, tipY);
+            arrows.lineTo(w2x, w2y);
+            arrowColor = strongStop;
+            return;
+          }
+          ctx.strokeStyle = strongStop;
+          ctx.lineWidth = Math.max(arrowWidth, edgeWeight * 0.22);
+          ctx.beginPath();
+          ctx.moveTo(w1x, w1y);
+          ctx.lineTo(tipX, tipY);
+          ctx.lineTo(w2x, w2y);
+          ctx.stroke();
+        }
+      }
+    };
+
+    for (const e of bgEdges) stroke(e, true);
+    if (arrows && arrowColor) {
+      ctx.strokeStyle = arrowColor;
+      ctx.lineWidth = arrowWidth;
+      ctx.stroke(arrows);
+    }
+    for (const e of hoverEdges) stroke(e, false);
+    for (const e of hiEdges) stroke(e, false);
+  }
+}
+
 // === renderer.js ===
 // HiDPI HTML5 2D Canvas renderer for Nodal.
 // Renders compact activeEdges with neutral resting links, emitter-strong directional gradients,
 // weak-side chevrons, rotated edge labels, translucent nodes, zoom-compensated labels, and exact hit-testing.
+
 
 
 /**
@@ -6594,7 +6846,7 @@ function computeFitView(doc, physics, viewport, options = {}) {
   const items = visible.map(idx => {
     const node = doc.nodes[idx];
     const baseR = showNodes
-      ? (uniformSize ? minR : getNodeDiameter(node, { ...view, uniformSize: false }) * 0.5)
+      ? (uniformSize ? minR : getNodeDiameter(node, view) * 0.5)
       : 0;
     const labelW = showLabels
       ? (measureLabel ? measureLabel(node.label) : String(node.label || '').length * 6.5)
@@ -6707,7 +6959,7 @@ function obbIntersects(cx1, cy1, ux1, uy1, hw1, hh1, cx2, cy2, ux2, uy2, hw2, hh
 class CanvasRenderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas?.getContext('2d');
     this.width = 800;
     this.height = 600;
     this.left = 0;
@@ -6718,7 +6970,7 @@ class CanvasRenderer {
     this._bgEdges = [];
     this._hiEdges = [];
     this._hoverEdges = [];
-    this._labeledEdges = [];
+    this._labelLayers = [[], [], []];
     this._focusIndices = [];
     this._focusKeep = new Uint8Array(0);
     this._hoverKeep = new Uint8Array(0);
@@ -6728,11 +6980,7 @@ class CanvasRenderer {
     this._placedCount = 0;
     this._labelWidthCache = new Map();
     this._rimScratch = { rimAx: 0, rimAy: 0, rimBx: 0, rimBy: 0, midX: 0, midY: 0, span: 0, dist: 0 };
-    this._rgbScratch = { r: 0, g: 0, b: 0 };
-    this._cachedLinkLightHex = '';
-    this._cachedLinkLightRgb = null;
-    this._cachedLinkTwilightHex = '';
-    this._cachedLinkTwilightRgb = null;
+    this._edgePainter = new EdgePainter();
   }
 
   resize() {
@@ -6906,6 +7154,7 @@ class CanvasRenderer {
     const dpr = targetDpr ?? this.dpr;
     const view = targetView || doc.view;
     const theme = getThemeVisuals(view.twilight);
+    const cull = !targetCtx;
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -6919,7 +7168,6 @@ class CanvasRenderer {
     ctx.scale(view.zoom, view.zoom);
 
     const { showEdges } = view;
-    const showDirection = view.showDirection !== false;
     const isTwilight = Boolean(view.twilight);
     const n = doc.nodes.length;
     const draggingIdx = runtime.draggingIndex ?? -1;
@@ -7017,11 +7265,12 @@ class CanvasRenderer {
     const bgEdges = this._bgEdges;
     const hiEdges = this._hiEdges;
     const hoverEdges = this._hoverEdges;
-    const labeledEdges = this._labeledEdges;
+    const labelLayers = this._labelLayers;
+    const showLabel = view.showEdgeLabels !== false && EDGE_VISUAL_CONFIG.edgeLabelVisibility !== 'off';
     bgEdges.length = 0;
     hiEdges.length = 0;
     hoverEdges.length = 0;
-    labeledEdges.length = 0;
+    for (const layer of labelLayers) layer.length = 0;
 
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
@@ -7032,17 +7281,17 @@ class CanvasRenderer {
       const hiB = isCommittedLinks(e.j);
       const pairHit = isPairEdge(e.i, e.j);
       const isHoverHit = effHoverMix > 0.005 && (e.i === effHoverIdx || e.j === effHoverIdx);
-      const hasAnyLabel = Boolean(e.label);
+      const hasAnyLabel = showLabel && e.label;
 
       if (hiA || hiB || pairHit) {
         hiEdges.push(e);
-        if (hasAnyLabel) labeledEdges.push({ edge: e, tier: 2 });
+        if (hasAnyLabel) labelLayers[2].push(e);
       } else if (isHoverHit) {
         hoverEdges.push(e);
-        if (hasAnyLabel) labeledEdges.push({ edge: e, tier: 1 });
+        if (hasAnyLabel) labelLayers[1].push(e);
       } else if (showEdges) {
         bgEdges.push(e);
-        if (hasAnyLabel) labeledEdges.push({ edge: e, tier: 0 });
+        if (hasAnyLabel) labelLayers[0].push(e);
       }
     }
 
@@ -7062,219 +7311,11 @@ class CanvasRenderer {
       nodeRadii.fill(0, 0, n);
     }
 
-    const edgeCfg = EDGE_VISUAL_CONFIG;
-    const rim = this._rimScratch;
-    const rgbScratch = this._rgbScratch;
-    const defaultAlpha = isTwilight ? edgeCfg.defaultAlphaTwilight : edgeCfg.defaultAlphaLight;
-    let baseLinkRgb;
-    if (isTwilight) {
-      if (this._cachedLinkTwilightHex !== edgeCfg.linkColorTwilight || !this._cachedLinkTwilightRgb) {
-        this._cachedLinkTwilightHex = edgeCfg.linkColorTwilight;
-        this._cachedLinkTwilightRgb = hexToRgb(edgeCfg.linkColorTwilight);
-      }
-      baseLinkRgb = this._cachedLinkTwilightRgb;
-    } else {
-      if (this._cachedLinkLightHex !== edgeCfg.linkColorLight || !this._cachedLinkLightRgb) {
-        this._cachedLinkLightHex = edgeCfg.linkColorLight;
-        this._cachedLinkLightRgb = hexToRgb(edgeCfg.linkColorLight);
-      }
-      baseLinkRgb = this._cachedLinkLightRgb;
-    }
-    const neutralGray = isTwilight ? 128 : 184;
-    const zScale = Math.max(view.zoom, 0.35);
-    const chevHalfRad = ((Number(edgeCfg.chevronAngleDeg) || 38) * Math.PI) / 180;
-    const chevTan = Math.max(0.25, Math.tan(chevHalfRad));
-
-    const formatStopColor = (rgb, sat, alpha, contrastBoost) => {
-      let r = neutralGray + (rgb.r - neutralGray) * sat;
-      let g = neutralGray + (rgb.g - neutralGray) * sat;
-      let b = neutralGray + (rgb.b - neutralGray) * sat;
-      if (contrastBoost > 0) {
-        if (isTwilight) {
-          r += (255 - r) * contrastBoost;
-          g += (255 - g) * contrastBoost;
-          b += (255 - b) * contrastBoost;
-        } else {
-          const keep = 1 - contrastBoost;
-          r *= keep;
-          g *= keep;
-          b *= keep;
-        }
-      }
-      return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${alpha.toFixed(3)})`;
-    };
-
-    // Continuous per-endpoint focus weight model (zero single-point color overrides):
-    // - Committed focus or selected pair endpoint -> weight 1.0
-    // - Hovered endpoint -> weight effHoverMix (0..1)
-    // - Resting endpoint -> weight 0
-    // Edge focus intensity is max(wA, wB); edge focus color is the weighted blend (cA*wA + cB*wB)/(wA+wB).
-    const strokeUnifiedEdge = e => {
-      const xA = physics.x[e.i];
-      const yA = physics.y[e.i];
-      const xB = physics.x[e.j];
-      const yB = physics.y[e.j];
-
-      const pairHit = isPairEdge(e.i, e.j);
-      const wA = (isCommittedLinks(e.i) || pairHit)
-        ? 1
-        : (effHoverMix > 0.005 && e.i === effHoverIdx ? effHoverMix : 0);
-      const wB = (isCommittedLinks(e.j) || pairHit)
-        ? 1
-        : (effHoverMix > 0.005 && e.j === effHoverIdx ? effHoverMix : 0);
-      const focusMix = wA > wB ? wA : wB;
-      const isHoverOnly = focusMix > 0 && wA < 1 && wB < 1;
-
-      const isDir = showDirection && isDirectionalEdge(e);
-      let tA = 1;
-      let tB = 1;
-      let weakIsB = true;
-      if (isDir) {
-        const ab = Number.isFinite(e.ab) ? e.ab : e.score;
-        const ba = Number.isFinite(e.ba) ? e.ba : e.score;
-        // 'source' (default): emitter/strong side gets high sat & alpha; weak side gets low + chevron
-        const vA = edgeCfg.gradientPolarity === 'target' ? ba : ab;
-        const vB = edgeCfg.gradientPolarity === 'target' ? ab : ba;
-        const hi = Math.max(vA, vB, 1e-6);
-        tA = vA / hi;
-        tB = vB / hi;
-        weakIsB = vA >= vB;
-      }
-
-      // Blend resting link color smoothly toward weighted endpoint focus color
-      let rgb = baseLinkRgb;
-      const wSum = wA + wB;
-      if (focusMix > 0.005 && wSum > 0) {
-        let fRgb = baseLinkRgb;
-        if (edgeCfg.focusColorMode !== 'link') {
-          const cA = getNodeRgb(doc.nodes[e.i], view);
-          const cB = getNodeRgb(doc.nodes[e.j], view);
-          rgbScratch.r = (cA.r * wA + cB.r * wB) / wSum;
-          rgbScratch.g = (cA.g * wA + cB.g * wB) / wSum;
-          rgbScratch.b = (cA.b * wA + cB.b * wB) / wSum;
-          fRgb = rgbScratch;
-        }
-        if (focusMix >= 0.995) {
-          rgb = fRgb;
-        } else {
-          rgbScratch.r = baseLinkRgb.r + (fRgb.r - baseLinkRgb.r) * focusMix;
-          rgbScratch.g = baseLinkRgb.g + (fRgb.g - baseLinkRgb.g) * focusMix;
-          rgbScratch.b = baseLinkRgb.b + (fRgb.b - baseLinkRgb.b) * focusMix;
-          rgb = rgbScratch;
-        }
-      }
-
-      const dispScore = getEdgeDisplayScore(e, showDirection);
-      const scoreAlphaAmt = Math.max(0, Math.min(1, Number(edgeCfg.edgeScoreAlpha) || 0));
-      const scoreAlphaScale = scoreAlphaAmt > 0
-        ? (1 - scoreAlphaAmt) + scoreAlphaAmt * dispScore
-        : 1;
-      const restingStrongAlpha = isHoverOnly && !showEdges
-        ? 0
-        : defaultAlpha * scoreAlphaScale * bgEdgeDimScale;
-      const restingWeakAlpha = isHoverOnly && !showEdges
-        ? 0
-        : edgeCfg.weakAlpha * bgEdgeDimScale;
-
-      const strongSat = edgeCfg.defaultSat + (edgeCfg.focusSat - edgeCfg.defaultSat) * focusMix;
-      const strongAlpha = restingStrongAlpha + (edgeCfg.focusAlpha - restingStrongAlpha) * focusMix;
-      const strongBoost = edgeCfg.focusContrastBoost * focusMix;
-
-      const weakSat = edgeCfg.weakSat + (Math.min(0.30, edgeCfg.weakSat + 0.10) - edgeCfg.weakSat) * focusMix;
-      const weakAlpha = restingWeakAlpha + (Math.min(0.28, edgeCfg.weakAlpha * 2.2 + 0.06) - restingWeakAlpha) * focusMix;
-
-      const satA = weakSat + (strongSat - weakSat) * tA;
-      const satB = weakSat + (strongSat - weakSat) * tB;
-      const alphaA = weakAlpha + (strongAlpha - weakAlpha) * tA;
-      const alphaB = weakAlpha + (strongAlpha - weakAlpha) * tB;
-      const boostA = strongBoost * tA;
-      const boostB = strongBoost * tB;
-
-      const stopA = formatStopColor(rgb, satA, alphaA, boostA);
-      const stopB = formatStopColor(rgb, satB, alphaB, boostB);
-
-      const rA = nodeRadii[e.i];
-      const rB = nodeRadii[e.j];
-      if (isDir) {
-        computeRimSegment(xA, yA, rA, xB, yB, rB, rim);
-      }
-
-      const edgeWeight = scoreToEdgeWeight(dispScore);
-      ctx.lineWidth = edgeWeight;
-      const strongStop = tA >= tB ? stopA : stopB;
-      if (!isDir || rim.span <= 1) {
-        ctx.strokeStyle = strongStop;
-      } else {
-        const grad = ctx.createLinearGradient(rim.rimAx, rim.rimAy, rim.rimBx, rim.rimBy);
-        grad.addColorStop(0, stopA);
-        grad.addColorStop(1, stopB);
-        ctx.strokeStyle = grad;
-      }
-
-      ctx.beginPath();
-      ctx.moveTo(xA, yA);
-      ctx.lineTo(xB, yB);
-      ctx.stroke();
-
-      // Open chevron at the weak side pointing toward the weaker node:
-      // bridges the full width of the edge and matches the strong side's exact color & alpha
-      const widthScale = Number(edgeCfg.chevronWidthScale) || 0;
-      if (isDir && widthScale > 0 && rim.span > 1 && rim.dist > 1e-4) {
-        const halfSpan = Math.max(
-          edgeWeight * 0.5 * widthScale,
-          ((Number(edgeCfg.chevronMinSpan) || 0) * 0.5) / zScale
-        );
-        const backLen = halfSpan / chevTan;
-        const gap = (Number(edgeCfg.chevronGap) || 0) / zScale;
-        if (rim.span > backLen * 1.2 + gap) {
-          // Unit vector pointing FROM strong node TOWARD weak node
-          const ux = (weakIsB ? (xB - xA) : (xA - xB)) / rim.dist;
-          const uy = (weakIsB ? (yB - yA) : (yA - yB)) / rim.dist;
-          const px = -uy;
-          const py = ux;
-          const rimX = weakIsB ? rim.rimBx : rim.rimAx;
-          const rimY = weakIsB ? rim.rimBy : rim.rimAy;
-          const tipX = rimX - ux * gap;
-          const tipY = rimY - uy * gap;
-          const baseX = tipX - ux * backLen;
-          const baseY = tipY - uy * backLen;
-
-          const w1x = baseX + px * halfSpan;
-          const w1y = baseY + py * halfSpan;
-          const w2x = baseX - px * halfSpan;
-          const w2y = baseY - py * halfSpan;
-
-          ctx.strokeStyle = strongStop;
-          ctx.lineWidth = Math.max((Number(edgeCfg.chevronWidth) || 1.4) / zScale, edgeWeight * 0.22);
-          ctx.beginPath();
-          ctx.moveTo(w1x, w1y);
-          ctx.lineTo(tipX, tipY);
-          ctx.lineTo(w2x, w2y);
-          ctx.stroke();
-        }
-      }
-    };
-
-    // 1a. Background edges in separate neutral-gray link scheme
-    if (showEdges && bgEdges.length > 0) {
-      for (let m = 0; m < bgEdges.length; m++) {
-        strokeUnifiedEdge(bgEdges[m]);
-      }
-    }
-
-    // 1b. Hover edges smoothly eased toward maximum saturation & contrast (single pass, no double-draw)
-    if (hoverEdges.length > 0 && effHoverMix > 0.005) {
-      for (let m = 0; m < hoverEdges.length; m++) {
-        strokeUnifiedEdge(hoverEdges[m]);
-      }
-    }
-
-    // 1c. Committed focus edges (pinned / dragged / Spotlight / table pair / edge popover) at maximum saturation & contrast
-    if (hiEdges.length > 0) {
-      for (let m = 0; m < hiEdges.length; m++) {
-        strokeUnifiedEdge(hiEdges[m]);
-      }
-    }
+    this._edgePainter.draw(ctx, doc, physics, view, {
+      width, height, cull, nodeRadii, bgEdges, hoverEdges, hiEdges, bgEdgeDimScale,
+      isPairEdge, isCommittedLinks, effHoverMix, effHoverIdx,
+      stable: effDimMix === 0 || effDimMix === 1,
+    });
 
     // 2. Draw Nodes
     let visibleCount = 0;
@@ -7292,6 +7333,9 @@ class CanvasRenderer {
         const nx = physics.x[idx];
         const ny = physics.y[idx];
         const radius = nodeRadii[idx];
+        const extent = radius * view.zoom + 2;
+        if (cull && (Math.abs(nx * view.zoom + view.xpan) > width / 2 + extent ||
+            Math.abs(ny * view.zoom + view.ypan) > height / 2 + extent)) continue;
         const selected = hasSelectedBorder(idx);
         const muted = !selected && isMutedNode(idx);
         const rgb = getNodeRgb(node, view);
@@ -7315,6 +7359,22 @@ class CanvasRenderer {
         if (!visibleMask || visibleMask[doc.drawOrder[k]]) visibleCount++;
       }
     }
+
+    this._drawLabels(ctx, doc, physics, view, {
+      width, height, cull, theme, isTwilight, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
+      effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
+    });
+    ctx.restore();
+  }
+
+  _drawLabels(ctx, doc, physics, view, {
+    width, height, cull, theme, isTwilight, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
+    effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
+  }) {
+    const edgeCfg = EDGE_VISUAL_CONFIG;
+    const rim = this._rimScratch;
+    const layers = this._labelLayers;
+    const labelCount = layers[0].length + layers[1].length + layers[2].length;
 
     // Flat zero-GC oriented bounding-box (OBB) registry (7-stride Float32Array: [cx, cy, ux, uy, hw, hh, r, ...])
     // Uses a fast bounding-circle reject followed by exact 4-axis 2D SAT so diagonal link labels
@@ -7357,7 +7417,7 @@ class CanvasRenderer {
 
     // 3. Draw Labels on top (drawer monospace stack, 400 normal / 600 bold when pinned, dampened zoom curve)
     if (view.showLabels) {
-      const zSafe = Math.max(view.zoom, 0.05);
+      const zSafe = view.zoom;
       const nodeScreenPx = computeLabelFontPx(zSafe, 'node');
       const fontSize = (nodeScreenPx / zSafe).toFixed(2);
       const normalFont = `400 ${fontSize}px ${NODE_LABEL_FONT_FAMILY}`;
@@ -7380,6 +7440,7 @@ class CanvasRenderer {
         const estW = Math.max(24, node.label.length * charW);
         const hw = (estW + 6) * 0.5;
         const cx = sx - 2 + hw;
+        if (cull && (sx > width + 2 || sx + estW < -2 || sy + halfH < 0 || sy - halfH > height)) return;
 
         if (useDecollision && !priority && isBoxBlocked(cx, sy, 1, 0, hw, halfH)) {
           return;
@@ -7422,18 +7483,15 @@ class CanvasRenderer {
 
     // 4. Draw singular Edge Labels aligned along each edge at its rim-to-rim midpoint
     const lblVis = edgeCfg.edgeLabelVisibility;
-    if (view.showEdgeLabels !== false && labeledEdges.length > 0 && lblVis !== 'off') {
+    if (view.showEdgeLabels !== false && labelCount > 0 && lblVis !== 'off') {
       const showNeutralLabels =
-        lblVis === 'all' || (lblVis === 'auto' && labeledEdges.length <= edgeCfg.edgeLabelAutoMax);
-      const zClamped = Math.max(view.zoom, 0.05);
+        lblVis === 'all' || (lblVis === 'auto' && labelCount <= edgeCfg.edgeLabelAutoMax);
+      const zClamped = view.zoom;
       const edgeFontPx = computeLabelFontPx(zClamped, 'link');
       const worldFontSize = edgeFontPx / zClamped;
       const edgeFont = `400 ${worldFontSize.toFixed(2)}px ${NODE_LABEL_FONT_FAMILY}`;
       const rotateAlongEdge = edgeCfg.edgeLabelAlign !== 'horizontal';
       const offsetPx = Number(edgeCfg.edgeLabelOffset) || 0;
-
-      // Sort priority tiers descending: committed/pair (2) -> hover (1) -> neutral (0)
-      labeledEdges.sort((a, b) => b.tier - a.tier);
 
       ctx.font = edgeFont;
       ctx.textAlign = 'center';
@@ -7443,126 +7501,187 @@ class CanvasRenderer {
       const pillFill = isTwilight ? 'rgba(24,28,39,0.86)' : 'rgba(255,255,255,0.88)';
       const pillStroke = isTwilight ? 'rgba(255,255,255,0.16)' : 'rgba(20,20,20,0.12)';
 
-      for (let m = 0; m < labeledEdges.length; m++) {
-        const entry = labeledEdges[m];
-        if (entry.tier === 0 && !showNeutralLabels) continue;
-        const e = entry.edge;
-        const isPairHit = isPairEdge(e.i, e.j);
+      for (let tier = 2; tier >= (showNeutralLabels ? 0 : 1); tier--) {
+        for (const e of layers[tier]) {
+          const isPairHit = isPairEdge(e.i, e.j);
 
-        const rawText = resolveEdgeDisplayLabel(e);
-        if (!rawText) continue;
+          const rawText = resolveEdgeDisplayLabel(e);
+          if (!rawText) continue;
 
-        const rA = nodeRadii[e.i];
-        const rB = nodeRadii[e.j];
-        computeRimSegment(physics.x[e.i], physics.y[e.i], rA, physics.x[e.j], physics.y[e.j], rB, rim);
-        const rimSpanPx = rim.span * view.zoom;
-        if (!isPairHit && rimSpanPx < edgeCfg.edgeLabelMinSpanPx) continue;
+          const rA = nodeRadii[e.i];
+          const rB = nodeRadii[e.j];
+          computeRimSegment(physics.x[e.i], physics.y[e.i], rA, physics.x[e.j], physics.y[e.j], rB, rim);
+          const rimSpanPx = rim.span * view.zoom;
+          if (!isPairHit && rimSpanPx < edgeCfg.edgeLabelMinSpanPx) continue;
 
-        // When aligned along the edge, also cap characters to the visible rim-to-rim span so text stays between circles
-        let charBudget = edgeCfg.edgeLabelMaxChars;
-        if (rotateAlongEdge && !isPairHit && rimSpanPx > 0) {
-          const fitChars = Math.floor((rimSpanPx - 10) / (edgeFontPx * 0.62));
-          if (fitChars < 5) continue;
-          charBudget = Math.min(charBudget, fitChars);
+          // When aligned along the edge, also cap characters to the visible rim-to-rim span so text stays between circles
+          let charBudget = edgeCfg.edgeLabelMaxChars;
+          if (rotateAlongEdge && !isPairHit && rimSpanPx > 0) {
+            const fitChars = Math.floor((rimSpanPx - 10) / (edgeFontPx * 0.62));
+            if (fitChars < 5) continue;
+            charBudget = Math.min(charBudget, fitChars);
+          }
+          const text = truncateEdgeLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
+          if (!text) continue;
+
+          // Edge angle clamped to [-PI/2, +PI/2] so rotated text always reads upright left-to-right
+          let angle = 0;
+          if (rotateAlongEdge && rim.dist > 1e-4) {
+            angle = Math.atan2(physics.y[e.j] - physics.y[e.i], physics.x[e.j] - physics.x[e.i]);
+            if (angle > Math.PI * 0.5) angle -= Math.PI;
+            else if (angle < -Math.PI * 0.5) angle += Math.PI;
+          }
+
+          const cosA = Math.cos(angle);
+          const sinA = Math.sin(angle);
+          const worldOffY = -offsetPx / zClamped;
+          const anchorX = rim.midX - sinA * worldOffY;
+          const anchorY = rim.midY + cosA * worldOffY;
+
+          const sx = anchorX * view.zoom + width * 0.5 + view.xpan;
+          const sy = anchorY * view.zoom + height * 0.5 + view.ypan;
+          const isPill = edgeCfg.edgeLabelBackdrop === 'pill';
+          const halfW = text.length * (edgeFontPx * 0.30) + (isPill ? 5 : 2);
+          const halfH = edgeFontPx * 0.5 + (isPill ? 2.5 : 1.5);
+
+          if (!isPairHit && isBoxBlocked(sx, sy, cosA, sinA, halfW, halfH)) {
+            continue;
+          }
+          pushBox(sx, sy, cosA, sinA, halfW, halfH);
+
+          ctx.save();
+          ctx.translate(anchorX, anchorY);
+          if (angle !== 0) ctx.rotate(angle);
+
+          const restingLabelAlpha = 0.68 * bgEdgeDimScale;
+          const labelFocus = tier === 2 ? 1 : (tier === 1 ? effHoverMix : 0);
+          const textAlpha = restingLabelAlpha + (0.92 - restingLabelAlpha) * labelFocus;
+
+          const backdrop = edgeCfg.edgeLabelBackdrop;
+          if (backdrop === 'pill') {
+            const padX = 5 / zClamped;
+            const padY = 2.5 / zClamped;
+            const bw = (text.length * edgeFontPx * 0.61) / zClamped + padX * 2;
+            const bh = worldFontSize + padY * 2;
+            const rx = -bw * 0.5;
+            const ry = -bh * 0.5;
+            const rad = Math.min(3 / zClamped, bh * 0.5);
+            ctx.fillStyle = pillFill;
+            ctx.strokeStyle = pillStroke;
+            ctx.lineWidth = 1 / zClamped;
+            ctx.beginPath();
+            ctx.moveTo(rx + rad, ry);
+            ctx.lineTo(rx + bw - rad, ry);
+            ctx.quadraticCurveTo(rx + bw, ry, rx + bw, ry + rad);
+            ctx.lineTo(rx + bw, ry + bh - rad);
+            ctx.quadraticCurveTo(rx + bw, ry + bh, rx + bw - rad, ry + bh);
+            ctx.lineTo(rx + rad, ry + bh);
+            ctx.quadraticCurveTo(rx, ry + bh, rx, ry + bh - rad);
+            ctx.lineTo(rx, ry + rad);
+            ctx.quadraticCurveTo(rx, ry, rx + rad, ry);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (backdrop === 'halo') {
+            const haloAlpha = haloBaseAlpha * Math.min(1, textAlpha / 0.68);
+            ctx.strokeStyle = `rgba(${haloRgb},${haloAlpha.toFixed(3)})`;
+            ctx.lineWidth = 2.6 / zClamped;
+            ctx.lineJoin = 'round';
+            ctx.miterLimit = 2;
+            ctx.strokeText(text, 0, 0);
+          }
+
+          ctx.fillStyle = isTwilight
+            ? `rgba(244,241,234,${textAlpha.toFixed(3)})`
+            : `rgba(28,28,28,${textAlpha.toFixed(3)})`;
+          ctx.fillText(text, 0, 0);
+          ctx.restore();
         }
-        const text = truncateEdgeLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
-        if (!text) continue;
-
-        // Edge angle clamped to [-PI/2, +PI/2] so rotated text always reads upright left-to-right
-        let angle = 0;
-        if (rotateAlongEdge && rim.dist > 1e-4) {
-          angle = Math.atan2(physics.y[e.j] - physics.y[e.i], physics.x[e.j] - physics.x[e.i]);
-          if (angle > Math.PI * 0.5) angle -= Math.PI;
-          else if (angle < -Math.PI * 0.5) angle += Math.PI;
-        }
-
-        const cosA = Math.cos(angle);
-        const sinA = Math.sin(angle);
-        const worldOffY = -offsetPx / zClamped;
-        const anchorX = rim.midX - sinA * worldOffY;
-        const anchorY = rim.midY + cosA * worldOffY;
-
-        const sx = anchorX * view.zoom + width * 0.5 + view.xpan;
-        const sy = anchorY * view.zoom + height * 0.5 + view.ypan;
-        const isPill = edgeCfg.edgeLabelBackdrop === 'pill';
-        const halfW = text.length * (edgeFontPx * 0.30) + (isPill ? 5 : 2);
-        const halfH = edgeFontPx * 0.5 + (isPill ? 2.5 : 1.5);
-
-        if (!isPairHit && isBoxBlocked(sx, sy, cosA, sinA, halfW, halfH)) {
-          continue;
-        }
-        pushBox(sx, sy, cosA, sinA, halfW, halfH);
-
-        ctx.save();
-        ctx.translate(anchorX, anchorY);
-        if (angle !== 0) ctx.rotate(angle);
-
-        const restingLabelAlpha = 0.68 * bgEdgeDimScale;
-        const labelFocus = entry.tier === 2 ? 1 : (entry.tier === 1 ? effHoverMix : 0);
-        const textAlpha = restingLabelAlpha + (0.92 - restingLabelAlpha) * labelFocus;
-
-        const backdrop = edgeCfg.edgeLabelBackdrop;
-        if (backdrop === 'pill') {
-          const padX = 5 / zClamped;
-          const padY = 2.5 / zClamped;
-          const bw = (text.length * edgeFontPx * 0.61) / zClamped + padX * 2;
-          const bh = worldFontSize + padY * 2;
-          const rx = -bw * 0.5;
-          const ry = -bh * 0.5;
-          const rad = Math.min(3 / zClamped, bh * 0.5);
-          ctx.fillStyle = pillFill;
-          ctx.strokeStyle = pillStroke;
-          ctx.lineWidth = 1 / zClamped;
-          ctx.beginPath();
-          ctx.moveTo(rx + rad, ry);
-          ctx.lineTo(rx + bw - rad, ry);
-          ctx.quadraticCurveTo(rx + bw, ry, rx + bw, ry + rad);
-          ctx.lineTo(rx + bw, ry + bh - rad);
-          ctx.quadraticCurveTo(rx + bw, ry + bh, rx + bw - rad, ry + bh);
-          ctx.lineTo(rx + rad, ry + bh);
-          ctx.quadraticCurveTo(rx, ry + bh, rx, ry + bh - rad);
-          ctx.lineTo(rx, ry + rad);
-          ctx.quadraticCurveTo(rx, ry, rx + rad, ry);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        } else if (backdrop === 'halo') {
-          const haloAlpha = haloBaseAlpha * Math.min(1, textAlpha / 0.68);
-          ctx.strokeStyle = `rgba(${haloRgb},${haloAlpha.toFixed(3)})`;
-          ctx.lineWidth = 2.6 / zClamped;
-          ctx.lineJoin = 'round';
-          ctx.miterLimit = 2;
-          ctx.strokeText(text, 0, 0);
-        }
-
-        ctx.fillStyle = isTwilight
-          ? `rgba(244,241,234,${textAlpha.toFixed(3)})`
-          : `rgba(28,28,28,${textAlpha.toFixed(3)})`;
-        ctx.fillText(text, 0, 0);
-        ctx.restore();
       }
     }
-
-    ctx.restore();
   }
 }
 
 // === exporter.js ===
-// Pure-JS 1:1 vector SVG exporter, PNG capture, Excel (.xlsx), CSV, and blank template export.
-// Shares visual encoding with CanvasRenderer via visuals.js so exports match the screen.
-
-
-
-
-
-
-
 function xmlEscape(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function svgColor(name, value) {
+  const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(value);
+  if (!match) return `${name}="${xmlEscape(value)}"`;
+  const hex = match.slice(1, 4).map(c => Number(c).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const opacity = name === 'stop-color' ? 'stop-opacity' : name + '-opacity';
+  return `${name}="#${hex}" ${opacity}="${match[4]}"`;
+}
+
+// The drawing operations used by CanvasRenderer, in SVG world coordinates.
+class SvgContext {
+  constructor(lines) {
+    this.lines = lines;
+    this.gradientId = 0;
+    this.transforms = [];
+  }
+
+  save() { this.transforms.push(0); }
+  restore() { this.lines.push('</g>'.repeat(this.transforms.pop())); }
+  transform(value) {
+    this.lines.push(`<g transform="${value}" stroke-linecap="round" stroke-linejoin="round">`);
+    this.transforms[this.transforms.length - 1]++;
+  }
+  setTransform() {}
+  translate(x, y) { this.transform(`translate(${x} ${y})`); }
+  scale(z) { this.transform(`scale(${z})`); }
+  rotate(angle) { this.transform(`rotate(${angle * 180 / Math.PI})`); }
+
+  createLinearGradient(x1, y1, x2, y2) {
+    const id = `link-${++this.gradientId}`;
+    const lines = this.lines;
+    lines.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">`);
+    return {
+      addColorStop(offset, color) {
+        lines.push(`<stop offset="${offset}" ${svgColor('stop-color', color)}/>`);
+        if (offset === 1) lines.push('</linearGradient>');
+      },
+      toString: () => `url(#${id})`,
+    };
+  }
+
+  beginPath() {
+    this.path = [];
+    this.circle = null;
+    this.fillColor = 'none';
+  }
+  moveTo(x, y) { this.path.push(['M', x, y]); }
+  lineTo(x, y) { this.path.push(['L', x, y]); }
+  quadraticCurveTo(cx, cy, x, y) { this.path.push(['Q', cx, cy, x, y]); }
+  closePath() { this.path.push(['Z']); }
+  arc(x, y, r) { this.circle = `circle cx="${x}" cy="${y}" r="${r}"`; }
+  fill() { this.fillColor = this.fillStyle; }
+  stroke() {
+    let shape = this.circle;
+    if (this.path.length === 2) {
+      const [[, x1, y1], [, x2, y2]] = this.path;
+      shape = `line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
+    } else if (!shape) {
+      shape = `path d="${this.path.map(cmd => cmd.join(' ')).join(' ')}"`;
+    }
+    this.lines.push(`<${shape} ${svgColor('fill', this.fillColor)} ${svgColor('stroke', this.strokeStyle)} stroke-width="${this.lineWidth}"/>`);
+  }
+
+  strokeText() {
+    this.halo = `paint-order="stroke" ${svgColor('stroke', this.strokeStyle)} stroke-width="${this.lineWidth}"`;
+  }
+  fillText(text, x, y) {
+    const [, weight, size, family] = /^(\d+) ([\d.]+)px (.+)$/.exec(this.font);
+    const anchor = this.textAlign === 'center' ? 'middle' : 'start';
+    this.lines.push(`<text x="${x}" y="${y}" text-anchor="${anchor}" dominant-baseline="central" font-family="${xmlEscape(family)}" font-size="${size}" font-weight="${weight}" ${svgColor('fill', this.fillStyle)} ${this.halo || ''}>${xmlEscape(text)}</text>`);
+    this.halo = '';
+  }
 }
 
 function stripExportStem(baseName) {
@@ -7598,12 +7717,6 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
   const view = frameTight
     ? computeFigureFrame(doc, physics, width, height, visibleMask)
     : doc.view;
-  const theme = getThemeVisuals(view.twilight);
-
-  const cx = width * 0.5 + view.xpan;
-  const cy = height * 0.5 + view.ypan;
-  const z = view.zoom;
-
   const lines = [];
   lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
   lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
@@ -7617,104 +7730,10 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
     lines.push(`  </defs>`);
   }
   lines.push(`  <rect width="100%" height="100%" fill="${view.twilight ? 'url(#twilight-bg)' : PALETTE.lightBg}"/>`);
-  lines.push(`  <g transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${z.toFixed(4)})">`);
-
-  // Two-pass edges matching CanvasRenderer z-order: neutral background first, highlighted on top
-  const { showEdges } = view;
-  const showDir = view.showDirection !== false;
-  const hasPinned = hasVisiblePinnedNode(doc, visibleMask);
-  const bgEdgeHex = view.twilight ? EDGE_VISUAL_CONFIG.linkColorTwilight : EDGE_VISUAL_CONFIG.linkColorLight;
-  const restingEdgeAlpha = view.twilight ? EDGE_VISUAL_CONFIG.defaultAlphaTwilight : EDGE_VISUAL_CONFIG.defaultAlphaLight;
-  const bgEdgeAlpha = hasPinned && theme.nodeAlpha > 0
-    ? Number((restingEdgeAlpha * (theme.nodeMutedAlpha / theme.nodeAlpha)).toFixed(3))
-    : restingEdgeAlpha;
-  const edges = doc.activeEdges || doc.edges;
-  const hiEdges = [];
-
-  for (let k = 0; k < edges.length; k++) {
-    const e = edges[k];
-    const dispScore = visibleEdgeScore(doc, e, visibleMask);
-    if (!dispScore) continue;
-    const na = doc.nodes[e.i];
-    const nb = doc.nodes[e.j];
-    if (na.locked || nb.locked) {
-      hiEdges.push(e);
-    } else if (showEdges) {
-      const w = scoreToEdgeWeight(dispScore);
-      lines.push(
-        `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
-        `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
-        `stroke="${bgEdgeHex}" stroke-opacity="${bgEdgeAlpha}" ` +
-        `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
-      );
-    }
-  }
-
-  for (let k = 0; k < hiEdges.length; k++) {
-    const e = hiEdges[k];
-    const na = doc.nodes[e.i];
-    const nb = doc.nodes[e.j];
-    let stroke;
-    if (na.locked && nb.locked) {
-      stroke = lerpHex(getNodeHex(na, view), getNodeHex(nb, view), 0.5);
-    } else {
-      stroke = getNodeHex(na.locked ? na : nb, view);
-    }
-    const w = scoreToEdgeWeight(getEdgeDisplayScore(e, showDir));
-    lines.push(
-      `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
-      `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
-      `stroke="${stroke}" stroke-opacity="${EDGE_VISUAL_CONFIG.focusAlpha}" ` +
-      `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
-    );
-  }
-
-  // Nodes (matches Canvas2D via shared visuals.js helpers)
-  let focusKeep = null;
-  if (hasPinned) {
-    const pinnedIndices = [];
-    for (let i = 0; i < doc.nodes.length; i++) {
-      if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) pinnedIndices.push(i);
-    }
-    focusKeep = fillFocusKeepMask(doc, pinnedIndices);
-  }
-
-  if (view.showNodes) {
-    const strokeW = (theme.borderWidth / Math.max(z, 0.35)).toFixed(2);
-    for (const idx of doc.drawOrder) {
-      if (visibleMask && !visibleMask[idx]) continue;
-      const node = doc.nodes[idx];
-      const r = getNodeDiameter(node, view) * 0.5;
-      const fill = getNodeHex(node, view);
-      const muted = hasPinned && !focusKeep[idx];
-      const fillOp = (muted ? theme.nodeMutedAlpha : theme.nodeAlpha).toFixed(3);
-      const strokeCol = node.locked ? theme.selectedBorderHex : theme.defaultBorderHex;
-      const strokeOp = (node.locked ? theme.selectedBorderAlpha : theme.defaultBorderAlpha).toFixed(3);
-      lines.push(
-        `    <circle cx="${physics.x[idx].toFixed(2)}" cy="${physics.y[idx].toFixed(2)}" r="${r.toFixed(2)}" ` +
-        `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-opacity="${strokeOp}" stroke-width="${strokeW}"/>`
-      );
-    }
-  }
-
-  // Labels (drawer monospace stack, 400 normal / 600 bold when pinned, matching CanvasRenderer)
-  if (view.showLabels) {
-    const zSafe = Math.max(z, 0.05);
-    const fontSize = (computeLabelFontPx(zSafe, 'node') / zSafe).toFixed(2);
-    const svgFontFamily = xmlEscape(NODE_LABEL_FONT_FAMILY);
-    for (const idx of doc.drawOrder) {
-      if (visibleMask && !visibleMask[idx]) continue;
-      const node = doc.nodes[idx];
-      const weight = node.locked ? 600 : 400;
-      lines.push(
-        `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
-        `font-family="${svgFontFamily}" ` +
-        `font-size="${fontSize}" font-weight="${weight}" fill="${theme.labelFill}">${xmlEscape(node.label)}</text>`
-      );
-    }
-  }
-
-  lines.push(`  </g>`);
+  const targetCtx = new SvgContext(lines);
+  new CanvasRenderer(null).draw(doc, physics, { visibleMask }, {
+    targetCtx, targetView: view, targetWidth: width, targetHeight: height, targetDpr: 1,
+  });
   lines.push(`</svg>`);
   return lines.join('\n');
 }
@@ -7913,15 +7932,6 @@ class SpotlightBell {
 }
 
 // === canvas-controller.js ===
-// Canvas interaction state machine and demand-driven animation loop for Nodal.
-// - Runs requestAnimationFrame ONLY while physics is awake, Spotlight is running,
-//   a camera transition is active, or a render was requested (0% idle CPU/GPU).
-// - Uses a 60Hz fixed-timestep accumulator so 120Hz/144Hz monitors match 60Hz feel.
-// - Classifies Mac trackpad 2-finger pan vs. pinch-to-zoom vs. discrete mouse wheel,
-//   guards all pointer gestures by pointerId, and supports 2-finger touch pinch-zoom.
-
-
-
 const FIXED_PHYSICS_STEP_MS = 1000 / 60;
 const MAX_SUBSTEPS_PER_FRAME = 2;
 const SPOTLIGHT_STEP_MS = 275;
@@ -8053,13 +8063,15 @@ class CanvasController {
     this._activePointers = new Map(); // pointerId -> { x, y }
     this._spaceDown = false;
     this._rafId = null;
+    this._needsDraw = false;
     this._lastFrameMs = null;
     this._physAccumMs = 0;
-    this._animateLastMs = 0;
+    this._spotlightTimer = null;
+    this._resetRequest = 0;
     this._animateDir = 1;
     this._camTween = null;
     this._collapse = null;
-    this._resetAutoFit = null;
+    this._autoFit = null;
     this._bloom = null;
     this._bloomX = new Float64Array(0);
     this._bloomY = new Float64Array(0);
@@ -8074,10 +8086,16 @@ class CanvasController {
     this._dragVisualActive = false;
 
     this.store.subscribe(ev => {
+      if (ev.type === 'status') return;
+      if (!this.store.runtime.animating && this._spotlightTimer !== null) {
+        clearTimeout(this._spotlightTimer);
+        this._spotlightTimer = null;
+      }
+      if (ev.type === 'camera') this._resetRequest++;
       if (ev.type === 'load' || ev.type === 'structure') {
         this._camTween = null;
         this._collapse = null;
-        this._resetAutoFit = null;
+        this._autoFit = ev.detail?.autoFit ? {} : null;
         this._clearHoverIntent();
         this._hoverTargetIdx = -1;
         this._hoverVisualIdx = -1;
@@ -8115,6 +8133,11 @@ class CanvasController {
   }
 
   requestRender() {
+    this._needsDraw = true;
+    this._queueFrame();
+  }
+
+  _queueFrame() {
     if (this._rafId !== null) return;
     this._rafId = requestAnimationFrame(now => this._tick(now));
   }
@@ -8129,10 +8152,11 @@ class CanvasController {
     }
   }
 
-  fitToWindow({ animate = true } = {}) {
+  fitToWindow({ animate = true, markDirty = true } = {}) {
+    this._resetRequest++;
     const doc = this.store.doc;
     if (!doc) return;
-    this._resetAutoFit = null;
+    this._autoFit = null;
     const fitted = this.renderer.computeFitView(doc, this.store.physics, {
       insets: this.getInsets(),
       visibleMask: this.store.runtime.visibleMask,
@@ -8141,13 +8165,14 @@ class CanvasController {
 
     if (!animate || prefersReducedMotion()) {
       this._camTween = null;
-      this.store.setCamera(fitted, { markDirty: true });
+      this.store.setCamera(fitted, { markDirty });
       return;
     }
 
     this._camTween = {
       startMs: performance.now(),
       durationMs: FIT_TWEEN_MS,
+      markDirty,
       from: { zoom: doc.view.zoom, xpan: doc.view.xpan, ypan: doc.view.ypan },
       to: fitted,
     };
@@ -8159,9 +8184,11 @@ class CanvasController {
    * positions smoothly into a compact core, and let live Verlet springs naturally
    * expand and settle into the balanced layout.
    */
-  resetLayout() {
+  async resetLayout() {
     const doc = this.store.doc;
     if (!doc || doc.nodes.length === 0) return false;
+    this._camTween = null;
+    this._autoFit = null;
     this._cancelGesture();
     this._bloom = null;
     const reduced = prefersReducedMotion();
@@ -8182,7 +8209,11 @@ class CanvasController {
       }
     }
 
-    const solved = this.store.resetLayout({ seedScale: 0.14, instant: reduced });
+    const request = ++this._resetRequest;
+    const solved = await this.store.resetLayout({
+      instant: reduced,
+      cancelled: () => request !== this._resetRequest,
+    });
     if (!solved) return false;
 
     const fitted = this.renderer.computeFitView(doc, { n, x: solved.x, y: solved.y }, {
@@ -8192,7 +8223,7 @@ class CanvasController {
 
     if (reduced) {
       this._collapse = null;
-      this._resetAutoFit = null;
+      this._autoFit = null;
       this._camTween = null;
       if (fitted) this.store.setCamera(fitted, { markDirty: false });
       this.requestRender();
@@ -8206,13 +8237,14 @@ class CanvasController {
       fromX,
       fromY,
     };
-    this._resetAutoFit = {
+    this._autoFit = {
       maxZoom: fitted ? fitted.zoom : doc.view.zoom,
     };
     if (fitted) {
       this._camTween = {
         startMs: now,
         durationMs: RESET_COLLAPSE_MS + 180,
+        markDirty: false,
         from: { zoom: doc.view.zoom, xpan: doc.view.xpan, ypan: doc.view.ypan },
         to: fitted,
       };
@@ -8225,7 +8257,7 @@ class CanvasController {
     const doc = this.store.doc;
     if (!doc) return;
     this._camTween = null;
-    this._resetAutoFit = null;
+    this._autoFit = null;
     const before = this.renderer.screenToWorld(sx, sy, doc.view);
     const nextZoom = clampZoom(doc.view.zoom * factor);
     const xpan = sx - this.renderer.width * 0.5 - before.x * nextZoom;
@@ -8243,6 +8275,22 @@ class CanvasController {
     return order;
   }
 
+  _scheduleSpotlight() {
+    this._spotlightTimer = setTimeout(() => {
+      this._spotlightTimer = null;
+      const { doc, runtime } = this.store;
+      if (!doc || !runtime.animating) return;
+      const order = this._getVisibleDrawOrder(doc);
+      const step = nextSpotlightTourStep(order, runtime.animateIndex, this._animateDir);
+      this._animateDir = step.dir;
+      if (step.index >= 0 && step.index !== runtime.animateIndex) {
+        this.store.setRuntime({ animateIndex: step.index });
+        this.spotlightBell.ring(doc.nodes[step.index], doc);
+      }
+      this._scheduleSpotlight();
+    }, SPOTLIGHT_STEP_MS);
+  }
+
   toggleSpotlight() {
     const doc = this.store.doc;
     if (!doc) return;
@@ -8258,8 +8306,8 @@ class CanvasController {
     const startIdx = rt.animateIndex >= 0 ? rt.animateIndex : (order[0] ?? -1);
     if (startIdx < 0) return;
     this._animateDir = 1;
-    this._animateLastMs = performance.now();
     this.store.setRuntime({ animating: true, animateIndex: startIdx });
+    this._scheduleSpotlight();
     this.spotlightBell.unlock();
     this.spotlightBell.ring(doc.nodes[startIdx], doc);
     this.requestRender();
@@ -8297,7 +8345,6 @@ class CanvasController {
     }
 
     if (nextIdx >= 0) {
-      this._animateLastMs = performance.now();
       this.store.setRuntime({ animating: false, animateIndex: nextIdx });
       this.requestRender();
     }
@@ -8392,7 +8439,7 @@ class CanvasController {
       }
     }
     this.canvas.classList.remove('cursor-grabbing');
-    if (g.mode === 'drag') {
+    if (g.mode === 'drag' && this.store.runtime.draggingIndex === g.index) {
       this.store.endNodeDrag(g.index, { moved: g.moved, shiftKey: false, wasLocked: g.wasLocked, autoPin: false });
     }
   }
@@ -8446,9 +8493,10 @@ class CanvasController {
     canvas.addEventListener('pointerdown', e => {
       const doc = this.store.doc;
       if (!doc) return;
+      this._resetRequest++;
       this._bloom = null;
       this._collapse = null;
-      this._resetAutoFit = null;
+      this._autoFit = null;
       if (document.activeElement && document.activeElement !== document.body) {
         document.activeElement.blur?.();
       }
@@ -8668,7 +8716,7 @@ class CanvasController {
         this.zoomAroundPoint(action.factor, sx, sy);
       } else {
         this._camTween = null;
-        this._resetAutoFit = null;
+        this._autoFit = null;
         this.store.setCamera({
           xpan: doc.view.xpan + action.dx,
           ypan: doc.view.ypan + action.dy,
@@ -8712,10 +8760,10 @@ class CanvasController {
       this.store.runtime.draggingIndex !== -1 ||
       (this._gesture?.mode === 'pan' && this._gesture.shook);
 
-    // 1. Fixed-timestep physics (paused briefly during Reset Layout collapse beat)
+    // Pause physics during the collapse.
     let steppedPhysics = false;
     if (!this._collapse && !physics.isSleeping()) {
-      this._physAccumMs += dt;
+      this._physAccumMs = Math.min(this._physAccumMs + dt, FIXED_PHYSICS_STEP_MS * (MAX_SUBSTEPS_PER_FRAME + 1));
       let steps = 0;
       while (this._physAccumMs >= FIXED_PHYSICS_STEP_MS && steps < MAX_SUBSTEPS_PER_FRAME && !physics.isSleeping()) {
         physics.step({ cool: !holdEnergy });
@@ -8726,32 +8774,58 @@ class CanvasController {
       if (physics.isSleeping()) {
         this._physAccumMs = 0;
         this.store.onPhysicsSettled();
-        if (this._resetAutoFit) {
-          this._resetAutoFit = null;
-          this.fitToWindow({ animate: true });
+        if (this._autoFit) {
+          this._autoFit = null;
+          this.fitToWindow({ animate: true, markDirty: false });
         }
       }
     } else {
       this._physAccumMs = 0;
     }
 
-    // 2. Smooth Fit camera transition (or gentle live framing during Reset Layout expansion)
+    // A fast display can tick twice between physics steps.
+    if (!steppedPhysics && !this._needsDraw) {
+      if (!physics.isSleeping()) this._queueFrame();
+      else this._lastFrameMs = null;
+      return;
+    }
+    this._needsDraw = false;
+    this._advanceCamera(doc, physics, steppedPhysics, tNow, dt);
+    const easing = this._advanceFocus(doc, dt);
+    const positions = this._animatedPositions(doc, physics, tNow);
+    this.renderer.draw(this.store.displayDoc, positions, this.store.runtime, {
+      hoverNodeIdx: this._hoverVisualIdx,
+      hoverMix: this._hoverMix,
+      focusDimMix: this._focusDimMix,
+      dragVisualActive: this._dragVisualActive,
+    });
+
+    if (this._camTween || this._collapse || this._bloom || easing) {
+      this.requestRender();
+    } else if (!physics.isSleeping()) {
+      this._queueFrame();
+    } else {
+      this._lastFrameMs = null;
+    }
+  }
+
+  _advanceCamera(doc, physics, steppedPhysics, tNow, dt) {
     if (this._camTween) {
       const tw = this._camTween;
-      const u = Math.min(1, (tNow - tw.startMs) / tw.durationMs);
+      const u = Math.min(1, Math.max(0, (tNow - tw.startMs) / tw.durationMs));
       const ease = 1 - Math.pow(1 - u, 3);
       doc.view.zoom = tw.from.zoom + (tw.to.zoom - tw.from.zoom) * ease;
       doc.view.xpan = tw.from.xpan + (tw.to.xpan - tw.from.xpan) * ease;
       doc.view.ypan = tw.from.ypan + (tw.to.ypan - tw.from.ypan) * ease;
       if (u >= 1) {
         this._camTween = null;
-        this.store.setCamera(tw.to, { markDirty: !this._resetAutoFit });
+        this.store.setCamera(tw.to, { markDirty: tw.markDirty });
       }
-    } else if (this._resetAutoFit && !this._collapse && steppedPhysics) {
+    } else if (this._autoFit && !this._collapse && steppedPhysics) {
       const liveFit = this.renderer.computeFitView(doc, physics, {
         insets: this.getInsets(),
         visibleMask: this.store.runtime.visibleMask,
-        maxZoom: this._resetAutoFit.maxZoom,
+        maxZoom: this._autoFit.maxZoom,
       });
       if (liveFit) {
         const k = 1 - Math.exp(-dt / 100);
@@ -8760,24 +8834,9 @@ class CanvasController {
         doc.view.ypan += (liveFit.ypan - doc.view.ypan) * k;
       }
     }
+  }
 
-    // 3. Spotlight tour auto-stepping (largest -> smallest -> largest ping-pong, constant 275ms)
-    if (this.store.runtime.animating && doc.nodes.length > 0) {
-      if (tNow - this._animateLastMs >= SPOTLIGHT_STEP_MS) {
-        this._animateLastMs = tNow;
-        const order = this._getVisibleDrawOrder(doc);
-        const step = nextSpotlightTourStep(order, this.store.runtime.animateIndex, this._animateDir);
-        this._animateDir = step.dir;
-        if (step.index !== this.store.runtime.animateIndex) {
-          this.store.setRuntime({ animateIndex: step.index });
-          if (step.index >= 0) {
-            this.spotlightBell.ring(doc.nodes[step.index], doc);
-          }
-        }
-      }
-    }
-
-    // 4. Smooth visual easing for hover illumination and committed focus background dimming
+  _advanceFocus(doc, dt) {
     const reducedMotion = prefersReducedMotion();
     const hoverTarget =
       this._hoverTargetIdx >= 0 &&
@@ -8808,7 +8867,11 @@ class CanvasController {
       this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
     }
 
-    // 5. Render frame (Reset Layout collapse beat or load-time center-explosion spring)
+    return Math.abs(this._hoverMix - hoverTarget) > 0.002 ||
+      Math.abs(this._focusDimMix - dimTarget) > 0.002;
+  }
+
+  _animatedPositions(doc, physics, tNow) {
     let renderPhysics = physics;
     if (this._collapse && physics.n > 0) {
       const col = this._collapse;
@@ -8861,30 +8924,7 @@ class CanvasController {
       }
     }
 
-    this.renderer.draw(this.store.displayDoc, renderPhysics, this.store.runtime, {
-      hoverNodeIdx: this._hoverVisualIdx,
-      hoverMix: this._hoverMix,
-      focusDimMix: this._focusDimMix,
-      dragVisualActive: this._dragVisualActive,
-    });
-
-    // 6. Keep scheduling only while active work or fade transition remains (0% idle CPU/GPU)
-    const visualAnimating =
-      Math.abs(this._hoverMix - hoverTarget) > 0.002 ||
-      Math.abs(this._focusDimMix - dimTarget) > 0.002;
-    const keepAnimating =
-      !physics.isSleeping() ||
-      this.store.runtime.animating ||
-      this._camTween !== null ||
-      this._collapse !== null ||
-      this._bloom !== null ||
-      visualAnimating;
-
-    if (keepAnimating) {
-      this.requestRender();
-    } else {
-      this._lastFrameMs = null;
-    }
+    return renderPhysics;
   }
 }
 
@@ -9377,7 +9417,7 @@ class InspectorPanel {
         return;
       }
       // Fast O(N) targeted patch for the edited pair + node colors/highlights
-      this._patchScorePair(detail.i, detail.j);
+      this._patchScorePair(detail.i, detail.j, detail.labelOnly);
       return;
     }
 
@@ -9681,15 +9721,16 @@ class InspectorPanel {
    * Fast O(N) patch when a single pair score (r, c) changes: updates the pair cells,
    * row/column dots, pinned/related classes, and active formula bar.
    */
-  _patchScorePair(r, c) {
+  _patchScorePair(r, c, labelOnly) {
     const doc = this.store.displayDoc;
     const model = this.store.model;
+    if (labelOnly && !this._scoresRendered) return;
     if (!doc || !this._scoresRendered || this._domStale) {
       this._schedulePatch();
       return;
     }
     const isTwilight = Boolean(doc.view.twilight);
-    this._patchRowsAndHeaders(doc, model);
+    if (!labelOnly) this._patchRowsAndHeaders(doc, model);
     this._patchCell(r, c, doc, model, isTwilight);
     this._patchCell(c, r, doc, model, isTwilight);
     this.editor.syncFormulaBar();
@@ -9944,7 +9985,7 @@ class InspectorPanel {
               inp.setAttribute('aria-label', `${node.label} to ${doc.nodes[j].label}`);
 
               td.appendChild(inp);
-              this._cellRefs.set(`${i}:${j}`, { td, inp });
+              this._cellRefs.set(`${i}:${j}`, { td, inp, r: i, c: j });
               this._patchCell(i, j, doc, model, isTwilight);
             }
             tr.appendChild(td);
@@ -10029,9 +10070,8 @@ class InspectorPanel {
     if (!showScores) return;
 
     const isTwilight = Boolean(doc.view.twilight);
-    for (const key of this._cellRefs.keys()) {
-      const sep = key.indexOf(':');
-      this._patchCell(Number(key.slice(0, sep)), Number(key.slice(sep + 1)), doc, model, isTwilight);
+    for (const { r, c } of this._cellRefs.values()) {
+      this._patchCell(r, c, doc, model, isTwilight);
     }
   }
 }
@@ -11777,8 +11817,8 @@ class ChromeController {
     }
   }
 
-  _resetLayout() {
-    if (this.canvasCtrl.resetLayout()) {
+  async _resetLayout() {
+    if (await this.canvasCtrl.resetLayout()) {
       this.showWhisper('Reset to balanced layout', { ms: 1800 });
     }
   }
@@ -13829,7 +13869,7 @@ function bootApp() {
     clearTimeout(recoveryTimer);
     if (!store.doc) return;
     recoveryTimer = setTimeout(() => {
-      const json = store.serializeCurrent();
+      const json = store.serializeCurrent({ pretty: false });
       if (json) writeRecoverySnapshot(json, store.fileName, store.dirty);
     }, 600);
   }
@@ -13851,7 +13891,7 @@ function bootApp() {
   });
 
   window.addEventListener('pagehide', () => {
-    const json = store.serializeCurrent();
+    const json = store.serializeCurrent({ pretty: false });
     if (json) writeRecoverySnapshot(json, store.fileName, store.dirty);
   });
 

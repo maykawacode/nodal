@@ -1,26 +1,9 @@
-// Pure-JS 1:1 vector SVG exporter, PNG capture, Excel (.xlsx), CSV, and blank template export.
-// Shares visual encoding with CanvasRenderer via visuals.js so exports match the screen.
-
 import { PALETTE } from './config.js';
-import {
-  EDGE_VISUAL_CONFIG,
-  NODE_LABEL_FONT_FAMILY,
-  computeLabelFontPx,
-  visibleEdgeScore,
-  getEdgeDisplayScore,
-  getNodeDiameter,
-  getNodeHex,
-  getThemeVisuals,
-  hasVisiblePinnedNode,
-  fillFocusKeepMask,
-  lerpHex,
-  scoreToEdgeWeight,
-} from './visuals.js';
 import { serializeMatrixToCsv } from './csv.js';
 import { buildXlsxWorkbookBytes } from './xlsx.js';
 import { BLANK_TEMPLATE_CSV } from './sample-data.js';
 import { downloadBlob, displayFileStem } from './file-io.js';
-import { computeFitView } from './renderer.js';
+import { CanvasRenderer, computeFitView } from './renderer.js';
 
 function xmlEscape(str) {
   return String(str ?? '')
@@ -28,6 +11,79 @@ function xmlEscape(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function svgColor(name, value) {
+  const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(value);
+  if (!match) return `${name}="${xmlEscape(value)}"`;
+  const hex = match.slice(1, 4).map(c => Number(c).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const opacity = name === 'stop-color' ? 'stop-opacity' : name + '-opacity';
+  return `${name}="#${hex}" ${opacity}="${match[4]}"`;
+}
+
+// The drawing operations used by CanvasRenderer, in SVG world coordinates.
+class SvgContext {
+  constructor(lines) {
+    this.lines = lines;
+    this.gradientId = 0;
+    this.transforms = [];
+  }
+
+  save() { this.transforms.push(0); }
+  restore() { this.lines.push('</g>'.repeat(this.transforms.pop())); }
+  transform(value) {
+    this.lines.push(`<g transform="${value}" stroke-linecap="round" stroke-linejoin="round">`);
+    this.transforms[this.transforms.length - 1]++;
+  }
+  setTransform() {}
+  translate(x, y) { this.transform(`translate(${x} ${y})`); }
+  scale(z) { this.transform(`scale(${z})`); }
+  rotate(angle) { this.transform(`rotate(${angle * 180 / Math.PI})`); }
+
+  createLinearGradient(x1, y1, x2, y2) {
+    const id = `link-${++this.gradientId}`;
+    const lines = this.lines;
+    lines.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">`);
+    return {
+      addColorStop(offset, color) {
+        lines.push(`<stop offset="${offset}" ${svgColor('stop-color', color)}/>`);
+        if (offset === 1) lines.push('</linearGradient>');
+      },
+      toString: () => `url(#${id})`,
+    };
+  }
+
+  beginPath() {
+    this.path = [];
+    this.circle = null;
+    this.fillColor = 'none';
+  }
+  moveTo(x, y) { this.path.push(['M', x, y]); }
+  lineTo(x, y) { this.path.push(['L', x, y]); }
+  quadraticCurveTo(cx, cy, x, y) { this.path.push(['Q', cx, cy, x, y]); }
+  closePath() { this.path.push(['Z']); }
+  arc(x, y, r) { this.circle = `circle cx="${x}" cy="${y}" r="${r}"`; }
+  fill() { this.fillColor = this.fillStyle; }
+  stroke() {
+    let shape = this.circle;
+    if (this.path.length === 2) {
+      const [[, x1, y1], [, x2, y2]] = this.path;
+      shape = `line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
+    } else if (!shape) {
+      shape = `path d="${this.path.map(cmd => cmd.join(' ')).join(' ')}"`;
+    }
+    this.lines.push(`<${shape} ${svgColor('fill', this.fillColor)} ${svgColor('stroke', this.strokeStyle)} stroke-width="${this.lineWidth}"/>`);
+  }
+
+  strokeText() {
+    this.halo = `paint-order="stroke" ${svgColor('stroke', this.strokeStyle)} stroke-width="${this.lineWidth}"`;
+  }
+  fillText(text, x, y) {
+    const [, weight, size, family] = /^(\d+) ([\d.]+)px (.+)$/.exec(this.font);
+    const anchor = this.textAlign === 'center' ? 'middle' : 'start';
+    this.lines.push(`<text x="${x}" y="${y}" text-anchor="${anchor}" dominant-baseline="central" font-family="${xmlEscape(family)}" font-size="${size}" font-weight="${weight}" ${svgColor('fill', this.fillStyle)} ${this.halo || ''}>${xmlEscape(text)}</text>`);
+    this.halo = '';
+  }
 }
 
 function stripExportStem(baseName) {
@@ -63,12 +119,6 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
   const view = frameTight
     ? computeFigureFrame(doc, physics, width, height, visibleMask)
     : doc.view;
-  const theme = getThemeVisuals(view.twilight);
-
-  const cx = width * 0.5 + view.xpan;
-  const cy = height * 0.5 + view.ypan;
-  const z = view.zoom;
-
   const lines = [];
   lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
   lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
@@ -82,104 +132,10 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
     lines.push(`  </defs>`);
   }
   lines.push(`  <rect width="100%" height="100%" fill="${view.twilight ? 'url(#twilight-bg)' : PALETTE.lightBg}"/>`);
-  lines.push(`  <g transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${z.toFixed(4)})">`);
-
-  // Two-pass edges matching CanvasRenderer z-order: neutral background first, highlighted on top
-  const { showEdges } = view;
-  const showDir = view.showDirection !== false;
-  const hasPinned = hasVisiblePinnedNode(doc, visibleMask);
-  const bgEdgeHex = view.twilight ? EDGE_VISUAL_CONFIG.linkColorTwilight : EDGE_VISUAL_CONFIG.linkColorLight;
-  const restingEdgeAlpha = view.twilight ? EDGE_VISUAL_CONFIG.defaultAlphaTwilight : EDGE_VISUAL_CONFIG.defaultAlphaLight;
-  const bgEdgeAlpha = hasPinned && theme.nodeAlpha > 0
-    ? Number((restingEdgeAlpha * (theme.nodeMutedAlpha / theme.nodeAlpha)).toFixed(3))
-    : restingEdgeAlpha;
-  const edges = doc.activeEdges || doc.edges;
-  const hiEdges = [];
-
-  for (let k = 0; k < edges.length; k++) {
-    const e = edges[k];
-    const dispScore = visibleEdgeScore(doc, e, visibleMask);
-    if (!dispScore) continue;
-    const na = doc.nodes[e.i];
-    const nb = doc.nodes[e.j];
-    if (na.locked || nb.locked) {
-      hiEdges.push(e);
-    } else if (showEdges) {
-      const w = scoreToEdgeWeight(dispScore);
-      lines.push(
-        `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
-        `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
-        `stroke="${bgEdgeHex}" stroke-opacity="${bgEdgeAlpha}" ` +
-        `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
-      );
-    }
-  }
-
-  for (let k = 0; k < hiEdges.length; k++) {
-    const e = hiEdges[k];
-    const na = doc.nodes[e.i];
-    const nb = doc.nodes[e.j];
-    let stroke;
-    if (na.locked && nb.locked) {
-      stroke = lerpHex(getNodeHex(na, view), getNodeHex(nb, view), 0.5);
-    } else {
-      stroke = getNodeHex(na.locked ? na : nb, view);
-    }
-    const w = scoreToEdgeWeight(getEdgeDisplayScore(e, showDir));
-    lines.push(
-      `    <line x1="${physics.x[e.i].toFixed(2)}" y1="${physics.y[e.i].toFixed(2)}" ` +
-      `x2="${physics.x[e.j].toFixed(2)}" y2="${physics.y[e.j].toFixed(2)}" ` +
-      `stroke="${stroke}" stroke-opacity="${EDGE_VISUAL_CONFIG.focusAlpha}" ` +
-      `stroke-width="${w.toFixed(2)}" stroke-linecap="round"/>`
-    );
-  }
-
-  // Nodes (matches Canvas2D via shared visuals.js helpers)
-  let focusKeep = null;
-  if (hasPinned) {
-    const pinnedIndices = [];
-    for (let i = 0; i < doc.nodes.length; i++) {
-      if (doc.nodes[i].locked && (!visibleMask || visibleMask[i])) pinnedIndices.push(i);
-    }
-    focusKeep = fillFocusKeepMask(doc, pinnedIndices);
-  }
-
-  if (view.showNodes) {
-    const strokeW = (theme.borderWidth / Math.max(z, 0.35)).toFixed(2);
-    for (const idx of doc.drawOrder) {
-      if (visibleMask && !visibleMask[idx]) continue;
-      const node = doc.nodes[idx];
-      const r = getNodeDiameter(node, view) * 0.5;
-      const fill = getNodeHex(node, view);
-      const muted = hasPinned && !focusKeep[idx];
-      const fillOp = (muted ? theme.nodeMutedAlpha : theme.nodeAlpha).toFixed(3);
-      const strokeCol = node.locked ? theme.selectedBorderHex : theme.defaultBorderHex;
-      const strokeOp = (node.locked ? theme.selectedBorderAlpha : theme.defaultBorderAlpha).toFixed(3);
-      lines.push(
-        `    <circle cx="${physics.x[idx].toFixed(2)}" cy="${physics.y[idx].toFixed(2)}" r="${r.toFixed(2)}" ` +
-        `fill="${fill}" fill-opacity="${fillOp}" stroke="${strokeCol}" stroke-opacity="${strokeOp}" stroke-width="${strokeW}"/>`
-      );
-    }
-  }
-
-  // Labels (drawer monospace stack, 400 normal / 600 bold when pinned, matching CanvasRenderer)
-  if (view.showLabels) {
-    const zSafe = Math.max(z, 0.05);
-    const fontSize = (computeLabelFontPx(zSafe, 'node') / zSafe).toFixed(2);
-    const svgFontFamily = xmlEscape(NODE_LABEL_FONT_FAMILY);
-    for (const idx of doc.drawOrder) {
-      if (visibleMask && !visibleMask[idx]) continue;
-      const node = doc.nodes[idx];
-      const weight = node.locked ? 600 : 400;
-      lines.push(
-        `    <text x="${physics.x[idx].toFixed(2)}" y="${(physics.y[idx] + Number(fontSize) * 0.35).toFixed(2)}" ` +
-        `font-family="${svgFontFamily}" ` +
-        `font-size="${fontSize}" font-weight="${weight}" fill="${theme.labelFill}">${xmlEscape(node.label)}</text>`
-      );
-    }
-  }
-
-  lines.push(`  </g>`);
+  const targetCtx = new SvgContext(lines);
+  new CanvasRenderer(null).draw(doc, physics, { visibleMask }, {
+    targetCtx, targetView: view, targetWidth: width, targetHeight: height, targetDpr: 1,
+  });
   lines.push(`</svg>`);
   return lines.join('\n');
 }

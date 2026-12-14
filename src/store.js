@@ -197,10 +197,10 @@ export class WorkspaceStore {
     }
   }
 
-  serializeCurrent() {
+  serializeCurrent(options) {
     if (!this.doc) return null;
     this.physics.syncToNodes(this.doc.nodes);
-    return serializeDocument(this.doc);
+    return serializeDocument(this.doc, options);
   }
 
   nextVisibleIndex(startIdx = 0) {
@@ -264,7 +264,7 @@ export class WorkspaceStore {
       json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
       settled: this.physics.isSleeping(),
     });
-    this._emit('load');
+    this._emit('load', { autoFit: !hadPositions && warmStart });
   }
 
   /**
@@ -368,7 +368,7 @@ export class WorkspaceStore {
       this._preview = { type: 'scores', detail: { i, j }, doc, slot };
     }
     const updated = updateEdgePair(this.displayDoc, i, j, patch);
-    this._emit('scores', { i, j, commit: false });
+    this._emit('scores', { i, j, commit: false, labelOnly: patch.ab === undefined && patch.ba === undefined });
     return updated;
   }
 
@@ -479,14 +479,17 @@ export class WorkspaceStore {
    * (seedScale) along the optimal equilibrium's exact angles so real springs expand
    * and settle naturally without folding into local minima.
    */
-  resetLayout({ seedScale = 0.14, instant = false } = {}) {
+  async resetLayout({ seedScale = 0.14, instant = false, cancelled = () => false } = {}) {
     if (!this.doc || this.doc.nodes.length === 0) return null;
 
-    // Clear all pins and transient focus states
+    const version = this.editVersion;
+    const stale = () => version !== this.editVersion || cancelled();
+    const solved = await this.physics.solveBalancedLayout(this.doc.drawOrder, stale);
+    if (!solved || stale()) return null;
+
     for (const n of this.doc.nodes) n.locked = false;
     this._resetTransientRuntime();
 
-    const solved = this.physics.solveBalancedLayout(this.doc.drawOrder);
     const n = this.physics.n;
     const scale = instant ? 1 : Math.max(0.05, Math.min(1, Number(seedScale) || 0.14));
 
@@ -500,11 +503,7 @@ export class WorkspaceStore {
       this.physics.locked[i] = 0;
     }
 
-    if (instant) {
-      this.physics.alpha = 0;
-    } else {
-      this.physics.alpha = 1.0;
-    }
+    this.physics.alpha = instant ? 0 : 1;
 
     this._recomputeDerived();
     this._markDirty();

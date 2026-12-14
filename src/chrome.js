@@ -479,8 +479,8 @@ export class ChromeController {
     }
   }
 
-  _resetLayout() {
-    if (this.canvasCtrl.resetLayout()) {
+  async _resetLayout() {
+    if (await this.canvasCtrl.resetLayout()) {
       this.showWhisper('Reset to balanced layout', { ms: 1800 });
     }
   }

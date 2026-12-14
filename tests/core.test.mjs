@@ -63,6 +63,7 @@ import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/
 import { buildSvgString, computeFigureFrame } from '../src/exporter.js';
 import { computeFitView, CanvasRenderer, obbIntersects } from '../src/renderer.js';
 import {
+  CanvasController,
   classifyWheelEvent,
   isPointerOutsideWindow,
   isPointerInOpenCanvas,
@@ -1362,7 +1363,7 @@ test('selective pureCanvas view fast-path, direct link.edge pointers, deep-clone
   assert.equal(isPointerInOpenCanvas(500, 780, 1200, 800, insets), false, 'behind bottom bar');
 });
 
-test('VerletEngine.solveBalancedLayout and WorkspaceStore.resetLayout unpin, lower stress, expand live, and undo cleanly', () => {
+test('VerletEngine.solveBalancedLayout and WorkspaceStore.resetLayout unpin, lower stress, expand live, and undo cleanly', async () => {
   const doc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME);
   const physics = new VerletEngine();
   const store = new WorkspaceStore(physics);
@@ -1384,7 +1385,7 @@ test('VerletEngine.solveBalancedLayout and WorkspaceStore.resetLayout unpin, low
   assert.equal(store.doc.nodes[3].locked, true);
 
   // Reset layout: unpins all, solves lower-stress layout, seeds compact 14% core, wakes physics
-  const solved = store.resetLayout({ seedScale: 0.14, instant: false });
+  const solved = await store.resetLayout({ seedScale: 0.14, instant: false });
   assert.ok(solved && Number.isFinite(solved.stress));
   assert.ok(solved.stress < scrambledStress, 'solved layout has lower spring stress than scrambled layout');
   assert.equal(store.doc.nodes.some(n => n.locked), false, 'resetLayout unpins all nodes');
@@ -1730,4 +1731,99 @@ test('label edits reuse metrics and leave springs and filters alone', () => {
   const version = store.editVersion;
   store.setRelationshipLabel(i, j, 'committed');
   assert.equal(store.editVersion, version);
+});
+
+test('Fit and figure exports include the settled firstTry network', () => {
+  const doc = createDocumentFromMatrixText(fs.readFileSync(path.join(DATA_COPY, 'firstTry.csv'), 'utf8'));
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(doc, 'firstTry.csv');
+  while (!physics.isSleeping()) physics.step();
+  const viewport = { width: 1440, height: 900, insets: { top: 36, bottom: 38, left: 240 } };
+  const fitted = computeFitView(doc, physics, viewport);
+  const figure = computeFigureFrame(doc, physics, 1440, 900);
+  for (const camera of [fitted, figure]) {
+    assert.ok(camera.zoom < 0.12);
+    for (let i = 0; i < physics.n; i++) {
+      const x = 720 + camera.xpan + physics.x[i] * camera.zoom;
+      const y = 450 + camera.ypan + physics.y[i] * camera.zoom;
+      assert.ok(x >= (camera === fitted ? 240 : 0) && x <= 1440);
+      assert.ok(y >= 0 && y <= 900);
+    }
+  }
+  store.setCamera(fitted);
+  const copy = deserializeDocument(store.serializeCurrent());
+  assert.equal(copy.view.zoom, fitted.zoom);
+  assert.equal(copy.activeEdges[0].ab, doc.activeEdges[0].ab);
+});
+
+test('a stale layout solve cannot clear pins or overwrite an edit', async () => {
+  const store = new WorkspaceStore(new VerletEngine());
+  store.loadDocument(createBlankDocument(), 'reset.nodal');
+  store.setItemPinned(0, true);
+  const reset = store.resetLayout();
+  store.renameItem(0, 'changed');
+  assert.equal(await reset, null);
+  assert.equal(store.doc.nodes[0].locked, true);
+  assert.equal(store.doc.nodes[0].label, 'changed');
+  store.undo();
+  assert.equal(store.doc.nodes[0].label, 'Item 1');
+});
+
+test('SVG uses the same link gradients, direction marks and rotated labels as Canvas', () => {
+  const doc = createBlankDocument('', ['A', 'B']);
+  setDirectedEdge(doc, 0, 1, { score: 0.75, label: 'A & B' });
+  const p = { n: 2, x: [-160, 160], y: [-70, 70] };
+  const svg = buildSvgString(doc, p, 640, 480);
+  assert.match(svg, /gradientUnits="userSpaceOnUse"/);
+  assert.match(svg, /<path d="M /);
+  assert.match(svg, /rotate\(/);
+  assert.match(svg, />A &amp; B<\/text>/);
+  assert.equal((svg.match(/<g /g) || []).length, (svg.match(/<\/g>/g) || []).length);
+  doc.view.showDirection = doc.view.showEdgeLabels = false;
+  const simple = buildSvgString(doc, p, 640, 480);
+  assert.doesNotMatch(simple, /<linearGradient|<path |A &amp; B/);
+});
+
+function setupFrameTest(t) {
+  const frames = [];
+  const surface = { addEventListener() {}, classList: { remove() {} } };
+  globalThis.window = surface;
+  globalThis.document = surface;
+  globalThis.requestAnimationFrame = fn => frames.push(fn);
+  t.after(() => {
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  const store = new WorkspaceStore(new VerletEngine());
+  store.loadDocument(deserializeDocument(serializeDocument(createBlankDocument())), 'test.nodal', { warmStart: false });
+  let draws = 0;
+  const renderer = { resize() {}, draw() { draws++; } };
+  const ctrl = new CanvasController(surface, renderer, store, { ring() {}, unlock() {} });
+  return { frames, store, ctrl, count: () => draws };
+}
+
+test('fast displays skip duplicate physics frames but still show input immediately', t => {
+  const { frames, store, count } = setupFrameTest(t);
+  store.physics.wake(1);
+  frames.shift()(0);
+  frames.shift()(7);
+  assert.equal(count(), 1);
+  store.setCamera({ xpan: 12 });
+  frames.shift()(14);
+  assert.equal(count(), 2);
+  frames.shift()(21);
+  assert.equal(count(), 3);
+});
+
+test('a settled Spotlight tour sleeps between steps and cancels its timer', t => {
+  const { frames, ctrl } = setupFrameTest(t);
+  ctrl.toggleSpotlight();
+  t.after(() => ctrl.clearSpotlight());
+  for (let i = 0; i < 15 && frames.length; i++) frames.shift()(i * 17);
+  assert.equal(frames.length, 0);
+  assert.ok(ctrl._spotlightTimer);
+  ctrl.clearSpotlight();
+  assert.equal(ctrl._spotlightTimer, null);
 });

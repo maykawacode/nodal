@@ -1,10 +1,3 @@
-// Canvas interaction state machine and demand-driven animation loop for Nodal.
-// - Runs requestAnimationFrame ONLY while physics is awake, Spotlight is running,
-//   a camera transition is active, or a render was requested (0% idle CPU/GPU).
-// - Uses a 60Hz fixed-timestep accumulator so 120Hz/144Hz monitors match 60Hz feel.
-// - Classifies Mac trackpad 2-finger pan vs. pinch-to-zoom vs. discrete mouse wheel,
-//   guards all pointer gestures by pointerId, and supports 2-finger touch pinch-zoom.
-
 import { clampZoom } from './config.js';
 import { ShakeDetector } from './physics.js';
 import { hasCommittedFocus } from './visuals.js';
@@ -140,13 +133,15 @@ export class CanvasController {
     this._activePointers = new Map(); // pointerId -> { x, y }
     this._spaceDown = false;
     this._rafId = null;
+    this._needsDraw = false;
     this._lastFrameMs = null;
     this._physAccumMs = 0;
-    this._animateLastMs = 0;
+    this._spotlightTimer = null;
+    this._resetRequest = 0;
     this._animateDir = 1;
     this._camTween = null;
     this._collapse = null;
-    this._resetAutoFit = null;
+    this._autoFit = null;
     this._bloom = null;
     this._bloomX = new Float64Array(0);
     this._bloomY = new Float64Array(0);
@@ -161,10 +156,16 @@ export class CanvasController {
     this._dragVisualActive = false;
 
     this.store.subscribe(ev => {
+      if (ev.type === 'status') return;
+      if (!this.store.runtime.animating && this._spotlightTimer !== null) {
+        clearTimeout(this._spotlightTimer);
+        this._spotlightTimer = null;
+      }
+      if (ev.type === 'camera') this._resetRequest++;
       if (ev.type === 'load' || ev.type === 'structure') {
         this._camTween = null;
         this._collapse = null;
-        this._resetAutoFit = null;
+        this._autoFit = ev.detail?.autoFit ? {} : null;
         this._clearHoverIntent();
         this._hoverTargetIdx = -1;
         this._hoverVisualIdx = -1;
@@ -202,6 +203,11 @@ export class CanvasController {
   }
 
   requestRender() {
+    this._needsDraw = true;
+    this._queueFrame();
+  }
+
+  _queueFrame() {
     if (this._rafId !== null) return;
     this._rafId = requestAnimationFrame(now => this._tick(now));
   }
@@ -216,10 +222,11 @@ export class CanvasController {
     }
   }
 
-  fitToWindow({ animate = true } = {}) {
+  fitToWindow({ animate = true, markDirty = true } = {}) {
+    this._resetRequest++;
     const doc = this.store.doc;
     if (!doc) return;
-    this._resetAutoFit = null;
+    this._autoFit = null;
     const fitted = this.renderer.computeFitView(doc, this.store.physics, {
       insets: this.getInsets(),
       visibleMask: this.store.runtime.visibleMask,
@@ -228,13 +235,14 @@ export class CanvasController {
 
     if (!animate || prefersReducedMotion()) {
       this._camTween = null;
-      this.store.setCamera(fitted, { markDirty: true });
+      this.store.setCamera(fitted, { markDirty });
       return;
     }
 
     this._camTween = {
       startMs: performance.now(),
       durationMs: FIT_TWEEN_MS,
+      markDirty,
       from: { zoom: doc.view.zoom, xpan: doc.view.xpan, ypan: doc.view.ypan },
       to: fitted,
     };
@@ -246,9 +254,11 @@ export class CanvasController {
    * positions smoothly into a compact core, and let live Verlet springs naturally
    * expand and settle into the balanced layout.
    */
-  resetLayout() {
+  async resetLayout() {
     const doc = this.store.doc;
     if (!doc || doc.nodes.length === 0) return false;
+    this._camTween = null;
+    this._autoFit = null;
     this._cancelGesture();
     this._bloom = null;
     const reduced = prefersReducedMotion();
@@ -269,7 +279,11 @@ export class CanvasController {
       }
     }
 
-    const solved = this.store.resetLayout({ seedScale: 0.14, instant: reduced });
+    const request = ++this._resetRequest;
+    const solved = await this.store.resetLayout({
+      instant: reduced,
+      cancelled: () => request !== this._resetRequest,
+    });
     if (!solved) return false;
 
     const fitted = this.renderer.computeFitView(doc, { n, x: solved.x, y: solved.y }, {
@@ -279,7 +293,7 @@ export class CanvasController {
 
     if (reduced) {
       this._collapse = null;
-      this._resetAutoFit = null;
+      this._autoFit = null;
       this._camTween = null;
       if (fitted) this.store.setCamera(fitted, { markDirty: false });
       this.requestRender();
@@ -293,13 +307,14 @@ export class CanvasController {
       fromX,
       fromY,
     };
-    this._resetAutoFit = {
+    this._autoFit = {
       maxZoom: fitted ? fitted.zoom : doc.view.zoom,
     };
     if (fitted) {
       this._camTween = {
         startMs: now,
         durationMs: RESET_COLLAPSE_MS + 180,
+        markDirty: false,
         from: { zoom: doc.view.zoom, xpan: doc.view.xpan, ypan: doc.view.ypan },
         to: fitted,
       };
@@ -312,7 +327,7 @@ export class CanvasController {
     const doc = this.store.doc;
     if (!doc) return;
     this._camTween = null;
-    this._resetAutoFit = null;
+    this._autoFit = null;
     const before = this.renderer.screenToWorld(sx, sy, doc.view);
     const nextZoom = clampZoom(doc.view.zoom * factor);
     const xpan = sx - this.renderer.width * 0.5 - before.x * nextZoom;
@@ -330,6 +345,22 @@ export class CanvasController {
     return order;
   }
 
+  _scheduleSpotlight() {
+    this._spotlightTimer = setTimeout(() => {
+      this._spotlightTimer = null;
+      const { doc, runtime } = this.store;
+      if (!doc || !runtime.animating) return;
+      const order = this._getVisibleDrawOrder(doc);
+      const step = nextSpotlightTourStep(order, runtime.animateIndex, this._animateDir);
+      this._animateDir = step.dir;
+      if (step.index >= 0 && step.index !== runtime.animateIndex) {
+        this.store.setRuntime({ animateIndex: step.index });
+        this.spotlightBell.ring(doc.nodes[step.index], doc);
+      }
+      this._scheduleSpotlight();
+    }, SPOTLIGHT_STEP_MS);
+  }
+
   toggleSpotlight() {
     const doc = this.store.doc;
     if (!doc) return;
@@ -345,8 +376,8 @@ export class CanvasController {
     const startIdx = rt.animateIndex >= 0 ? rt.animateIndex : (order[0] ?? -1);
     if (startIdx < 0) return;
     this._animateDir = 1;
-    this._animateLastMs = performance.now();
     this.store.setRuntime({ animating: true, animateIndex: startIdx });
+    this._scheduleSpotlight();
     this.spotlightBell.unlock();
     this.spotlightBell.ring(doc.nodes[startIdx], doc);
     this.requestRender();
@@ -384,7 +415,6 @@ export class CanvasController {
     }
 
     if (nextIdx >= 0) {
-      this._animateLastMs = performance.now();
       this.store.setRuntime({ animating: false, animateIndex: nextIdx });
       this.requestRender();
     }
@@ -479,7 +509,7 @@ export class CanvasController {
       }
     }
     this.canvas.classList.remove('cursor-grabbing');
-    if (g.mode === 'drag') {
+    if (g.mode === 'drag' && this.store.runtime.draggingIndex === g.index) {
       this.store.endNodeDrag(g.index, { moved: g.moved, shiftKey: false, wasLocked: g.wasLocked, autoPin: false });
     }
   }
@@ -533,9 +563,10 @@ export class CanvasController {
     canvas.addEventListener('pointerdown', e => {
       const doc = this.store.doc;
       if (!doc) return;
+      this._resetRequest++;
       this._bloom = null;
       this._collapse = null;
-      this._resetAutoFit = null;
+      this._autoFit = null;
       if (document.activeElement && document.activeElement !== document.body) {
         document.activeElement.blur?.();
       }
@@ -755,7 +786,7 @@ export class CanvasController {
         this.zoomAroundPoint(action.factor, sx, sy);
       } else {
         this._camTween = null;
-        this._resetAutoFit = null;
+        this._autoFit = null;
         this.store.setCamera({
           xpan: doc.view.xpan + action.dx,
           ypan: doc.view.ypan + action.dy,
@@ -799,10 +830,10 @@ export class CanvasController {
       this.store.runtime.draggingIndex !== -1 ||
       (this._gesture?.mode === 'pan' && this._gesture.shook);
 
-    // 1. Fixed-timestep physics (paused briefly during Reset Layout collapse beat)
+    // Pause physics during the collapse.
     let steppedPhysics = false;
     if (!this._collapse && !physics.isSleeping()) {
-      this._physAccumMs += dt;
+      this._physAccumMs = Math.min(this._physAccumMs + dt, FIXED_PHYSICS_STEP_MS * (MAX_SUBSTEPS_PER_FRAME + 1));
       let steps = 0;
       while (this._physAccumMs >= FIXED_PHYSICS_STEP_MS && steps < MAX_SUBSTEPS_PER_FRAME && !physics.isSleeping()) {
         physics.step({ cool: !holdEnergy });
@@ -813,32 +844,58 @@ export class CanvasController {
       if (physics.isSleeping()) {
         this._physAccumMs = 0;
         this.store.onPhysicsSettled();
-        if (this._resetAutoFit) {
-          this._resetAutoFit = null;
-          this.fitToWindow({ animate: true });
+        if (this._autoFit) {
+          this._autoFit = null;
+          this.fitToWindow({ animate: true, markDirty: false });
         }
       }
     } else {
       this._physAccumMs = 0;
     }
 
-    // 2. Smooth Fit camera transition (or gentle live framing during Reset Layout expansion)
+    // A fast display can tick twice between physics steps.
+    if (!steppedPhysics && !this._needsDraw) {
+      if (!physics.isSleeping()) this._queueFrame();
+      else this._lastFrameMs = null;
+      return;
+    }
+    this._needsDraw = false;
+    this._advanceCamera(doc, physics, steppedPhysics, tNow, dt);
+    const easing = this._advanceFocus(doc, dt);
+    const positions = this._animatedPositions(doc, physics, tNow);
+    this.renderer.draw(this.store.displayDoc, positions, this.store.runtime, {
+      hoverNodeIdx: this._hoverVisualIdx,
+      hoverMix: this._hoverMix,
+      focusDimMix: this._focusDimMix,
+      dragVisualActive: this._dragVisualActive,
+    });
+
+    if (this._camTween || this._collapse || this._bloom || easing) {
+      this.requestRender();
+    } else if (!physics.isSleeping()) {
+      this._queueFrame();
+    } else {
+      this._lastFrameMs = null;
+    }
+  }
+
+  _advanceCamera(doc, physics, steppedPhysics, tNow, dt) {
     if (this._camTween) {
       const tw = this._camTween;
-      const u = Math.min(1, (tNow - tw.startMs) / tw.durationMs);
+      const u = Math.min(1, Math.max(0, (tNow - tw.startMs) / tw.durationMs));
       const ease = 1 - Math.pow(1 - u, 3);
       doc.view.zoom = tw.from.zoom + (tw.to.zoom - tw.from.zoom) * ease;
       doc.view.xpan = tw.from.xpan + (tw.to.xpan - tw.from.xpan) * ease;
       doc.view.ypan = tw.from.ypan + (tw.to.ypan - tw.from.ypan) * ease;
       if (u >= 1) {
         this._camTween = null;
-        this.store.setCamera(tw.to, { markDirty: !this._resetAutoFit });
+        this.store.setCamera(tw.to, { markDirty: tw.markDirty });
       }
-    } else if (this._resetAutoFit && !this._collapse && steppedPhysics) {
+    } else if (this._autoFit && !this._collapse && steppedPhysics) {
       const liveFit = this.renderer.computeFitView(doc, physics, {
         insets: this.getInsets(),
         visibleMask: this.store.runtime.visibleMask,
-        maxZoom: this._resetAutoFit.maxZoom,
+        maxZoom: this._autoFit.maxZoom,
       });
       if (liveFit) {
         const k = 1 - Math.exp(-dt / 100);
@@ -847,24 +904,9 @@ export class CanvasController {
         doc.view.ypan += (liveFit.ypan - doc.view.ypan) * k;
       }
     }
+  }
 
-    // 3. Spotlight tour auto-stepping (largest -> smallest -> largest ping-pong, constant 275ms)
-    if (this.store.runtime.animating && doc.nodes.length > 0) {
-      if (tNow - this._animateLastMs >= SPOTLIGHT_STEP_MS) {
-        this._animateLastMs = tNow;
-        const order = this._getVisibleDrawOrder(doc);
-        const step = nextSpotlightTourStep(order, this.store.runtime.animateIndex, this._animateDir);
-        this._animateDir = step.dir;
-        if (step.index !== this.store.runtime.animateIndex) {
-          this.store.setRuntime({ animateIndex: step.index });
-          if (step.index >= 0) {
-            this.spotlightBell.ring(doc.nodes[step.index], doc);
-          }
-        }
-      }
-    }
-
-    // 4. Smooth visual easing for hover illumination and committed focus background dimming
+  _advanceFocus(doc, dt) {
     const reducedMotion = prefersReducedMotion();
     const hoverTarget =
       this._hoverTargetIdx >= 0 &&
@@ -895,7 +937,11 @@ export class CanvasController {
       this._focusDimMix = Math.max(dimTarget, this._focusDimMix - dt / FOCUS_DIM_EASE_MS);
     }
 
-    // 5. Render frame (Reset Layout collapse beat or load-time center-explosion spring)
+    return Math.abs(this._hoverMix - hoverTarget) > 0.002 ||
+      Math.abs(this._focusDimMix - dimTarget) > 0.002;
+  }
+
+  _animatedPositions(doc, physics, tNow) {
     let renderPhysics = physics;
     if (this._collapse && physics.n > 0) {
       const col = this._collapse;
@@ -948,29 +994,6 @@ export class CanvasController {
       }
     }
 
-    this.renderer.draw(this.store.displayDoc, renderPhysics, this.store.runtime, {
-      hoverNodeIdx: this._hoverVisualIdx,
-      hoverMix: this._hoverMix,
-      focusDimMix: this._focusDimMix,
-      dragVisualActive: this._dragVisualActive,
-    });
-
-    // 6. Keep scheduling only while active work or fade transition remains (0% idle CPU/GPU)
-    const visualAnimating =
-      Math.abs(this._hoverMix - hoverTarget) > 0.002 ||
-      Math.abs(this._focusDimMix - dimTarget) > 0.002;
-    const keepAnimating =
-      !physics.isSleeping() ||
-      this.store.runtime.animating ||
-      this._camTween !== null ||
-      this._collapse !== null ||
-      this._bloom !== null ||
-      visualAnimating;
-
-    if (keepAnimating) {
-      this.requestRender();
-    } else {
-      this._lastFrameMs = null;
-    }
+    return renderPhysics;
   }
 }
