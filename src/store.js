@@ -4,6 +4,7 @@
 import { defaultFilterState } from './visuals.js';
 import {
   normalizeViewState,
+  upperTriangleIndex,
   applySymmetryMode,
   serializeDocument,
   deserializeDocument,
@@ -39,6 +40,7 @@ export class WorkspaceStore {
     this.listeners = new Set();
 
     this.doc = null;
+    this._preview = null;
     this.fileName = '';
     this.dirty = false;
     this.query = '';
@@ -67,6 +69,17 @@ export class WorkspaceStore {
     };
   }
 
+  get displayDoc() {
+    return this._preview?.doc ?? this.doc;
+  }
+
+  cancelPreview() {
+    const preview = this._preview;
+    if (!preview) return;
+    this._preview = null;
+    this._emit(preview.type, { ...preview.detail, commit: false });
+  }
+
   subscribe(listener) {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -80,6 +93,7 @@ export class WorkspaceStore {
   }
 
   _resetTransientRuntime({ keepSpotlight = false, keepEditor = false, keepMoved = false } = {}) {
+    this._preview = null;
     this.runtime.draggingIndex = -1;
     this.runtime.hoveredIndex = -1;
     this.runtime.popoverNodeIndex = -1;
@@ -109,6 +123,7 @@ export class WorkspaceStore {
     if (this.doc) {
       normalizeViewState(this.doc);
     }
+    if (this._preview) this._preview.doc.view = this.doc.view;
     this.model = buildInspectorModel(this.doc, this.query);
     this.runtime.visibleMask = this.model.visibleMask;
 
@@ -360,6 +375,18 @@ export class WorkspaceStore {
     if (!this.doc) return null;
     const prev = getEdgePair(this.doc, i, j);
     if (!prev) return null;
+    if (!commit) {
+      const slot = upperTriangleIndex(this.doc.nodes.length, i, j);
+      if (this._preview?.slot !== slot) {
+        const doc = { ...this.doc, nodes: this.doc.nodes.map(n => ({ ...n })), edges: this.doc.edges.slice() };
+        doc.edges[slot] = { ...prev };
+        this._preview = { type: 'scores', detail: { i, j }, doc, slot };
+      }
+      const updated = updateEdgePair(this.displayDoc, i, j, patch);
+      this._emit('scores', { i, j, commit: false });
+      return updated;
+    }
+    this._preview = null;
     const prevSpringScore = prev.score;
     const updated = updateEdgePair(this.doc, i, j, patch);
     if (!updated) return null;
@@ -367,10 +394,8 @@ export class WorkspaceStore {
       this.physics.updateEdgeScore(i, j, updated.score);
     }
     this._recomputeDerived({ pruneRuntime: false });
-    if (commit) {
-      this._markDirty();
-      this._recordHistory();
-    }
+    this._markDirty();
+    this._recordHistory();
     this._emit('scores', { i, j, score: updated.score, directed: true, commit });
     return updated;
   }
@@ -408,16 +433,29 @@ export class WorkspaceStore {
    * pollution if the user presses Escape), then call with { commit: true } on confirm.
    */
   renameItem(index, label, { commit = true, coalesceKey = null } = {}) {
-    if (!this.doc) return false;
-    const changed = renameNode(this.doc, index, label);
-    if (!changed && !commit) return false;
-    this._recomputeDerived({ pruneRuntime: false });
-    if (commit) {
-      this._markDirty();
-      this._recordHistory(coalesceKey);
+    if (!this.doc?.nodes[index]) return false;
+    if (!commit) {
+      const nodes = this.doc.nodes.slice();
+      nodes[index] = { ...nodes[index] };
+      if (!renameNode({ nodes }, index, label)) {
+        this.cancelPreview();
+        return false;
+      }
+      const detail = { action: 'rename', index, commit: false };
+      this._preview = { type: 'meta', detail, doc: { ...this.doc, nodes } };
+      this._emit('meta', detail);
+      return true;
     }
+    if (!renameNode(this.doc, index, label)) {
+      this.cancelPreview();
+      return false;
+    }
+    this._preview = null;
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory(coalesceKey);
     this._emit('meta', { action: 'rename', index, commit });
-    return changed;
+    return true;
   }
 
   setItemColor(index, color) {

@@ -68,6 +68,7 @@ function bootApp() {
   }
 
   store.subscribe(ev => {
+    if (ev.detail?.commit === false) return;
     const isLayoutRuntime = ev.type === 'runtime' && (ev.detail?.moved || ev.detail?.action === 'shake');
     if (
       ev.type === 'load' ||

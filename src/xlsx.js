@@ -5,7 +5,7 @@
 //   plus a minimal PKWARE ZIP codec and pure-JS OOXML parser so .xlsx import/export works
 //   identically in offline browsers AND Node 24 unit tests with zero external packages.
 // - Exports TWO sheets:
-//     1) "Matrix": symmetric relationship score grid (with frozen header row/column and real
+//     1) "Matrix": directional relationship score grid (with frozen header row/column and real
 //        numeric cells) designed to round-trip cleanly back into Nodal on re-import.
 //     2) "Items": per-item network metrics (Degree, Total Strength, Importance, Pinned, Color).
 // - Import feeds parsed 2D grids into csv.js's shared buildMatrixFromGrid() so CSV, TSV,
@@ -537,8 +537,8 @@ function buildMatrixSheetXml(doc) {
   const mat = new Float64Array(n * n);
   for (let i = 0; i < n; i++) mat[i * n + i] = 1;
   for (const e of doc.edges) {
-    mat[e.i * n + e.j] = e.score;
-    mat[e.j * n + e.i] = e.score;
+    mat[e.i * n + e.j] = e.ab ?? e.score;
+    mat[e.j * n + e.i] = e.ba ?? e.score;
   }
 
   let maxLabelLen = 14;

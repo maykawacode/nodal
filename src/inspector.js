@@ -276,7 +276,7 @@ export class InspectorPanel {
         return;
       }
 
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc) return;
 
       const delBtn = ev.target.closest('.sidebar-del-btn');
@@ -365,18 +365,10 @@ export class InspectorPanel {
     wrap.addEventListener('focusout', ev => {
       const inp = ev.target.closest('.matrix-input');
       if (!inp) return;
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc) return;
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
-      const res = sanitizeMatrixScoreInput(inp.value);
-      const score = res.score ?? 0;
-      const dirOn = this._isDirectionalView(doc);
-      const prev = dirOn ? getDirectedEdgeScore(doc, r, c) : getEdgeScore(doc, r, c);
-      if (Math.abs(score - prev) > 1e-6) {
-        if (dirOn) this.store.setDirectedEdge(r, c, { score });
-        else this.store.setEdgeScore(r, c, score);
-      }
       inp.value = formatMatrixScore(this._getCellDisplayScore(doc, r, c));
       const inFormula = Boolean(this.els.formulaBar && this.els.formulaBar.contains(ev.relatedTarget));
       if (!wrap.contains(ev.relatedTarget) && !inFormula) {
@@ -389,7 +381,7 @@ export class InspectorPanel {
       if (!inp) return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
 
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc) return;
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
@@ -459,7 +451,7 @@ export class InspectorPanel {
     wrap.addEventListener('input', ev => {
       const inp = ev.target.closest('.matrix-input');
       if (!inp) return;
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc) return;
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
@@ -506,7 +498,7 @@ export class InspectorPanel {
     });
 
     e.formulaScore?.addEventListener('input', () => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._selectedCell) return;
       const { r, c } = this._selectedCell;
       const res = sanitizeMatrixScoreInput(e.formulaScore.value);
@@ -522,7 +514,7 @@ export class InspectorPanel {
     });
 
     e.formulaScore?.addEventListener('blur', () => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._selectedCell) return;
       const { r, c } = this._selectedCell;
       e.formulaScore.value = formatMatrixScore(this._getCellDisplayScore(doc, r, c));
@@ -540,7 +532,7 @@ export class InspectorPanel {
     });
 
     e.formulaLabel?.addEventListener('input', () => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._selectedCell) return;
       const { r, c } = this._selectedCell;
       const dirOn = this._isDirectionalView(doc);
@@ -568,7 +560,7 @@ export class InspectorPanel {
     });
 
     e.formulaSwap?.addEventListener('click', () => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._selectedCell) return;
       const nextR = this._selectedCell.c;
       const nextC = this._selectedCell.r;
@@ -578,7 +570,7 @@ export class InspectorPanel {
     });
 
     e.formulaMirror?.addEventListener('click', () => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._selectedCell) return;
       const { r, c } = this._selectedCell;
       this.store.mirrorEdge(r, c);
@@ -613,7 +605,7 @@ export class InspectorPanel {
   _syncFormulaBar() {
     const e = this.els;
     if (!e.formulaBar) return;
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     const visible = Boolean(doc && this.store.ui.sidebarOpen && this._scoresRendered);
     e.formulaBar.classList.toggle('hidden', !visible);
     if (!visible) return;
@@ -685,7 +677,7 @@ export class InspectorPanel {
   }
 
   _startInlineRename(idx) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || idx < 0 || idx >= doc.nodes.length) return;
     const ref = this._rowRefs.get(idx);
     if (!ref || this._editingLabelIdx === idx) return;
@@ -713,7 +705,7 @@ export class InspectorPanel {
         this.store.renameItem(idx, candidate, { commit: true });
       } else {
         // Restore cleanly without marking dirty or polluting history
-        this.store.renameItem(idx, original, { commit: false });
+        this.store.cancelPreview();
       }
       const liveLabel = this.store.doc?.nodes[idx]?.label || original;
       ref.labelEl.textContent = liveLabel;
@@ -751,7 +743,7 @@ export class InspectorPanel {
   }
 
   render({ forceRebuild = false } = {}) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc) return;
 
     this._syncLayoutClasses();
@@ -809,7 +801,7 @@ export class InspectorPanel {
    * row/column dots, pinned/related classes, and active formula bar.
    */
   _patchScorePair(r, c) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     const model = this.store.model;
     if (!doc || !this._scoresRendered || this._domStale) {
       this._schedulePatch();

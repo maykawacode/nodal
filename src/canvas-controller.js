@@ -947,7 +947,7 @@ export class CanvasController {
       }
     }
 
-    this.renderer.draw(doc, renderPhysics, this.store.runtime, {
+    this.renderer.draw(this.store.displayDoc, renderPhysics, this.store.runtime, {
       hoverNodeIdx: this._hoverVisualIdx,
       hoverMix: this._hoverMix,
       focusDimMix: this._focusDimMix,

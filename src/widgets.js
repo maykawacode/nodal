@@ -48,7 +48,7 @@ export class LinkScrubber {
   }
 
   syncHistogram() {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || this._histBars.length === 0) return;
     const { counts, maxCount } = computeEdgeHistogram(doc, SCRUBBER_HIST_BINS, this.store.runtime.visibleMask);
     for (let i = 0; i < this._histBars.length; i++) {
@@ -60,7 +60,7 @@ export class LinkScrubber {
   }
 
   sync() {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc) return;
     const e = this.els;
     const lo = doc.view.edgeLower;
@@ -115,7 +115,7 @@ export class LinkScrubber {
     });
 
     e.band.addEventListener('pointerdown', ev => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc) return;
       ev.stopPropagation();
       this._scrub = {
@@ -129,7 +129,7 @@ export class LinkScrubber {
     });
 
     track.addEventListener('pointerdown', ev => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || this._scrub) return;
       const u = quantizeScrubber(clientXToUnit(ev.clientX));
       const dLo = Math.abs(u - doc.view.edgeLower);
@@ -145,7 +145,7 @@ export class LinkScrubber {
     });
 
     track.addEventListener('pointermove', ev => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._scrub || ev.pointerId !== this._scrub.pointerId) return;
       const u = quantizeScrubber(clientXToUnit(ev.clientX));
       if (this._scrub.mode === 'low') {
@@ -172,7 +172,7 @@ export class LinkScrubber {
       handle.setAttribute('aria-valuemin', '0');
       handle.setAttribute('aria-valuemax', '1');
       handle.addEventListener('keydown', ev => {
-        const doc = this.store.doc;
+        const doc = this.store.displayDoc;
         if (!doc) return;
         const step = ev.shiftKey ? 0.1 : 0.02;
         let delta = 0;
@@ -246,7 +246,7 @@ export class NodePopover {
 
   sync() {
     const idx = this.store.runtime.popoverNodeIndex;
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || idx < 0 || idx >= doc.nodes.length) return;
     const node = doc.nodes[idx];
     if (document.activeElement !== this.els.name) {
@@ -262,19 +262,19 @@ export class NodePopover {
 
   _commitOrRevertName(commit) {
     const idx = this.store.runtime.popoverNodeIndex;
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || idx < 0 || idx >= doc.nodes.length || this._committed) return;
     this._committed = true;
     const candidate = this.els.name.value.trim().slice(0, 64);
     if (commit && candidate && candidate !== this._originalLabel) {
       this.store.renameItem(idx, candidate, { commit: true });
-    } else if (!commit && this._originalLabel) {
-      this.store.renameItem(idx, this._originalLabel, { commit: false });
+    } else {
+      this.store.cancelPreview();
     }
   }
 
   open(idx, sx, sy) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || idx < 0 || idx >= doc.nodes.length) return;
     if (this.store.runtime.popoverNodeIndex !== -1 && this.store.runtime.popoverNodeIndex !== idx) {
       this._commitOrRevertName(true);
@@ -405,17 +405,8 @@ export class EdgePopover {
     return Boolean(this.els.root && !this.els.root.classList.contains('hidden'));
   }
 
-  _hasChanged(ab, ba, label) {
-    if (!this._original) return false;
-    return (
-      Math.abs(ab - this._original.ab) > 1e-4 ||
-      Math.abs(ba - this._original.ba) > 1e-4 ||
-      label !== this._original.label
-    );
-  }
-
   _readCurrentState() {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || this._leftIdx < 0 || this._rightIdx < 0) return null;
     return {
       ab: getDirectedEdgeScore(doc, this._leftIdx, this._rightIdx),
@@ -426,7 +417,7 @@ export class EdgePopover {
 
   sync() {
     if (!this.els.root) return;
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     const pe = this.store.runtime.popoverEdge;
     if (!doc || !pe || this._leftIdx < 0 || this._rightIdx < 0) return;
     if (this._leftIdx >= doc.nodes.length || this._rightIdx >= doc.nodes.length) return;
@@ -490,39 +481,26 @@ export class EdgePopover {
   }
 
   _commitOrRevert(commit) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || this._leftIdx < 0 || this._rightIdx < 0 || this._committed || !this._original) return;
     this._committed = true;
 
-    if (!commit) {
-      this.store.setEdgePair(
-        this._leftIdx,
-        this._rightIdx,
-        { ab: this._original.ab, ba: this._original.ba, label: this._original.label },
-        { commit: false }
-      );
-      return;
+    const patch = {};
+    if (commit) {
+      const current = this._readCurrentState();
+      for (const key of ['ab', 'ba', 'label']) {
+        if (current[key] !== this._original[key]) patch[key] = current[key];
+      }
     }
-
-    const cur = this._readCurrentState();
-    const labelText = this.els.label.value.replace(/\s+/g, ' ').trim().slice(0, 96);
-    const parsedAb = parseEdgePopoverScore(this.els.abInput.value);
-    const parsedBa = parseEdgePopoverScore(this.els.baInput.value);
-    const nextAb = parsedAb !== null ? parsedAb : (cur ? cur.ab : this._original.ab);
-    const nextBa = parsedBa !== null ? parsedBa : (cur ? cur.ba : this._original.ba);
-
-    if (this._hasChanged(nextAb, nextBa, labelText)) {
-      this.store.setEdgePair(
-        this._leftIdx,
-        this._rightIdx,
-        { ab: nextAb, ba: nextBa, label: labelText },
-        { commit: true }
-      );
+    if (Object.keys(patch).length) {
+      this.store.setEdgePair(this._leftIdx, this._rightIdx, patch);
+    } else {
+      this.store.cancelPreview();
     }
   }
 
   open(i, j, sx, sy) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!this.els.root || !doc || i === j || i < 0 || j < 0 || i >= doc.nodes.length || j >= doc.nodes.length) return;
 
     const pe = this.store.runtime.popoverEdge;

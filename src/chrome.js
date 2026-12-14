@@ -11,7 +11,7 @@ import {
   getEdgeDisplayScore,
 } from './visuals.js';
 import {
-  supportsInPlaceSaving,
+  detectInPlaceSaving,
   sanitizeProjectFilename,
   displayFileStem,
 } from './file-io.js';
@@ -168,6 +168,11 @@ export class ChromeController {
     ];
     this._buildFiltersMenu();
     this._syncPlatformLabels();
+    document.addEventListener('pointerdown', ev => {
+      if (ev.target.closest('.node-popover, .edge-popover')) return;
+      if (this.popover.isOpen()) this.popover.close();
+      if (this.edgePopover.isOpen()) this.edgePopover.close();
+    }, true);
     this._bindToolbar();
     this._bindInlineTopRename();
     this._bindFileDropAndPaste();
@@ -188,7 +193,7 @@ export class ChromeController {
     const kbdMod = apple ? 'Cmd+' : 'Ctrl+';
     const kbdShift = apple ? '⇧+' : 'Shift+';
 
-    e.fileSaveLabel.textContent = supportsInPlaceSaving ? 'Save' : 'Save (Download)';
+    e.fileSaveLabel.textContent = detectInPlaceSaving() ? 'Save' : 'Save (Download)';
 
     const menuHints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
     for (const el of menuHints) {
@@ -879,6 +884,8 @@ export class ChromeController {
 
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
         ev.preventDefault();
+        this.dismissPopups();
+        document.activeElement?.blur?.();
         this.session.handleSave({ forceSaveAs: ev.shiftKey });
         return;
       }

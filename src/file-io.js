@@ -80,9 +80,7 @@ export function suggestProjectFilename(baseName) {
   return sanitizeProjectFilename(baseName, APP_CONFIG.fileExtension) || `network${APP_CONFIG.fileExtension}`;
 }
 
-// --- Capability Detection & Memory-Only Handle State ---
-
-function detectInPlaceSaving() {
+export function detectInPlaceSaving() {
   return (
     typeof window !== 'undefined' &&
     typeof window.showOpenFilePicker === 'function' &&
@@ -90,26 +88,6 @@ function detectInPlaceSaving() {
     window.isSecureContext === true &&
     window.self === window.top
   );
-}
-
-export const supportsInPlaceSaving = detectInPlaceSaving();
-
-let activeSaveHandle = null;
-// One-shot suggested name handed off when Rename opens the OS Save As picker.
-let pendingSuggestedSaveName = null;
-
-export function clearActiveHandle() {
-  activeSaveHandle = null;
-}
-
-export function suggestSaveName(name) {
-  pendingSuggestedSaveName = name || null;
-}
-
-function takeSuggestedSaveName(fallback) {
-  const chosen = pendingSuggestedSaveName || fallback;
-  pendingSuggestedSaveName = null;
-  return chosen;
 }
 
 function isAbortError(err) {
@@ -144,7 +122,7 @@ async function readPickedFilePayload(file) {
  * subsequent Save overwrites in place without changing the filename.
  */
 export async function openLocalFile() {
-  if (supportsInPlaceSaving) {
+  if (detectInPlaceSaving()) {
     let handle;
     try {
       [handle] = await window.showOpenFilePicker({
@@ -168,8 +146,7 @@ export async function openLocalFile() {
 
     const file = await handle.getFile();
     const payload = await readPickedFilePayload(file);
-    activeSaveHandle = payload.kind === 'project' ? handle : null;
-    return payload;
+    return payload.kind === 'project' ? { ...payload, handle } : payload;
   }
 
   return new Promise((resolve, reject) => {
@@ -181,7 +158,6 @@ export async function openLocalFile() {
       const file = input.files?.[0];
       if (!file) { resolve(null); return; }
       try {
-        activeSaveHandle = null;
         resolve(await readPickedFilePayload(file));
       } catch (err) {
         reject(err);
@@ -252,23 +228,10 @@ async function writeToHandle(handle, jsonText) {
   }
 }
 
-/**
- * Save project JSON via the File System Access API:
- * - Save (forceSaveAs=false) with an active handle writes in place without changing filename.
- * - Save with no handle, or Save As (forceSaveAs=true), opens the native OS Save dialog,
- *   calls getPayload(chosenFileName) AFTER the user picks a target so the serialized JSON
- *   carries the exact chosen filename, writes to disk, and binds activeSaveHandle.
- * Returns { mode: 'saved' | 'cancelled', fileName, payload }.
- */
-export async function saveProjectInPlace(getPayload, suggestedName, { forceSaveAs = false } = {}) {
-  const defaultName = suggestProjectFilename(suggestedName);
-  const needsPicker = forceSaveAs || !activeSaveHandle;
-  let handle = activeSaveHandle;
-
-  if (needsPicker) {
-    const pickerName = takeSuggestedSaveName(defaultName);
-    handle = await chooseSaveTarget(pickerName);
-    if (!handle) return { mode: 'cancelled', fileName: pickerName, payload: null };
+export async function saveProjectInPlace(getPayload, suggestedName, handle = null) {
+  if (!handle) {
+    handle = await chooseSaveTarget(suggestProjectFilename(suggestedName));
+    if (!handle) return { mode: 'cancelled' };
   }
 
   const payload = getPayload(handle.name);
@@ -283,8 +246,7 @@ export async function saveProjectInPlace(getPayload, suggestedName, { forceSaveA
     throw err;
   }
 
-  activeSaveHandle = handle;
-  return { mode: 'saved', fileName: handle.name, payload };
+  return { mode: 'saved', fileName: handle.name, payload, handle };
 }
 
 /**

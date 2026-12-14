@@ -107,6 +107,12 @@ export function isEdgeListGrid(rows) {
   const maxWidth = Math.max(...widths);
   if (maxWidth < 2 || maxWidth > 4) return false;
 
+  if (maxWidth === 3 && rows.length >= 3 &&
+      rows.slice(1).every(row => parseRawNumber(row[1]) !== null) &&
+      parseRawNumber(rows[0][1]) === null && !/^(target|to|item b|node b)$/i.test(rows[0][1])) {
+    return false;
+  }
+
   // Guard 2x2 (3 cols x >=3 rows) and 3x3 (4 cols x >=4 rows) square matrices (including trailing summary rows)
   if ((maxWidth === 3 && rows.length >= 3) || (maxWidth === 4 && rows.length >= 4)) {
     const dim = maxWidth - 1;
@@ -354,6 +360,15 @@ export function buildMatrixFromGrid(rows, { normalize = false } = {}) {
   const n = dataRows.length;
   if (n < 2) {
     throw new Error('Matrix needs a header row and at least 2 element rows.');
+  }
+
+  const columns = Math.max(headerColCount, ...dataRows.map(row => {
+    let end = row.length - 1;
+    while (end > 0 && !String(row[end] ?? '').trim()) end--;
+    return end;
+  }));
+  if (columns !== n) {
+    throw new Error(`Expected a square matrix. Found ${n} rows and ${columns} score columns.`);
   }
 
   // Prefer column-0 row labels; fall back to header labels if a row label is blank.

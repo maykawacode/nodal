@@ -61,6 +61,8 @@ import {
   buildXlsxWorkbookBytes,
 } from '../src/xlsx.js';
 import { HistoryStack } from '../src/history.js';
+import { SessionController } from '../src/session.js';
+import { InspectorPanel } from '../src/inspector.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString, computeFigureFrame } from '../src/exporter.js';
@@ -735,7 +737,8 @@ test('WorkspaceStore enforces saved-layout sleep, view-preserving undo/redo, dra
 
   // 2. Rename preview + Escape cancel (commit: false) leaves dirty === false and no extra history
   store.renameItem(0, 'Alpha Draft', { commit: false });
-  assert.equal(store.doc.nodes[0].label, 'Alpha Draft');
+  assert.equal(store.displayDoc.nodes[0].label, 'Alpha Draft');
+  assert.equal(store.doc.nodes[0].label, 'Alpha');
   assert.equal(store.dirty, false);
   store.renameItem(0, 'Alpha', { commit: false });
   assert.equal(store.doc.nodes[0].label, 'Alpha');
@@ -1430,9 +1433,9 @@ test('inline EdgePopover backend: setEdgePair live preview/commit/orientation an
   store.setEdgePair(0, 1, { ab: 0.8, ba: 0, label: 'sends signal' }, { commit: false });
   assert.equal(store.dirty, false);
   assert.equal(store.history.canUndo(), false);
-  assert.equal(getDirectedEdgeScore(store.doc, 0, 1), 0.8);
-  assert.equal(getDirectedEdgeScore(store.doc, 1, 0), 0);
-  assert.equal(getDirectedEdgeLabel(store.doc, 0, 1), 'sends signal');
+  assert.equal(getDirectedEdgeScore(store.displayDoc, 0, 1), 0.8);
+  assert.equal(getDirectedEdgeScore(store.displayDoc, 1, 0), 0);
+  assert.equal(getDirectedEdgeLabel(store.displayDoc, 0, 1), 'sends signal');
 
   // Reversed orientation (right -> left: i=1, j=0) maps ab to 1->0 and ba to 0->1 cleanly
   store.setEdgePair(1, 0, { ab: 0.75, ba: 0.15, label: 'flows back' }, { commit: true });
@@ -1609,4 +1612,106 @@ test('inline EdgePopover backend: setEdgePair live preview/commit/orientation an
     false,
     'horizontal node label in empty diagonal corner does not drop the link label'
   );
+});
+
+test('only a successful project open or save binds a writable file', async t => {
+  const writes = [];
+  const project = name => serializeDocument(createBlankDocument(name));
+  const file = (name, content = project(name)) => ({ name, text: async () => content });
+  const handle = f => ({
+    name: f.name,
+    getFile: async () => f,
+    createWritable: async () => ({
+      write: async json => writes.push([f.name, JSON.parse(json).title]),
+      close: async () => {},
+    }),
+  });
+  let picked = handle(file('A.nodal'));
+  globalThis.window = {
+    isSecureContext: true,
+    showOpenFilePicker: async () => [picked],
+    showSaveFilePicker: async () => handle(file('Save As.nodal')),
+  };
+  t.after(() => { delete globalThis.window; });
+  const store = new WorkspaceStore(new VerletEngine());
+  const session = new SessionController(store, { openConfirm: async () => 'ok' });
+  await session.handleOpenFile();
+  picked = handle(file('invalid.nodal', '{'));
+  await session.handleOpenFile();
+  await session.handleSave();
+  await session.handleDroppedFile(file('B.nodal'));
+  await session.handleSave();
+  assert.deepEqual(writes, [['A.nodal', 'A.nodal'], ['Save As.nodal', 'B.nodal']]);
+
+  const pending = Promise.withResolvers();
+  const writing = Promise.withResolvers();
+  picked = handle(file('C.nodal'));
+  picked.createWritable = async () => ({ write: () => writing.resolve(), close: () => pending.promise });
+  await session.handleOpenFile();
+  store.renameItem(0, 'First edit');
+  const replace = session.confirmUnsavedChanges();
+  await writing.promise;
+  store.renameItem(0, 'Later edit');
+  pending.resolve();
+  assert.equal(await replace, false);
+  assert.equal(store.dirty, true);
+});
+
+test('preview is visible but excluded from snapshots, recovery and settled undo', () => {
+  const store = new WorkspaceStore(new VerletEngine());
+  store.loadDocument(createBlankDocument(), 'A.nodal');
+  store.setEdgePair(0, 1, { ab: 0.8, label: 'draft' }, { commit: false });
+  assert.equal(getDirectedEdgeLabel(store.displayDoc, 0, 1), 'draft');
+  assert.deepEqual(JSON.parse(store.captureSaveSnapshot().json).edges, []);
+  while (!store.physics.isSleeping()) store.physics.step();
+  store.onPhysicsSettled();
+  store.cancelPreview();
+  store.renameItem(0, 'draft', { commit: false });
+  assert.equal(JSON.parse(store.serializeCurrent()).nodes[0].label, 'Item 1');
+  store.cancelPreview();
+  store.setItemPinned(0, true);
+  store.undo();
+  assert.equal(getDirectedEdgeLabel(store.doc, 0, 1), '');
+  assert.equal(store.doc.nodes[0].label, 'Item 1');
+});
+
+test('leaving a rounded cell or editing its label in Simple view preserves direction', t => {
+  const events = () => ({ addEventListener(key, fn) { this[key] = fn; }, contains: () => false });
+  globalThis.window = events();
+  t.after(() => { delete globalThis.window; });
+  const store = new WorkspaceStore(new VerletEngine());
+  store.loadDocument(createBlankDocument(), 'test.nodal');
+  store.setEdgePair(0, 1, { ab: 0.8, ba: 0.201 });
+  store.setView({ showDirection: false });
+  const panel = Object.create(InspectorPanel.prototype);
+  const els = { tableWrap: events(), search: events(), formulaBar: events(), formulaLabel: events() };
+  Object.assign(panel, { store, els, _selectedCell: { r: 0, c: 1 } });
+  panel._bindEvents();
+  const input = { value: '0.501', dataset: { r: '0', c: '1' } };
+  els.tableWrap.focusout({ target: { closest: () => input } });
+  assert.equal(getDirectedEdgeScore(store.doc, 1, 0), 0.201);
+  els.formulaLabel.value = 'receives';
+  els.formulaLabel.input();
+  assert.equal(getDirectedEdgeLabel(store.doc, 0, 1), 'receives');
+  assert.equal(getDirectedEdgeScore(store.doc, 0, 1), 0.8);
+  assert.equal(getDirectedEdgeScore(store.doc, 1, 0), 0.201);
+});
+
+test('Excel preserves both scores and project snapshots preserve labels on inactive links', async () => {
+  const doc = createBlankDocument();
+  setDirectedEdge(doc, 0, 1, { score: 0.8 });
+  setDirectedEdge(doc, 1, 0, { score: 0.2 });
+  const workbook = await parseXlsxWorkbook(await buildXlsxWorkbookBytes(doc));
+  const imported = createDocumentFromMatrixGrid(workbook.sheets[0].rows);
+  assert.equal(getDirectedEdgeScore(imported, 0, 1), 0.8);
+  assert.equal(getDirectedEdgeScore(imported, 1, 0), 0.2);
+  setDirectedEdge(doc, 0, 2, { score: 0, label: 'inactive' });
+  const copy = deserializeDocument(serializeDocument(doc));
+  assert.equal(getDirectedEdgeLabel(copy, 0, 2), 'inactive');
+  assert.equal(copy.activeEdges.length, 1);
+});
+
+test('rectangular matrices do not silently lose rows or columns', () => {
+  assert.throws(() => parseMatrixText('q,X,Y,Z,W\nA,0,1,1,0\nB,1,0,0,1'), /square/);
+  assert.throws(() => parseMatrixText('q,X,Y\nA,0,1\nB,1,0\nC,0,1'), /square/);
 });

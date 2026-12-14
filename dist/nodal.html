@@ -2827,6 +2827,12 @@ function isEdgeListGrid(rows) {
   const maxWidth = Math.max(...widths);
   if (maxWidth < 2 || maxWidth > 4) return false;
 
+  if (maxWidth === 3 && rows.length >= 3 &&
+      rows.slice(1).every(row => parseRawNumber(row[1]) !== null) &&
+      parseRawNumber(rows[0][1]) === null && !/^(target|to|item b|node b)$/i.test(rows[0][1])) {
+    return false;
+  }
+
   // Guard 2x2 (3 cols x >=3 rows) and 3x3 (4 cols x >=4 rows) square matrices (including trailing summary rows)
   if ((maxWidth === 3 && rows.length >= 3) || (maxWidth === 4 && rows.length >= 4)) {
     const dim = maxWidth - 1;
@@ -3076,6 +3082,15 @@ function buildMatrixFromGrid(rows, { normalize = false } = {}) {
     throw new Error('Matrix needs a header row and at least 2 element rows.');
   }
 
+  const columns = Math.max(headerColCount, ...dataRows.map(row => {
+    let end = row.length - 1;
+    while (end > 0 && !String(row[end] ?? '').trim()) end--;
+    return end;
+  }));
+  if (columns !== n) {
+    throw new Error(`Expected a square matrix. Found ${n} rows and ${columns} score columns.`);
+  }
+
   // Prefer column-0 row labels; fall back to header labels if a row label is blank.
   const labels = new Array(n);
   for (let i = 0; i < n; i++) {
@@ -3212,7 +3227,7 @@ function serializeMatrixToCsv(title, labels, edges) {
 //   plus a minimal PKWARE ZIP codec and pure-JS OOXML parser so .xlsx import/export works
 //   identically in offline browsers AND Node 24 unit tests with zero external packages.
 // - Exports TWO sheets:
-//     1) "Matrix": symmetric relationship score grid (with frozen header row/column and real
+//     1) "Matrix": directional relationship score grid (with frozen header row/column and real
 //        numeric cells) designed to round-trip cleanly back into Nodal on re-import.
 //     2) "Items": per-item network metrics (Degree, Total Strength, Importance, Pinned, Color).
 // - Import feeds parsed 2D grids into csv.js's shared buildMatrixFromGrid() so CSV, TSV,
@@ -3744,8 +3759,8 @@ function buildMatrixSheetXml(doc) {
   const mat = new Float64Array(n * n);
   for (let i = 0; i < n; i++) mat[i * n + i] = 1;
   for (const e of doc.edges) {
-    mat[e.i * n + e.j] = e.score;
-    mat[e.j * n + e.i] = e.score;
+    mat[e.i * n + e.j] = e.ab ?? e.score;
+    mat[e.j * n + e.i] = e.ba ?? e.score;
   }
 
   let maxLabelLen = 14;
@@ -4232,12 +4247,14 @@ function applySymmetryMode(doc, symmetryMode) {
  * Pass { pretty: false, includeTimestamp: false } for deterministic, compact undo history entries.
  */
 function serializeDocument(doc, { pretty = true, includeTimestamp = true } = {}) {
-  const active = doc.activeEdges || doc.edges.filter(e => e.score > 0 || e.ab > 0 || e.ba > 0);
+  const active = doc.hasEdgeLabels || !doc.activeEdges
+    ? doc.edges.filter(e => e.score > 0 || e.ab > 0 || e.ba > 0 || e.label)
+    : doc.activeEdges;
   const serializedEdges = active.map(e => {
     const ab = Number.isFinite(e.ab) ? e.ab : e.score;
     const ba = Number.isFinite(e.ba) ? e.ba : e.score;
     const label = typeof e.label === 'string' ? e.label : '';
-    const isExtended = Math.abs(ab - ba) > 1e-4 || Boolean(label);
+    const isExtended = ab !== ba || Boolean(label);
     if (!isExtended) {
       return [e.i, e.j, Number(e.score.toFixed(6))];
     }
@@ -4633,7 +4650,7 @@ function setDirectedEdge(
     }
   }
 
-  if (mirror) {
+  if (mirror && (score !== undefined || (edge.ab === 0 && edge.ba === 0))) {
     edge.ab = nextScore;
     edge.ba = nextScore;
   } else if (isForward) {
@@ -5605,6 +5622,7 @@ class WorkspaceStore {
     this.listeners = new Set();
 
     this.doc = null;
+    this._preview = null;
     this.fileName = '';
     this.dirty = false;
     this.query = '';
@@ -5633,6 +5651,17 @@ class WorkspaceStore {
     };
   }
 
+  get displayDoc() {
+    return this._preview?.doc ?? this.doc;
+  }
+
+  cancelPreview() {
+    const preview = this._preview;
+    if (!preview) return;
+    this._preview = null;
+    this._emit(preview.type, { ...preview.detail, commit: false });
+  }
+
   subscribe(listener) {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -5646,6 +5675,7 @@ class WorkspaceStore {
   }
 
   _resetTransientRuntime({ keepSpotlight = false, keepEditor = false, keepMoved = false } = {}) {
+    this._preview = null;
     this.runtime.draggingIndex = -1;
     this.runtime.hoveredIndex = -1;
     this.runtime.popoverNodeIndex = -1;
@@ -5675,6 +5705,7 @@ class WorkspaceStore {
     if (this.doc) {
       normalizeViewState(this.doc);
     }
+    if (this._preview) this._preview.doc.view = this.doc.view;
     this.model = buildInspectorModel(this.doc, this.query);
     this.runtime.visibleMask = this.model.visibleMask;
 
@@ -5926,6 +5957,18 @@ class WorkspaceStore {
     if (!this.doc) return null;
     const prev = getEdgePair(this.doc, i, j);
     if (!prev) return null;
+    if (!commit) {
+      const slot = upperTriangleIndex(this.doc.nodes.length, i, j);
+      if (this._preview?.slot !== slot) {
+        const doc = { ...this.doc, nodes: this.doc.nodes.map(n => ({ ...n })), edges: this.doc.edges.slice() };
+        doc.edges[slot] = { ...prev };
+        this._preview = { type: 'scores', detail: { i, j }, doc, slot };
+      }
+      const updated = updateEdgePair(this.displayDoc, i, j, patch);
+      this._emit('scores', { i, j, commit: false });
+      return updated;
+    }
+    this._preview = null;
     const prevSpringScore = prev.score;
     const updated = updateEdgePair(this.doc, i, j, patch);
     if (!updated) return null;
@@ -5933,10 +5976,8 @@ class WorkspaceStore {
       this.physics.updateEdgeScore(i, j, updated.score);
     }
     this._recomputeDerived({ pruneRuntime: false });
-    if (commit) {
-      this._markDirty();
-      this._recordHistory();
-    }
+    this._markDirty();
+    this._recordHistory();
     this._emit('scores', { i, j, score: updated.score, directed: true, commit });
     return updated;
   }
@@ -5974,16 +6015,29 @@ class WorkspaceStore {
    * pollution if the user presses Escape), then call with { commit: true } on confirm.
    */
   renameItem(index, label, { commit = true, coalesceKey = null } = {}) {
-    if (!this.doc) return false;
-    const changed = renameNode(this.doc, index, label);
-    if (!changed && !commit) return false;
-    this._recomputeDerived({ pruneRuntime: false });
-    if (commit) {
-      this._markDirty();
-      this._recordHistory(coalesceKey);
+    if (!this.doc?.nodes[index]) return false;
+    if (!commit) {
+      const nodes = this.doc.nodes.slice();
+      nodes[index] = { ...nodes[index] };
+      if (!renameNode({ nodes }, index, label)) {
+        this.cancelPreview();
+        return false;
+      }
+      const detail = { action: 'rename', index, commit: false };
+      this._preview = { type: 'meta', detail, doc: { ...this.doc, nodes } };
+      this._emit('meta', detail);
+      return true;
     }
+    if (!renameNode(this.doc, index, label)) {
+      this.cancelPreview();
+      return false;
+    }
+    this._preview = null;
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory(coalesceKey);
     this._emit('meta', { action: 'rename', index, commit });
-    return changed;
+    return true;
   }
 
   setItemColor(index, color) {
@@ -6376,8 +6430,6 @@ function suggestProjectFilename(baseName) {
   return sanitizeProjectFilename(baseName, APP_CONFIG.fileExtension) || `network${APP_CONFIG.fileExtension}`;
 }
 
-// --- Capability Detection & Memory-Only Handle State ---
-
 function detectInPlaceSaving() {
   return (
     typeof window !== 'undefined' &&
@@ -6386,26 +6438,6 @@ function detectInPlaceSaving() {
     window.isSecureContext === true &&
     window.self === window.top
   );
-}
-
-const supportsInPlaceSaving = detectInPlaceSaving();
-
-let activeSaveHandle = null;
-// One-shot suggested name handed off when Rename opens the OS Save As picker.
-let pendingSuggestedSaveName = null;
-
-function clearActiveHandle() {
-  activeSaveHandle = null;
-}
-
-function suggestSaveName(name) {
-  pendingSuggestedSaveName = name || null;
-}
-
-function takeSuggestedSaveName(fallback) {
-  const chosen = pendingSuggestedSaveName || fallback;
-  pendingSuggestedSaveName = null;
-  return chosen;
 }
 
 function isAbortError(err) {
@@ -6440,7 +6472,7 @@ async function readPickedFilePayload(file) {
  * subsequent Save overwrites in place without changing the filename.
  */
 async function openLocalFile() {
-  if (supportsInPlaceSaving) {
+  if (detectInPlaceSaving()) {
     let handle;
     try {
       [handle] = await window.showOpenFilePicker({
@@ -6464,8 +6496,7 @@ async function openLocalFile() {
 
     const file = await handle.getFile();
     const payload = await readPickedFilePayload(file);
-    activeSaveHandle = payload.kind === 'project' ? handle : null;
-    return payload;
+    return payload.kind === 'project' ? { ...payload, handle } : payload;
   }
 
   return new Promise((resolve, reject) => {
@@ -6477,7 +6508,6 @@ async function openLocalFile() {
       const file = input.files?.[0];
       if (!file) { resolve(null); return; }
       try {
-        activeSaveHandle = null;
         resolve(await readPickedFilePayload(file));
       } catch (err) {
         reject(err);
@@ -6548,23 +6578,10 @@ async function writeToHandle(handle, jsonText) {
   }
 }
 
-/**
- * Save project JSON via the File System Access API:
- * - Save (forceSaveAs=false) with an active handle writes in place without changing filename.
- * - Save with no handle, or Save As (forceSaveAs=true), opens the native OS Save dialog,
- *   calls getPayload(chosenFileName) AFTER the user picks a target so the serialized JSON
- *   carries the exact chosen filename, writes to disk, and binds activeSaveHandle.
- * Returns { mode: 'saved' | 'cancelled', fileName, payload }.
- */
-async function saveProjectInPlace(getPayload, suggestedName, { forceSaveAs = false } = {}) {
-  const defaultName = suggestProjectFilename(suggestedName);
-  const needsPicker = forceSaveAs || !activeSaveHandle;
-  let handle = activeSaveHandle;
-
-  if (needsPicker) {
-    const pickerName = takeSuggestedSaveName(defaultName);
-    handle = await chooseSaveTarget(pickerName);
-    if (!handle) return { mode: 'cancelled', fileName: pickerName, payload: null };
+async function saveProjectInPlace(getPayload, suggestedName, handle = null) {
+  if (!handle) {
+    handle = await chooseSaveTarget(suggestProjectFilename(suggestedName));
+    if (!handle) return { mode: 'cancelled' };
   }
 
   const payload = getPayload(handle.name);
@@ -6579,8 +6596,7 @@ async function saveProjectInPlace(getPayload, suggestedName, { forceSaveAs = fal
     throw err;
   }
 
-  activeSaveHandle = handle;
-  return { mode: 'saved', fileName: handle.name, payload };
+  return { mode: 'saved', fileName: handle.name, payload, handle };
 }
 
 /**
@@ -8953,7 +8969,7 @@ class CanvasController {
       }
     }
 
-    this.renderer.draw(doc, renderPhysics, this.store.runtime, {
+    this.renderer.draw(this.store.displayDoc, renderPhysics, this.store.runtime, {
       hoverNodeIdx: this._hoverVisualIdx,
       hoverMix: this._hoverMix,
       focusDimMix: this._focusDimMix,
@@ -9257,7 +9273,7 @@ class InspectorPanel {
         return;
       }
 
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc) return;
 
       const delBtn = ev.target.closest('.sidebar-del-btn');
@@ -9346,18 +9362,10 @@ class InspectorPanel {
     wrap.addEventListener('focusout', ev => {
       const inp = ev.target.closest('.matrix-input');
       if (!inp) return;
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc) return;
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
-      const res = sanitizeMatrixScoreInput(inp.value);
-      const score = res.score ?? 0;
-      const dirOn = this._isDirectionalView(doc);
-      const prev = dirOn ? getDirectedEdgeScore(doc, r, c) : getEdgeScore(doc, r, c);
-      if (Math.abs(score - prev) > 1e-6) {
-        if (dirOn) this.store.setDirectedEdge(r, c, { score });
-        else this.store.setEdgeScore(r, c, score);
-      }
       inp.value = formatMatrixScore(this._getCellDisplayScore(doc, r, c));
       const inFormula = Boolean(this.els.formulaBar && this.els.formulaBar.contains(ev.relatedTarget));
       if (!wrap.contains(ev.relatedTarget) && !inFormula) {
@@ -9370,7 +9378,7 @@ class InspectorPanel {
       if (!inp) return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
 
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc) return;
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
@@ -9440,7 +9448,7 @@ class InspectorPanel {
     wrap.addEventListener('input', ev => {
       const inp = ev.target.closest('.matrix-input');
       if (!inp) return;
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc) return;
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
@@ -9487,7 +9495,7 @@ class InspectorPanel {
     });
 
     e.formulaScore?.addEventListener('input', () => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._selectedCell) return;
       const { r, c } = this._selectedCell;
       const res = sanitizeMatrixScoreInput(e.formulaScore.value);
@@ -9503,7 +9511,7 @@ class InspectorPanel {
     });
 
     e.formulaScore?.addEventListener('blur', () => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._selectedCell) return;
       const { r, c } = this._selectedCell;
       e.formulaScore.value = formatMatrixScore(this._getCellDisplayScore(doc, r, c));
@@ -9521,7 +9529,7 @@ class InspectorPanel {
     });
 
     e.formulaLabel?.addEventListener('input', () => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._selectedCell) return;
       const { r, c } = this._selectedCell;
       const dirOn = this._isDirectionalView(doc);
@@ -9549,7 +9557,7 @@ class InspectorPanel {
     });
 
     e.formulaSwap?.addEventListener('click', () => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._selectedCell) return;
       const nextR = this._selectedCell.c;
       const nextC = this._selectedCell.r;
@@ -9559,7 +9567,7 @@ class InspectorPanel {
     });
 
     e.formulaMirror?.addEventListener('click', () => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._selectedCell) return;
       const { r, c } = this._selectedCell;
       this.store.mirrorEdge(r, c);
@@ -9594,7 +9602,7 @@ class InspectorPanel {
   _syncFormulaBar() {
     const e = this.els;
     if (!e.formulaBar) return;
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     const visible = Boolean(doc && this.store.ui.sidebarOpen && this._scoresRendered);
     e.formulaBar.classList.toggle('hidden', !visible);
     if (!visible) return;
@@ -9666,7 +9674,7 @@ class InspectorPanel {
   }
 
   _startInlineRename(idx) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || idx < 0 || idx >= doc.nodes.length) return;
     const ref = this._rowRefs.get(idx);
     if (!ref || this._editingLabelIdx === idx) return;
@@ -9694,7 +9702,7 @@ class InspectorPanel {
         this.store.renameItem(idx, candidate, { commit: true });
       } else {
         // Restore cleanly without marking dirty or polluting history
-        this.store.renameItem(idx, original, { commit: false });
+        this.store.cancelPreview();
       }
       const liveLabel = this.store.doc?.nodes[idx]?.label || original;
       ref.labelEl.textContent = liveLabel;
@@ -9732,7 +9740,7 @@ class InspectorPanel {
   }
 
   render({ forceRebuild = false } = {}) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc) return;
 
     this._syncLayoutClasses();
@@ -9790,7 +9798,7 @@ class InspectorPanel {
    * row/column dots, pinned/related classes, and active formula bar.
    */
   _patchScorePair(r, c) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     const model = this.store.model;
     if (!doc || !this._scoresRendered || this._domStale) {
       this._schedulePatch();
@@ -10448,6 +10456,10 @@ class SessionController {
     this.onWhisper = onWhisper || (() => {});
     this.onAfterNew = onAfterNew || (() => {});
     this._saveInFlight = null;
+    this._handle = null;
+    store.subscribe(ev => {
+      if (ev.type === 'load') this._handle = null;
+    });
   }
 
   /**
@@ -10466,7 +10478,9 @@ class SessionController {
     });
     if (choice === 'cancel') return false;
     if (choice === 'ok') {
-      return await this.handleSave({ forceSaveAs: false });
+      const generation = this.store.docGeneration;
+      const saved = await this.handleSave();
+      return saved && generation === this.store.docGeneration && !this.store.dirty;
     }
     return true;
   }
@@ -10524,6 +10538,7 @@ class SessionController {
       if (payload.kind === 'project') {
         const loaded = deserializeDocument(payload.text, payload.name);
         this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
+        this._handle = payload.handle ?? null;
         this.onWhisper(`Opened ${payload.name}`);
         return true;
       }
@@ -10540,7 +10555,6 @@ class SessionController {
         const scaleChoice = await this._resolveScaleForGrid(sheet.rows, payload.name);
         if (scaleChoice.cancelled) return false;
 
-        clearActiveHandle();
         const loaded = createDocumentFromMatrixGrid(sheet.rows, payload.name, 'average', {
           normalize: scaleChoice.normalize,
         });
@@ -10558,7 +10572,6 @@ class SessionController {
       const scaleChoice = await this._resolveScaleForGrid(grid, payload.name);
       if (scaleChoice.cancelled) return false;
 
-      clearActiveHandle();
       const loaded = createDocumentFromMatrixGrid(grid, payload.name, 'average', {
         normalize: scaleChoice.normalize,
       });
@@ -10612,7 +10625,9 @@ class SessionController {
       // Verify text actually parses as a matrix or edge list before prompting
       buildMatrixFromGrid(grid, { normalize: false });
     } catch {
-      // Ignore non-table clipboard text silently
+      if (grid?.length >= 3 && grid[0].length >= 3) {
+        this.onWhisper('Could not paste table. Check that the matrix is square.', { isError: true });
+      }
       return;
     }
 
@@ -10622,7 +10637,6 @@ class SessionController {
     try {
       const scaleChoice = await this._resolveScaleForGrid(grid, 'Pasted Table');
       if (scaleChoice.cancelled) return;
-      clearActiveHandle();
       const pasted = createDocumentFromMatrixGrid(grid, 'Pasted Matrix.csv', 'average', {
         normalize: scaleChoice.normalize,
       });
@@ -10640,11 +10654,11 @@ class SessionController {
   /**
    * Serialized Save / Save As handler (in-flight lock + version guard).
    */
-  async handleSave({ forceSaveAs = false } = {}) {
+  async handleSave({ forceSaveAs = false, suggestedName = this.store.fileName } = {}) {
     if (!this.store.doc) return false;
     if (this._saveInFlight) return this._saveInFlight;
 
-    const op = this._runSave(forceSaveAs);
+    const op = this._runSave(forceSaveAs, suggestedName);
     this._saveInFlight = op;
     try {
       return await op;
@@ -10653,18 +10667,18 @@ class SessionController {
     }
   }
 
-  async _runSave(forceSaveAs) {
+  async _runSave(forceSaveAs, suggestedName) {
     const startingGen = this.store.docGeneration;
 
-    if (supportsInPlaceSaving) {
+    if (detectInPlaceSaving()) {
       try {
         const res = await saveProjectInPlace(
           chosenFileName => {
             if (this.store.docGeneration !== startingGen) return null;
             return this.store.captureSaveSnapshot(chosenFileName);
           },
-          this.store.fileName,
-          { forceSaveAs }
+          suggestedName,
+          forceSaveAs ? null : this._handle
         );
         if (res.mode !== 'saved' || !res.payload) return false;
 
@@ -10676,9 +10690,10 @@ class SessionController {
           this.onWhisper('Document changed before save completed — please save again.', { isError: true });
           return false;
         }
+        this._handle = res.handle;
         if (commit.stillDirty) {
           this.onWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
-          return true;
+          return false;
         }
         this.onWhisper(`Saved ${res.fileName}`);
         return true;
@@ -10728,16 +10743,14 @@ class SessionController {
     const currentCanonical = suggestProjectFilename(this.store.fileName);
     if (nextFileName === currentCanonical && !isUntitledFileName(this.store.fileName)) return;
 
-    if (supportsInPlaceSaving && fromGesture) {
-      suggestSaveName(nextFileName);
-      await this.handleSave({ forceSaveAs: true });
+    if (detectInPlaceSaving() && fromGesture) {
+      await this.handleSave({ forceSaveAs: true, suggestedName: nextFileName });
       return;
     }
 
-    if (supportsInPlaceSaving) {
+    if (detectInPlaceSaving()) {
       // Detach previous file handle so next Cmd+S writes under the newly typed name
-      clearActiveHandle();
-      suggestSaveName(nextFileName);
+      this._handle = null;
       this.store.retargetFileName(nextFileName);
       this.onWhisper(`Renamed to ${nextFileName} — press Save to write to disk`);
     } else {
@@ -10750,7 +10763,7 @@ class SessionController {
     if (!this.store.doc) return;
     const currentStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
     const chosen = await this.dialogs.openName({
-      purpose: supportsInPlaceSaving ? 'rename-in-place' : 'rename-download',
+      purpose: detectInPlaceSaving() ? 'rename-in-place' : 'rename-download',
       initialValue: currentStem,
     });
     if (chosen) {
@@ -10761,7 +10774,6 @@ class SessionController {
   async handleLoadStarter() {
     const ok = await this.confirmUnsavedChanges('load the starter example');
     if (!ok) return;
-    clearActiveHandle();
     const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
     this.store.loadDocument(starterDoc, STARTER_DATASET_NAME, {
       warmStart: true,
@@ -10774,7 +10786,6 @@ class SessionController {
   async handleLoadKitchenDirected() {
     const ok = await this.confirmUnsavedChanges('load Kitchen Staples (Directed)');
     if (!ok) return;
-    clearActiveHandle();
     const kdDoc = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'average');
     this.store.loadDocument(kdDoc, KITCHEN_DIRECTED_NAME, {
       warmStart: true,
@@ -10787,7 +10798,6 @@ class SessionController {
   async handleLoadDirectedSample() {
     const ok = await this.confirmUnsavedChanges('load the Product Studio example');
     if (!ok) return;
-    clearActiveHandle();
     const dirDoc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME, 'average');
     this.store.loadDocument(dirDoc, DIRECTED_SAMPLE_NAME, {
       warmStart: true,
@@ -10800,7 +10810,6 @@ class SessionController {
   async handleLoadSample() {
     const ok = await this.confirmUnsavedChanges('load the Shop example');
     if (!ok) return;
-    clearActiveHandle();
     const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
     this.store.loadDocument(sampleDoc, SAMPLE_DATASET_NAME, {
       warmStart: true,
@@ -10811,7 +10820,6 @@ class SessionController {
   }
 
   startNewNetwork() {
-    clearActiveHandle();
     const blank = createBlankDocument('');
     this.store.loadDocument(blank, 'Untitled', {
       warmStart: true,
@@ -10879,7 +10887,7 @@ class LinkScrubber {
   }
 
   syncHistogram() {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || this._histBars.length === 0) return;
     const { counts, maxCount } = computeEdgeHistogram(doc, SCRUBBER_HIST_BINS, this.store.runtime.visibleMask);
     for (let i = 0; i < this._histBars.length; i++) {
@@ -10891,7 +10899,7 @@ class LinkScrubber {
   }
 
   sync() {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc) return;
     const e = this.els;
     const lo = doc.view.edgeLower;
@@ -10946,7 +10954,7 @@ class LinkScrubber {
     });
 
     e.band.addEventListener('pointerdown', ev => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc) return;
       ev.stopPropagation();
       this._scrub = {
@@ -10960,7 +10968,7 @@ class LinkScrubber {
     });
 
     track.addEventListener('pointerdown', ev => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || this._scrub) return;
       const u = quantizeScrubber(clientXToUnit(ev.clientX));
       const dLo = Math.abs(u - doc.view.edgeLower);
@@ -10976,7 +10984,7 @@ class LinkScrubber {
     });
 
     track.addEventListener('pointermove', ev => {
-      const doc = this.store.doc;
+      const doc = this.store.displayDoc;
       if (!doc || !this._scrub || ev.pointerId !== this._scrub.pointerId) return;
       const u = quantizeScrubber(clientXToUnit(ev.clientX));
       if (this._scrub.mode === 'low') {
@@ -11003,7 +11011,7 @@ class LinkScrubber {
       handle.setAttribute('aria-valuemin', '0');
       handle.setAttribute('aria-valuemax', '1');
       handle.addEventListener('keydown', ev => {
-        const doc = this.store.doc;
+        const doc = this.store.displayDoc;
         if (!doc) return;
         const step = ev.shiftKey ? 0.1 : 0.02;
         let delta = 0;
@@ -11077,7 +11085,7 @@ class NodePopover {
 
   sync() {
     const idx = this.store.runtime.popoverNodeIndex;
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || idx < 0 || idx >= doc.nodes.length) return;
     const node = doc.nodes[idx];
     if (document.activeElement !== this.els.name) {
@@ -11093,19 +11101,19 @@ class NodePopover {
 
   _commitOrRevertName(commit) {
     const idx = this.store.runtime.popoverNodeIndex;
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || idx < 0 || idx >= doc.nodes.length || this._committed) return;
     this._committed = true;
     const candidate = this.els.name.value.trim().slice(0, 64);
     if (commit && candidate && candidate !== this._originalLabel) {
       this.store.renameItem(idx, candidate, { commit: true });
-    } else if (!commit && this._originalLabel) {
-      this.store.renameItem(idx, this._originalLabel, { commit: false });
+    } else {
+      this.store.cancelPreview();
     }
   }
 
   open(idx, sx, sy) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || idx < 0 || idx >= doc.nodes.length) return;
     if (this.store.runtime.popoverNodeIndex !== -1 && this.store.runtime.popoverNodeIndex !== idx) {
       this._commitOrRevertName(true);
@@ -11236,17 +11244,8 @@ class EdgePopover {
     return Boolean(this.els.root && !this.els.root.classList.contains('hidden'));
   }
 
-  _hasChanged(ab, ba, label) {
-    if (!this._original) return false;
-    return (
-      Math.abs(ab - this._original.ab) > 1e-4 ||
-      Math.abs(ba - this._original.ba) > 1e-4 ||
-      label !== this._original.label
-    );
-  }
-
   _readCurrentState() {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || this._leftIdx < 0 || this._rightIdx < 0) return null;
     return {
       ab: getDirectedEdgeScore(doc, this._leftIdx, this._rightIdx),
@@ -11257,7 +11256,7 @@ class EdgePopover {
 
   sync() {
     if (!this.els.root) return;
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     const pe = this.store.runtime.popoverEdge;
     if (!doc || !pe || this._leftIdx < 0 || this._rightIdx < 0) return;
     if (this._leftIdx >= doc.nodes.length || this._rightIdx >= doc.nodes.length) return;
@@ -11321,39 +11320,26 @@ class EdgePopover {
   }
 
   _commitOrRevert(commit) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!doc || this._leftIdx < 0 || this._rightIdx < 0 || this._committed || !this._original) return;
     this._committed = true;
 
-    if (!commit) {
-      this.store.setEdgePair(
-        this._leftIdx,
-        this._rightIdx,
-        { ab: this._original.ab, ba: this._original.ba, label: this._original.label },
-        { commit: false }
-      );
-      return;
+    const patch = {};
+    if (commit) {
+      const current = this._readCurrentState();
+      for (const key of ['ab', 'ba', 'label']) {
+        if (current[key] !== this._original[key]) patch[key] = current[key];
+      }
     }
-
-    const cur = this._readCurrentState();
-    const labelText = this.els.label.value.replace(/\s+/g, ' ').trim().slice(0, 96);
-    const parsedAb = parseEdgePopoverScore(this.els.abInput.value);
-    const parsedBa = parseEdgePopoverScore(this.els.baInput.value);
-    const nextAb = parsedAb !== null ? parsedAb : (cur ? cur.ab : this._original.ab);
-    const nextBa = parsedBa !== null ? parsedBa : (cur ? cur.ba : this._original.ba);
-
-    if (this._hasChanged(nextAb, nextBa, labelText)) {
-      this.store.setEdgePair(
-        this._leftIdx,
-        this._rightIdx,
-        { ab: nextAb, ba: nextBa, label: labelText },
-        { commit: true }
-      );
+    if (Object.keys(patch).length) {
+      this.store.setEdgePair(this._leftIdx, this._rightIdx, patch);
+    } else {
+      this.store.cancelPreview();
     }
   }
 
   open(i, j, sx, sy) {
-    const doc = this.store.doc;
+    const doc = this.store.displayDoc;
     if (!this.els.root || !doc || i === j || i < 0 || j < 0 || i >= doc.nodes.length || j >= doc.nodes.length) return;
 
     const pe = this.store.runtime.popoverEdge;
@@ -11674,6 +11660,11 @@ class ChromeController {
     ];
     this._buildFiltersMenu();
     this._syncPlatformLabels();
+    document.addEventListener('pointerdown', ev => {
+      if (ev.target.closest('.node-popover, .edge-popover')) return;
+      if (this.popover.isOpen()) this.popover.close();
+      if (this.edgePopover.isOpen()) this.edgePopover.close();
+    }, true);
     this._bindToolbar();
     this._bindInlineTopRename();
     this._bindFileDropAndPaste();
@@ -11694,7 +11685,7 @@ class ChromeController {
     const kbdMod = apple ? 'Cmd+' : 'Ctrl+';
     const kbdShift = apple ? '⇧+' : 'Shift+';
 
-    e.fileSaveLabel.textContent = supportsInPlaceSaving ? 'Save' : 'Save (Download)';
+    e.fileSaveLabel.textContent = detectInPlaceSaving() ? 'Save' : 'Save (Download)';
 
     const menuHints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
     for (const el of menuHints) {
@@ -12385,6 +12376,8 @@ class ChromeController {
 
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
         ev.preventDefault();
+        this.dismissPopups();
+        document.activeElement?.blur?.();
         this.session.handleSave({ forceSaveAs: ev.shiftKey });
         return;
       }
@@ -14037,6 +14030,7 @@ function bootApp() {
   }
 
   store.subscribe(ev => {
+    if (ev.detail?.commit === false) return;
     const isLayoutRuntime = ev.type === 'runtime' && (ev.detail?.moved || ev.detail?.action === 'shake');
     if (
       ev.type === 'load' ||

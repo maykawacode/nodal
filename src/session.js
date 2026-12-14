@@ -10,12 +10,10 @@ import {
   deserializeDocument,
 } from './document.js';
 import {
-  supportsInPlaceSaving,
+  detectInPlaceSaving,
   openLocalFile,
   saveProjectInPlace,
   downloadProjectFile,
-  clearActiveHandle,
-  suggestSaveName,
   suggestProjectFilename,
   displayFileStem,
   isUntitledFileName,
@@ -46,6 +44,10 @@ export class SessionController {
     this.onWhisper = onWhisper || (() => {});
     this.onAfterNew = onAfterNew || (() => {});
     this._saveInFlight = null;
+    this._handle = null;
+    store.subscribe(ev => {
+      if (ev.type === 'load') this._handle = null;
+    });
   }
 
   /**
@@ -64,7 +66,9 @@ export class SessionController {
     });
     if (choice === 'cancel') return false;
     if (choice === 'ok') {
-      return await this.handleSave({ forceSaveAs: false });
+      const generation = this.store.docGeneration;
+      const saved = await this.handleSave();
+      return saved && generation === this.store.docGeneration && !this.store.dirty;
     }
     return true;
   }
@@ -122,6 +126,7 @@ export class SessionController {
       if (payload.kind === 'project') {
         const loaded = deserializeDocument(payload.text, payload.name);
         this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
+        this._handle = payload.handle ?? null;
         this.onWhisper(`Opened ${payload.name}`);
         return true;
       }
@@ -138,7 +143,6 @@ export class SessionController {
         const scaleChoice = await this._resolveScaleForGrid(sheet.rows, payload.name);
         if (scaleChoice.cancelled) return false;
 
-        clearActiveHandle();
         const loaded = createDocumentFromMatrixGrid(sheet.rows, payload.name, 'average', {
           normalize: scaleChoice.normalize,
         });
@@ -156,7 +160,6 @@ export class SessionController {
       const scaleChoice = await this._resolveScaleForGrid(grid, payload.name);
       if (scaleChoice.cancelled) return false;
 
-      clearActiveHandle();
       const loaded = createDocumentFromMatrixGrid(grid, payload.name, 'average', {
         normalize: scaleChoice.normalize,
       });
@@ -210,7 +213,9 @@ export class SessionController {
       // Verify text actually parses as a matrix or edge list before prompting
       buildMatrixFromGrid(grid, { normalize: false });
     } catch {
-      // Ignore non-table clipboard text silently
+      if (grid?.length >= 3 && grid[0].length >= 3) {
+        this.onWhisper('Could not paste table. Check that the matrix is square.', { isError: true });
+      }
       return;
     }
 
@@ -220,7 +225,6 @@ export class SessionController {
     try {
       const scaleChoice = await this._resolveScaleForGrid(grid, 'Pasted Table');
       if (scaleChoice.cancelled) return;
-      clearActiveHandle();
       const pasted = createDocumentFromMatrixGrid(grid, 'Pasted Matrix.csv', 'average', {
         normalize: scaleChoice.normalize,
       });
@@ -238,11 +242,11 @@ export class SessionController {
   /**
    * Serialized Save / Save As handler (in-flight lock + version guard).
    */
-  async handleSave({ forceSaveAs = false } = {}) {
+  async handleSave({ forceSaveAs = false, suggestedName = this.store.fileName } = {}) {
     if (!this.store.doc) return false;
     if (this._saveInFlight) return this._saveInFlight;
 
-    const op = this._runSave(forceSaveAs);
+    const op = this._runSave(forceSaveAs, suggestedName);
     this._saveInFlight = op;
     try {
       return await op;
@@ -251,18 +255,18 @@ export class SessionController {
     }
   }
 
-  async _runSave(forceSaveAs) {
+  async _runSave(forceSaveAs, suggestedName) {
     const startingGen = this.store.docGeneration;
 
-    if (supportsInPlaceSaving) {
+    if (detectInPlaceSaving()) {
       try {
         const res = await saveProjectInPlace(
           chosenFileName => {
             if (this.store.docGeneration !== startingGen) return null;
             return this.store.captureSaveSnapshot(chosenFileName);
           },
-          this.store.fileName,
-          { forceSaveAs }
+          suggestedName,
+          forceSaveAs ? null : this._handle
         );
         if (res.mode !== 'saved' || !res.payload) return false;
 
@@ -274,9 +278,10 @@ export class SessionController {
           this.onWhisper('Document changed before save completed — please save again.', { isError: true });
           return false;
         }
+        this._handle = res.handle;
         if (commit.stillDirty) {
           this.onWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
-          return true;
+          return false;
         }
         this.onWhisper(`Saved ${res.fileName}`);
         return true;
@@ -326,16 +331,14 @@ export class SessionController {
     const currentCanonical = suggestProjectFilename(this.store.fileName);
     if (nextFileName === currentCanonical && !isUntitledFileName(this.store.fileName)) return;
 
-    if (supportsInPlaceSaving && fromGesture) {
-      suggestSaveName(nextFileName);
-      await this.handleSave({ forceSaveAs: true });
+    if (detectInPlaceSaving() && fromGesture) {
+      await this.handleSave({ forceSaveAs: true, suggestedName: nextFileName });
       return;
     }
 
-    if (supportsInPlaceSaving) {
+    if (detectInPlaceSaving()) {
       // Detach previous file handle so next Cmd+S writes under the newly typed name
-      clearActiveHandle();
-      suggestSaveName(nextFileName);
+      this._handle = null;
       this.store.retargetFileName(nextFileName);
       this.onWhisper(`Renamed to ${nextFileName} — press Save to write to disk`);
     } else {
@@ -348,7 +351,7 @@ export class SessionController {
     if (!this.store.doc) return;
     const currentStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
     const chosen = await this.dialogs.openName({
-      purpose: supportsInPlaceSaving ? 'rename-in-place' : 'rename-download',
+      purpose: detectInPlaceSaving() ? 'rename-in-place' : 'rename-download',
       initialValue: currentStem,
     });
     if (chosen) {
@@ -359,7 +362,6 @@ export class SessionController {
   async handleLoadStarter() {
     const ok = await this.confirmUnsavedChanges('load the starter example');
     if (!ok) return;
-    clearActiveHandle();
     const starterDoc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME, 'average');
     this.store.loadDocument(starterDoc, STARTER_DATASET_NAME, {
       warmStart: true,
@@ -372,7 +374,6 @@ export class SessionController {
   async handleLoadKitchenDirected() {
     const ok = await this.confirmUnsavedChanges('load Kitchen Staples (Directed)');
     if (!ok) return;
-    clearActiveHandle();
     const kdDoc = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'average');
     this.store.loadDocument(kdDoc, KITCHEN_DIRECTED_NAME, {
       warmStart: true,
@@ -385,7 +386,6 @@ export class SessionController {
   async handleLoadDirectedSample() {
     const ok = await this.confirmUnsavedChanges('load the Product Studio example');
     if (!ok) return;
-    clearActiveHandle();
     const dirDoc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME, 'average');
     this.store.loadDocument(dirDoc, DIRECTED_SAMPLE_NAME, {
       warmStart: true,
@@ -398,7 +398,6 @@ export class SessionController {
   async handleLoadSample() {
     const ok = await this.confirmUnsavedChanges('load the Shop example');
     if (!ok) return;
-    clearActiveHandle();
     const sampleDoc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
     this.store.loadDocument(sampleDoc, SAMPLE_DATASET_NAME, {
       warmStart: true,
@@ -409,7 +408,6 @@ export class SessionController {
   }
 
   startNewNetwork() {
-    clearActiveHandle();
     const blank = createBlankDocument('');
     this.store.loadDocument(blank, 'Untitled', {
       warmStart: true,

@@ -324,12 +324,14 @@ export function applySymmetryMode(doc, symmetryMode) {
  * Pass { pretty: false, includeTimestamp: false } for deterministic, compact undo history entries.
  */
 export function serializeDocument(doc, { pretty = true, includeTimestamp = true } = {}) {
-  const active = doc.activeEdges || doc.edges.filter(e => e.score > 0 || e.ab > 0 || e.ba > 0);
+  const active = doc.hasEdgeLabels || !doc.activeEdges
+    ? doc.edges.filter(e => e.score > 0 || e.ab > 0 || e.ba > 0 || e.label)
+    : doc.activeEdges;
   const serializedEdges = active.map(e => {
     const ab = Number.isFinite(e.ab) ? e.ab : e.score;
     const ba = Number.isFinite(e.ba) ? e.ba : e.score;
     const label = typeof e.label === 'string' ? e.label : '';
-    const isExtended = Math.abs(ab - ba) > 1e-4 || Boolean(label);
+    const isExtended = ab !== ba || Boolean(label);
     if (!isExtended) {
       return [e.i, e.j, Number(e.score.toFixed(6))];
     }
@@ -725,7 +727,7 @@ export function setDirectedEdge(
     }
   }
 
-  if (mirror) {
+  if (mirror && (score !== undefined || (edge.ab === 0 && edge.ba === 0))) {
     edge.ab = nextScore;
     edge.ba = nextScore;
   } else if (isForward) {
