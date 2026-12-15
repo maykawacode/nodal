@@ -8,7 +8,7 @@ export const APP_CONFIG = {
   // Open still accepts legacy .nodal.json and .json files seamlessly.
   fileExtension: '.nodal',
   fileDescription: 'Nodal Project',
-  schemaVersion: 1,
+  schemaVersion: 2,
   storageKeyPrefix: 'nodal',
   maxInlineEditorItems: 30,
 };

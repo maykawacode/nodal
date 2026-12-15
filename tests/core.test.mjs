@@ -823,9 +823,11 @@ test('WorkspaceStore guards mid-save edits, document replacement, and side-effec
   const blank = createBlankDocument('Test', ['A', 'B', 'C']);
   store.loadDocument(blank, 'Untitled', { warmStart: true, isDirty: true });
 
-  // 1. captureSaveSnapshot embeds chosen filename in JSON without mutating live store until committed
+  // 1. captureSaveSnapshot returns chosen filename & valid v2 JSON without mutating live store until committed
   const snap = store.captureSaveSnapshot('Study One.nodal');
-  assert.equal(JSON.parse(snap.json).sourceFileName, 'Study One.nodal');
+  assert.equal(snap.fileName, 'Study One.nodal');
+  assert.equal(JSON.parse(snap.json).v, 2);
+  assert.equal('sourceFileName' in JSON.parse(snap.json), false, 'v2 format leaves filename to OS instead of embedding stale names');
   assert.equal(store.fileName, 'Untitled');
 
   // 2. Normal Save As commit updates active filename, doc.sourceFileName, and clears dirty
@@ -1622,7 +1624,7 @@ test('only a successful project open or save binds a writable file', async t => 
     name: f.name,
     getFile: async () => f,
     createWritable: async () => ({
-      write: async json => writes.push([f.name, JSON.parse(json).title]),
+      write: async json => writes.push([f.name, JSON.parse(json).meta?.title]),
       close: async () => {},
     }),
   });
@@ -1662,12 +1664,12 @@ test('preview is visible but excluded from snapshots, recovery and settled undo'
   store.loadDocument(createBlankDocument(), 'A.nodal');
   store.setEdgePair(0, 1, { ab: 0.8, label: 'draft' }, { commit: false });
   assert.equal(getDirectedEdgeLabel(store.displayDoc, 0, 1), 'draft');
-  assert.deepEqual(JSON.parse(store.captureSaveSnapshot().json).edges, []);
+  assert.deepEqual(JSON.parse(store.captureSaveSnapshot().json).edges.rows, []);
   while (!store.physics.isSleeping()) store.physics.step();
   store.onPhysicsSettled();
   store.cancelPreview();
   store.renameItem(0, 'draft', { commit: false });
-  assert.equal(JSON.parse(store.serializeCurrent()).nodes[0].label, 'Item 1');
+  assert.equal(JSON.parse(store.serializeCurrent()).nodes.rows[0][1], 'Item 1');
   store.cancelPreview();
   store.setItemPinned(0, true);
   store.undo();
@@ -1830,4 +1832,218 @@ test('a settled Spotlight tour sleeps between steps and cancels its timer', t =>
   assert.ok(ctrl._spotlightTimer);
   ctrl.clearSpotlight();
   assert.equal(ctrl._spotlightTimer, null);
+});
+
+test('.nodal v2 codec uses compact columnar tables, directed rows with string IDs, tags, custom attrs, and lossless dual-direction metadata', () => {
+  const doc = createBlankDocument('Studio Study', ['Garlic', 'Olive Oil', 'Onion', 'Salt']);
+  doc.mode = '2-mode';
+  doc.symmetryMode = 'max';
+  doc.meta = { author: 'Matt', studyId: 'S-12' };
+  doc.sets = { a: { label: 'Aromatics' }, b: { label: 'Fats & Seasoning' } };
+  doc.collections = [{ id: 'c1', label: 'Base', color: '#F29C5E' }];
+
+  doc.nodes[0].x = 12.345;
+  doc.nodes[0].y = -8.256;
+  doc.nodes[0].locked = true;
+  setNodeColor(doc, 0, '#F29C5E');
+  doc.nodes[0].set = 'a';
+  doc.nodes[0].tags = ['allium', 'base', 'allium']; // duplicate trimmed on save
+  doc.nodes[0].attrs = { phase: 'prep', notes: 'minced' };
+
+  doc.nodes[1].x = -40;
+  doc.nodes[1].y = 18.5;
+  doc.nodes[1].set = 'b';
+
+  // Symmetric pair (0 — 1): 1 undirected row
+  setEdgeScore(doc, 0, 1, 0.8);
+  const e01 = getEdgePair(doc, 0, 1);
+  e01.label = 'blooms in';
+  e01.tags = ['heat', 'base'];
+  e01.attrs = { confidence: 0.95 };
+
+  // One-way directed pair (2 → 0): 1 directed row (reverse of i<j)
+  setDirectedEdge(doc, 2, 0, { score: 0.7, label: 'sweetens' });
+
+  // Asymmetric two-way pair (0 ↔ 3): 2 directed rows with dominant label
+  setDirectedEdge(doc, 0, 3, { score: 0.9, label: 'balances' });
+  setDirectedEdge(doc, 3, 0, { score: 0.25 });
+
+  // Inactive pair (1 — 3) carrying tags/attrs only
+  const e13 = getEdgePair(doc, 1, 3);
+  e13.tags = ['noted'];
+  e13.attrs = { source: 'interview-3' };
+
+  doc.view.twilight = true;
+  doc.view.edgeLower = 0.2;
+  doc.view.filters.directedLinks = true;
+  doc.view.zoom = 1.35;
+  doc.view.xpan = 14;
+  doc.view.ypan = -9;
+
+  const jsonText = serializeDocument(doc, { pretty: true, includeTimestamp: false });
+  const parsed = JSON.parse(jsonText);
+
+  assert.equal(parsed.format, 'nodal');
+  assert.equal(parsed.v, 2);
+  assert.equal(parsed.savedAt, undefined);
+  assert.equal('sourceFileName' in parsed, false);
+  assert.equal(parsed.meta.title, 'Studio Study');
+  assert.equal(parsed.meta.mode, '2-mode');
+  assert.equal(parsed.meta.symmetry, 'max');
+  assert.equal(parsed.meta.author, 'Matt');
+  assert.deepEqual(parsed.sets, doc.sets);
+  assert.deepEqual(parsed.collections, doc.collections);
+
+  // Compact columnar nodes: trailing nulls trimmed on sparse rows
+  assert.deepEqual(parsed.nodes.cols, ['id', 'label', 'x', 'y', 'pin', 'color', 'set', 'tags', 'notes', 'phase']);
+  assert.equal(parsed.nodes.rows[0][0], 'n0');
+  assert.equal(parsed.nodes.rows[0][2], 12.35);
+  assert.equal(parsed.nodes.rows[0][3], -8.26);
+  assert.deepEqual(parsed.nodes.rows[0][7], ['allium', 'base']);
+  assert.equal(parsed.nodes.rows[3].length, 4, 'unattributed node row trims all trailing nulls');
+
+  // Directed edge rows using string node IDs:
+  // (0-1 sym = 1 row) + (2->0 one-way = 1 row) + (0<->3 asym = 2 rows) + (1-3 tagged inactive = 1 row) = 5 rows
+  assert.equal(parsed.edges.rows.length, 5);
+  assert.equal(typeof parsed.edges.rows[0][0], 'string');
+  assert.equal(typeof parsed.edges.rows[0][1], 'string');
+  const dirCol = parsed.edges.cols.indexOf('dir');
+  const lblCol = parsed.edges.cols.indexOf('label');
+  const row01 = parsed.edges.rows.find(r => r[0] === 'n0' && r[1] === 'n1');
+  assert.equal(row01[dirCol], 0, 'symmetric pair writes single dir=0 row');
+  const row20 = parsed.edges.rows.find(r => r[0] === 'n2' && r[1] === 'n0');
+  assert.equal(row20[dirCol], 1, 'reverse one-way pair writes directed row from n2 -> n0');
+  assert.equal(row20[lblCol], 'sweetens');
+  const row03 = parsed.edges.rows.find(r => r[0] === 'n0' && r[1] === 'n3');
+  const row30 = parsed.edges.rows.find(r => r[0] === 'n3' && r[1] === 'n0');
+  assert.equal(row03[2], 0.9);
+  assert.equal(row03[lblCol], 'balances', 'dominant direction carries pair label');
+  assert.equal(row30[2], 0.25);
+
+  // Compact view diff: only non-defaults serialized
+  assert.deepEqual(parsed.view.camera, { zoom: 1.35, x: 14, y: -9 });
+  assert.deepEqual(parsed.view.range, [0.2, 1]);
+  assert.deepEqual(parsed.view.filters, ['directedLinks']);
+  assert.deepEqual(parsed.view.overrides, { twilight: true });
+
+  // Round-trip back into a full document
+  const restored = deserializeDocument(jsonText, 'Studio Study.nodal');
+  assert.equal(restored.title, 'Studio Study');
+  assert.equal(restored.mode, '2-mode');
+  assert.equal(restored.symmetryMode, 'max');
+  assert.deepEqual(restored.meta, { author: 'Matt', studyId: 'S-12' });
+  assert.deepEqual(restored.sets, doc.sets);
+  assert.deepEqual(restored.collections, doc.collections);
+  assert.deepEqual(restored.nodes[0].tags, ['allium', 'base']);
+  assert.deepEqual(restored.nodes[0].attrs, { notes: 'minced', phase: 'prep' });
+  assert.equal(restored.nodes[0].set, 'a');
+  assert.equal(getDirectedEdgeScore(restored, 0, 1), 0.8);
+  assert.equal(getDirectedEdgeScore(restored, 1, 0), 0.8);
+  assert.deepEqual(getEdgePair(restored, 0, 1).tags, ['heat', 'base']);
+  assert.deepEqual(getEdgePair(restored, 0, 1).attrs, { confidence: 0.95 });
+  assert.equal(getDirectedEdgeScore(restored, 2, 0), 0.7);
+  assert.equal(getDirectedEdgeScore(restored, 0, 2), 0);
+  assert.equal(getDirectedEdgeLabel(restored, 2, 0), 'sweetens');
+  assert.equal(getDirectedEdgeScore(restored, 0, 3), 0.9);
+  assert.equal(getDirectedEdgeScore(restored, 3, 0), 0.25);
+  assert.equal(getEdgeScore(restored, 0, 3), 0.9, 'symmetryMode=max respected on reload');
+  assert.deepEqual(getEdgePair(restored, 1, 3).tags, ['noted']);
+  assert.deepEqual(getEdgePair(restored, 1, 3).attrs, { source: 'interview-3' });
+  assert.equal(restored.view.twilight, true);
+  assert.equal(restored.view.edgeLower, 0.2);
+  assert.equal(restored.view.filters.directedLinks, true);
+  assert.equal(restored.view.zoom, 1.35);
+
+  // Reordering rows in nodes.rows preserves all edge bindings thanks to string node IDs
+  const reordered = structuredClone(parsed);
+  reordered.nodes.rows.reverse();
+  const fromReordered = deserializeDocument(JSON.stringify(reordered), 'reordered.nodal');
+  const idxGarlic = fromReordered.nodes.findIndex(nd => nd.id === 'n0');
+  const idxOnion = fromReordered.nodes.findIndex(nd => nd.id === 'n2');
+  assert.equal(idxGarlic, 3);
+  assert.equal(idxOnion, 1);
+  assert.equal(getDirectedEdgeScore(fromReordered, idxOnion, idxGarlic), 0.7);
+  assert.equal(getDirectedEdgeLabel(fromReordered, idxOnion, idxGarlic), 'sweetens');
+
+  // Dual per-direction labels/attrs survive round-trip AND addNode/removeNode without data loss
+  const dualJson = JSON.stringify({
+    format: 'nodal',
+    v: 2,
+    nodes: { cols: ['label', 'id'], rows: [['Alpha', 'a'], ['Beta', 'b'], ['Gamma', 'g']] },
+    edges: {
+      cols: ['label', 'w', 'dir', 'to', 'from', 'note'],
+      rows: [
+        ['funds', 0.9, 1, 'b', 'a', 'grant'],
+        ['reports to', 0.3, 1, 'a', 'b', 'quarterly'],
+        ['self-ignored', 1, 1, 'a', 'a'],
+        ['missing-ignored', 1, 1, 'zzz', 'a'],
+      ],
+    },
+  });
+  const dualDoc = deserializeDocument(dualJson, 'dual.nodal');
+  assert.equal(getDirectedEdgeLabel(dualDoc, 0, 1), 'funds', 'stronger direction supplies primary pair label');
+  assert.equal(getEdgePair(dualDoc, 0, 1).dirMeta.ab.label, 'funds');
+  assert.equal(getEdgePair(dualDoc, 0, 1).dirMeta.ba.label, 'reports to');
+
+  // addNode and removeNode preserve tags, attrs, and dirMeta on surviving edges
+  addNode(dualDoc, 'Delta');
+  removeNode(dualDoc, 2); // remove Gamma
+  const dualRoundTrip = JSON.parse(serializeDocument(dualDoc, { pretty: false, includeTimestamp: false }));
+  assert.equal(dualRoundTrip.edges.rows.length, 2, 'both distinct directed rows survive add/remove & re-save');
+  const resavedDual = deserializeDocument(JSON.stringify(dualRoundTrip), 'dual2.nodal');
+  assert.equal(resavedDual.edges[0].dirMeta.ab.label, 'funds');
+  assert.equal(resavedDual.edges[0].dirMeta.ba.label, 'reports to');
+  assert.equal(resavedDual.edges[0].dirMeta.ab.attrs.note, 'grant');
+  assert.equal(resavedDual.edges[0].dirMeta.ba.attrs.note, 'quarterly');
+});
+
+test('.nodal codec migrates legacy v1 files seamlessly and rejects newer unsupported versions', () => {
+  const legacyV1 = JSON.stringify({
+    schemaVersion: 1,
+    app: 'Nodal',
+    title: 'Legacy Map',
+    sourceFileName: 'Legacy.nodal.json',
+    symmetryMode: 'average',
+    isAsymmetric: true,
+    nodes: [
+      { id: 'n0', label: 'Alpha', x: 10, y: 20, locked: true, customColor: '#66C2B2' },
+      { id: 'n1', label: 'Beta', x: -10, y: -20, locked: false },
+      { id: 'n2', label: 'Gamma', x: 50, y: 0, locked: false },
+    ],
+    edges: [
+      [0, 1, 0.8],
+      [1, 2, 0.5, { ab: 0.8, ba: 0.2, label: 'feeds' }],
+    ],
+    view: {
+      edgeLower: 0.1,
+      edgeUpper: 0.9,
+      pinnedOnly: true,
+      commonOnly: true,
+      twilight: true,
+    },
+  });
+
+  const migrated = deserializeDocument(legacyV1, 'Legacy.nodal.json');
+  assert.equal(migrated.schemaVersion, 2);
+  assert.equal(migrated.title, 'Legacy Map');
+  assert.equal(migrated.nodes[0].locked, true);
+  assert.equal(migrated.nodes[0].customColor, '#66C2B2');
+  assert.equal(getEdgeScore(migrated, 0, 1), 0.8);
+  assert.equal(getDirectedEdgeScore(migrated, 1, 2), 0.8);
+  assert.equal(getDirectedEdgeScore(migrated, 2, 1), 0.2);
+  assert.equal(getDirectedEdgeLabel(migrated, 1, 2), 'feeds');
+  assert.equal(migrated.view.pinnedOnly, true);
+  assert.equal(migrated.view.filters.pinnedNodes, true);
+  assert.equal('commonOnly' in migrated.view, false);
+
+  // Re-saving upgrades cleanly to v2
+  const upgraded = JSON.parse(serializeDocument(migrated));
+  assert.equal(upgraded.format, 'nodal');
+  assert.equal(upgraded.v, 2);
+
+  // Newer format version throws a clear error
+  assert.throws(
+    () => deserializeDocument(JSON.stringify({ format: 'nodal', v: 99, nodes: { cols: ['id'], rows: [['a'], ['b']] } })),
+    /newer than this version of Nodal/i
+  );
 });

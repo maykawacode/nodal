@@ -273,10 +273,7 @@ export class WorkspaceStore {
    */
   captureSaveSnapshot(overrideFileName = null) {
     if (!this.doc) return null;
-    const prevSource = this.doc.sourceFileName;
-    if (overrideFileName) this.doc.sourceFileName = overrideFileName;
     const json = this.serializeCurrent();
-    this.doc.sourceFileName = prevSource;
     return {
       json,
       generation: this.docGeneration,

@@ -49,6 +49,7 @@ export function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryM
     schemaVersion: APP_CONFIG.schemaVersion,
     title: parsed.title,
     sourceFileName,
+    mode: '1-mode',
     symmetryMode,
     isAsymmetric: parsed.isAsymmetric,
     importMeta: {
@@ -130,6 +131,7 @@ export function createBlankDocument(title = '', initialLabels = ['Item 1', 'Item
     schemaVersion: APP_CONFIG.schemaVersion,
     title: String(title || '').trim(),
     sourceFileName: 'Untitled',
+    mode: '1-mode',
     symmetryMode: 'average',
     isAsymmetric: false,
     nodes,
@@ -227,7 +229,18 @@ export function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
   const oldBA = edge.ba;
   if (ab !== undefined) edge[i < j ? 'ab' : 'ba'] = clampEdgeScore(ab);
   if (ba !== undefined) edge[i < j ? 'ba' : 'ab'] = clampEdgeScore(ba);
-  if (label !== undefined) edge.label = cleanEdgeLabel(label);
+  if (label !== undefined) {
+    edge.label = cleanEdgeLabel(label);
+    if (edge.dirMeta) {
+      const domKey = edge.ab >= edge.ba ? 'ab' : 'ba';
+      if (edge.dirMeta[domKey]) {
+        edge.dirMeta[domKey] = { ...edge.dirMeta[domKey], label: edge.label };
+      }
+    }
+  }
+  if (edge.ab === 0 && edge.ba === 0 && !edge.label && edge.dirMeta) {
+    delete edge.dirMeta;
+  }
 
   if (oldAB !== edge.ab || oldBA !== edge.ba) {
     edge.score = resolvePairScore(edge.ab, edge.ba, doc.symmetryMode);
@@ -237,6 +250,27 @@ export function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
     doc.hasEdgeLabels = Boolean(edge.label) || doc.edges.some(e => e.label);
   }
   return edge;
+}
+
+function cloneEdgeForPair(prev, i, j) {
+  if (!prev) return { i, j, score: 0, ab: 0, ba: 0, label: '' };
+  const next = {
+    i,
+    j,
+    score: prev.score,
+    ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
+    ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
+    label: prev.label || '',
+  };
+  if (Array.isArray(prev.tags) && prev.tags.length > 0) next.tags = prev.tags.slice();
+  if (prev.attrs && typeof prev.attrs === 'object') next.attrs = { ...prev.attrs };
+  if (prev.dirMeta && typeof prev.dirMeta === 'object') {
+    next.dirMeta = {
+      ...(prev.dirMeta.ab ? { ab: { ...prev.dirMeta.ab, ...(prev.dirMeta.ab.tags ? { tags: prev.dirMeta.ab.tags.slice() } : {}), ...(prev.dirMeta.ab.attrs ? { attrs: { ...prev.dirMeta.ab.attrs } } : {}) } } : {}),
+      ...(prev.dirMeta.ba ? { ba: { ...prev.dirMeta.ba, ...(prev.dirMeta.ba.tags ? { tags: prev.dirMeta.ba.tags.slice() } : {}), ...(prev.dirMeta.ba.attrs ? { attrs: { ...prev.dirMeta.ba.attrs } } : {}) } } : {}),
+    };
+  }
+  return next;
 }
 
 /**
@@ -291,16 +325,7 @@ export function addNode(doc, label, position = null) {
   for (let i = 0; i < nextN - 1; i++) {
     for (let j = i + 1; j < nextN; j++) {
       const prev = j < prevN ? edgeMap.get(i * prevN + j) : null;
-      edges.push(prev
-        ? {
-            i,
-            j,
-            score: prev.score,
-            ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
-            ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
-            label: prev.label || '',
-          }
-        : { i, j, score: 0, ab: 0, ba: 0, label: '' });
+      edges.push(cloneEdgeForPair(prev, i, j));
     }
   }
 
@@ -343,16 +368,7 @@ export function removeNode(doc, index) {
     for (let j = i + 1; j < nextN; j++) {
       const oldJ = keptOldIndices[j];
       const prev = edgeMap.get(oldI * prevN + oldJ);
-      edges.push(prev
-        ? {
-            i,
-            j,
-            score: prev.score,
-            ab: Number.isFinite(prev.ab) ? prev.ab : prev.score,
-            ba: Number.isFinite(prev.ba) ? prev.ba : prev.score,
-            label: prev.label || '',
-          }
-        : { i, j, score: 0, ab: 0, ba: 0, label: '' });
+      edges.push(cloneEdgeForPair(prev, i, j));
     }
   }
 
