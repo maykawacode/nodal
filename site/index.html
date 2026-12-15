@@ -4,224 +4,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Same spirit as the app's CSP: nothing loads from another host. -->
   <meta http-equiv="Content-Security-Policy"
     content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>Nodal — See what belongs together</title>
+  <title>Nodal</title>
   <meta name="description"
-    content="A free tool for exploring how a set of items relates. Score pairwise connections or paste a table from a spreadsheet and pull clusters apart by hand. Runs locally in your browser.">
+    content="Nodal turns a simple table of relationships into a live network you can work with directly. Runs in your browser.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Nodal">
+  <meta property="og:description"
+    content="Nodal turns a simple table of relationships into a live network you can work with directly. Runs in your browser.">
   <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
 </head>
 
 <body>
   <main>
     <header class="masthead">
       <div class="brand-group">
-        <a class="wordmark" href="index.html">Nodal<span class="wordmark-dot" aria-hidden="true"></span></a>
+        <a class="wordmark" href="index.html">Nodal</a>
+        <!-- The Pages workflow replaces this with the release tag it publishes. -->
         <p class="version">v0.2.0</p>
       </div>
-      <nav class="site-nav" aria-label="Primary">
-        <a class="current" href="index.html">Overview</a>
-        <a href="backstory.html">Backstory</a>
-        <a class="nav-cta" href="app/">Open Nodal →</a>
-      </nav>
     </header>
 
     <section class="hero">
       <div>
-        <p class="eyebrow">For complex systems, ideas, and hidden clusters</p>
-        <h1>See what belongs together. Pull it apart by&nbsp;hand.</h1>
-        <p class="sub">A free tool for exploring how a set of items relates. Score how strongly pairs connect — or paste
-          a table from a spreadsheet — and watch clusters emerge through live spring physics.</p>
-        <p class="sub">Start with five items in the built-in matrix or bring a table of two hundred. Everything runs
-          locally in your browser.</p>
+        <h1>Explore how a set of items&nbsp;relates.</h1>
+        <p class="sub">Nodal turns a simple table of relationships into a live network you can work with directly. Score
+          pairs in the built-in table or drop in a spreadsheet, then pin, filter, and stretch the map by hand to look
+          at your set from different angles.</p>
 
         <div class="cta-row">
           <a class="btn primary" href="app/">Open Nodal <span aria-hidden="true">→</span></a>
-          <a class="btn secondary" href="backstory.html">Read the backstory</a>
         </div>
 
-        <p class="reassure">No account needed. No server. Your work never leaves your computer.</p>
+        <p class="note">Runs in your browser. No account. Files stay on your computer.</p>
       </div>
 
-      <figure class="stage-card" aria-labelledby="stage-cap">
-        <div class="stage-chrome">
-          <span>Kitchen Staples.csv — 30 items — How often do these pair together?</span>
-          <span class="stage-badge">Animation placeholder</span>
+      <figure class="stage">
+        <div class="stage-frame">
+          <svg id="stage" class="stage-svg" viewBox="0 0 760 500" role="img"
+            aria-label="Interactive Nodal network of 17 kitchen ingredients showing varied node sizes, directional links, and live spring motion"></svg>
         </div>
-
-        <!-- Static SVG preview placeholder until the interactive walk-through / video is built -->
-        <svg class="stage-svg" viewBox="0 0 640 400" role="img"
-          aria-label="Placeholder illustration showing two clusters of connected circles with a pinned item highlighted">
-          <!-- Subtle dot grid -->
-          <defs>
-            <radialGradient id="pin-halo" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#E07A38" stop-opacity="0.45" />
-              <stop offset="100%" stop-color="#E07A38" stop-opacity="0" />
-            </radialGradient>
-          </defs>
-
-          <!-- Links: morning cluster -->
-          <g stroke="#B8B3A8" stroke-linecap="round" opacity="0.55">
-            <line x1="150" y1="150" x2="225" y2="195" stroke-width="6.5" />
-            <line x1="225" y1="195" x2="215" y2="275" stroke-width="6" />
-            <line x1="215" y1="275" x2="295" y2="250" stroke-width="5.5" />
-            <line x1="225" y1="195" x2="295" y2="250" stroke-width="3.2" />
-            <line x1="150" y1="150" x2="295" y2="250" stroke-width="1.8" />
-          </g>
-
-          <!-- Bridge links from Honey (pinned) to savory cluster -->
-          <g stroke="#E07A38" stroke-linecap="round" opacity="0.62">
-            <line x1="295" y1="250" x2="405" y2="215" stroke-width="2.6" />
-            <line x1="295" y1="250" x2="425" y2="135" stroke-width="2.4" />
-          </g>
-
-          <!-- Links: savory cluster -->
-          <g stroke="#B8B3A8" stroke-linecap="round" opacity="0.55">
-            <line x1="405" y1="215" x2="425" y2="135" stroke-width="6.5" />
-            <line x1="425" y1="135" x2="505" y2="170" stroke-width="6" />
-            <line x1="505" y1="170" x2="490" y2="255" stroke-width="7" />
-            <line x1="405" y1="215" x2="505" y2="170" stroke-width="5.5" />
-            <line x1="405" y1="215" x2="490" y2="255" stroke-width="5" />
-            <line x1="425" y1="135" x2="490" y2="255" stroke-width="4.2" />
-          </g>
-
-          <!-- Pinned halo on Honey -->
-          <circle cx="295" cy="250" r="46" fill="url(#pin-halo)" />
-
-          <!-- Nodes -->
-          <g stroke="#FFFFFF" stroke-width="2">
-            <circle cx="150" cy="150" r="16" fill="#2E9E8B" fill-opacity="0.82" />
-            <circle cx="225" cy="195" r="26" fill="#7BA848" fill-opacity="0.82" />
-            <circle cx="215" cy="275" r="22" fill="#5BA352" fill-opacity="0.82" />
-            <circle cx="295" cy="250" r="24" fill="#E07A38" fill-opacity="0.92" />
-
-            <circle cx="405" cy="215" r="30" fill="#DE8A38" fill-opacity="0.84" />
-            <circle cx="425" cy="135" r="28" fill="#C9A238" fill-opacity="0.84" />
-            <circle cx="505" cy="170" r="27" fill="#D59538" fill-opacity="0.84" />
-            <circle cx="490" cy="255" r="24" fill="#9CB240" fill-opacity="0.84" />
-          </g>
-
-          <!-- Labels -->
-          <g font-family="-apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13" fill="#292726">
-            <text x="150" y="154">Espresso</text>
-            <text x="225" y="199">Milk</text>
-            <text x="215" y="279">Oats</text>
-            <text x="295" y="254" font-weight="600">Honey</text>
-            <text x="405" y="219">Olive Oil</text>
-            <text x="425" y="139">Garlic</text>
-            <text x="505" y="174">Tomatoes</text>
-            <text x="490" y="259">Basil</text>
-          </g>
-
-          <!-- Placeholder badge in bottom-right -->
-          <g transform="translate(362, 348)">
-            <rect width="256" height="32" rx="6" fill="#FAF8F4" stroke="#D4CFC5" />
-            <text x="128" y="20" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, sans-serif"
-              font-size="11.5" fill="#565655">Interactive walk-through / video goes here</text>
-          </g>
-        </svg>
-
-        <figcaption id="stage-cap" class="stage-caption">
-          <span><strong>Planned walk-through:</strong> score pairs → clusters pull together → pin &amp; stretch → filter weak links</span>
-        </figcaption>
+        <figcaption class="stage-hint">Click and drag nodes to adjust the network.</figcaption>
       </figure>
-    </section>
-
-    <section class="band" aria-label="Who Nodal is for">
-      <div class="audiences">
-        <div>
-          <h3>For designers</h3>
-          <p>Make sense of messy problem spaces, workshop activities, and overlapping ideas before locking anything into
-            a static diagram.</p>
-        </div>
-        <div>
-          <h3>For researchers &amp; educators</h3>
-          <p>Turn card-sort matrices, co-occurrence tables, or curriculum data into tactile maps students and teams can
-            interrogate together.</p>
-        </div>
-        <div>
-          <h3>For strategists</h3>
-          <p>Pin key priorities in place, stretch competing initiatives apart, and strip away weak ties to see what
-            actually holds a system together.</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="statement" aria-labelledby="why-heading">
-      <h2 id="why-heading">An elastic map, not a frozen diagram</h2>
-      <p>Drawing a relationship map by hand is slow — especially while you are still learning how the system works. Once
-        you lay boxes out on a page, your first guess tends to stick.</p>
-      <p>Nodal turns a simple table of pairwise scores into a live spring network. <em>Instead of arranging the layout
-          yourself, you judge how strongly items connect and let the structure reveal itself</em> — then push, pin,
-        filter, and shake the map until you see what matters.</p>
-    </section>
-
-    <section class="band" aria-labelledby="how-heading">
-      <h2 id="how-heading">Four ways you work with a map</h2>
-      <div class="steps-grid">
-        <article class="step-card">
-          <div class="step-num">01 · Score or paste</div>
-          <h3>Start in the built-in matrix or bring a spreadsheet</h3>
-          <p>Enter up to 30 items directly in Nodal's expandable score table on a simple 0 to 1 scale, or drop and paste
-            matrices, Excel (<code>.xlsx</code>) workbooks, or 2/3-column edge lists — up to ~200 items — straight from
-            Excel or Google Sheets.</p>
-        </article>
-
-        <article class="step-card">
-          <div class="step-num">02 · Pin &amp; stretch</div>
-          <h3>Hold anchors still while the rest adjusts</h3>
-          <p>Double-click any item to pin it in place and drag it outward. Everything else stays live on its springs,
-            stretching across the gap to expose bridges and shared dependencies.</p>
-        </article>
-
-        <article class="step-card">
-          <div class="step-num">03 · Filter &amp; inspect</div>
-          <h3>Peel away weak ties to see the core</h3>
-          <p>Slide the Link strength bar (with its live score histogram) to hide background noise, and open the sidebar
-            to filter the map, pin items in place, and highlight connected neighbors.</p>
-        </article>
-
-        <article class="step-card">
-          <div class="step-num">04 · Style, shake &amp; export</div>
-          <h3>Keep what you discover</h3>
-          <p>Right-click any item to rename or recolor clusters, shake the canvas like a snow globe to re-settle dense
-            layouts, save locally as <code>.nodal</code>, or export figure-framed vector SVG, PNG, PDF, Excel, or CSV.</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="band" aria-label="Principles and privacy">
-      <div class="pair">
-        <div>
-          <h2>You judge. Nodal arranges.</h2>
-          <p>Nodal has no AI and no black-box clustering. Every link reflects a judgment you made or data you brought.
-            Stronger links pull harder; more connected items grow larger and warmer — and you can override colors,
-            labels, and positions at any time.</p>
-        </div>
-        <div>
-          <h2>Yours, and private.</h2>
-          <p>Nodal runs entirely in your browser with zero external requests. Studies save as plain files on your own
-            computer — nothing is uploaded, tracked, or stored in a cloud account.</p>
-        </div>
-      </div>
-
-      <div class="callout-banner">
-        <div>
-          <h3>Curious where Nodal came from?</h3>
-          <p>Read the backstory behind how a 2016 design-school experiment in Processing became a zero-dependency tool
-            for teaching, research, and sensemaking.</p>
-        </div>
-        <a class="btn secondary" href="backstory.html">Read the backstory →</a>
-      </div>
     </section>
 
     <footer class="site-footer">
       <p>Copyright 2026 <a href="https://www.linkedin.com/in/mayfield/">Matt Mayfield</a></p>
-      <div class="footer-links">
-        <a href="index.html">Overview</a>
-        <a href="backstory.html">Backstory</a>
-        <a href="app/">Open Nodal</a>
-      </div>
     </footer>
   </main>
 </body>

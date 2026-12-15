@@ -90,7 +90,11 @@ const APP_ROOT = path.resolve(__dirname, '..');
 const PROJECT_ROOT = path.dirname(APP_ROOT);
 const DATA_COPY = path.join(PROJECT_ROOT, 'NetExplorer Old App', 'Distribution', 'NetworkExplorer Distribution Test', 'data copy');
 
-test('parses all legacy project CSV matrices including CR-only line endings', () => {
+test('parses all legacy project CSV matrices including CR-only line endings', (t) => {
+  if (!fs.existsSync(DATA_COPY)) {
+    t.skip('External archival fixtures not present in standalone repo checkout');
+    return;
+  }
   const fixtures = [
     { file: path.join(DATA_COPY, 'SmallData.csv'), expectedNodes: 5, expectAsym: false },
     { file: path.join(DATA_COPY, 'Ponies.csv'), expectedNodes: 6, expectAsym: false },
@@ -154,7 +158,11 @@ test('VerletEngine pulls strongly linked nodes closer and respects hard locks', 
   assert.ok(distAB < distAC, `Expected strong pair AB (${distAB.toFixed(1)}) closer than weak pair AC (${distAC.toFixed(1)})`);
 });
 
-test('190-node stress test runs Verlet physics smoothly', () => {
+test('190-node stress test runs Verlet physics smoothly', (t) => {
+  if (!fs.existsSync(DATA_COPY)) {
+    t.skip('External archival fixtures not present in standalone repo checkout');
+    return;
+  }
   const text = fs.readFileSync(path.join(DATA_COPY, 'firstTry.csv'), 'utf8');
   const doc = createDocumentFromMatrixText(text, 'firstTry.csv');
   const physics = new VerletEngine();
@@ -359,7 +367,11 @@ test('VerletEngine.updateEdgeScore updates spring rest length live without reset
   assert.ok(distAfter < distBefore * 0.6, `Expected live score increase to pull B closer (${distAfter.toFixed(1)} vs ${distBefore.toFixed(1)})`);
 });
 
-test('VerletEngine alpha cooling settles large graphs to a stationary sleep and wakes on edit', () => {
+test('VerletEngine alpha cooling settles large graphs to a stationary sleep and wakes on edit', (t) => {
+  if (!fs.existsSync(DATA_COPY)) {
+    t.skip('External archival fixtures not present in standalone repo checkout');
+    return;
+  }
   const text = fs.readFileSync(path.join(DATA_COPY, 'firstTry.csv'), 'utf8');
   const doc = createDocumentFromMatrixText(text, 'firstTry.csv');
   const physics = new VerletEngine();
@@ -874,8 +886,12 @@ test('WorkspaceStore guards mid-save edits, document replacement, and side-effec
   assert.equal(store.history.canUndo(), false);
 });
 
-test('parses real Project Demo/Shop.xlsx cleanly and matches bundled Shop dataset', async () => {
+test('parses real Project Demo/Shop.xlsx cleanly and matches bundled Shop dataset', async (t) => {
   const shopXlsxPath = path.join(PROJECT_ROOT, 'Project Demo', 'Shop.xlsx');
+  if (!fs.existsSync(shopXlsxPath)) {
+    t.skip('External Project Demo/Shop.xlsx fixture not present in standalone repo checkout');
+    return;
+  }
   const buf = fs.readFileSync(shopXlsxPath);
   const workbook = await parseXlsxWorkbook(buf);
   assert.equal(workbook.sheets.length, 1);
@@ -962,6 +978,21 @@ test('production HTML matches source, excludes tuning panels and contains valid 
   assert.ok(m, 'inline script block present');
   // Validate JS syntax cleanly using Function constructor
   assert.doesNotThrow(() => new Function(m[1]));
+});
+
+test('landing site pages enforce local CSP, relative asset links, and Pages version slot', () => {
+  const siteDir = path.join(APP_ROOT, 'site');
+  const indexHtml = fs.readFileSync(path.join(siteDir, 'index.html'), 'utf8');
+  assert.ok(fs.existsSync(path.join(siteDir, 'site.css')), 'site/site.css should exist');
+  assert.ok(fs.existsSync(path.join(siteDir, 'site.js')), 'site/site.js should exist');
+  assert.doesNotThrow(() => new Function(fs.readFileSync(path.join(siteDir, 'site.js'), 'utf8')));
+  assert.match(indexHtml, /http-equiv="Content-Security-Policy"/);
+  assert.match(indexHtml, /connect-src 'none'/);
+  assert.match(indexHtml, /href="site\.css"/);
+  assert.match(indexHtml, /src="site\.js"/);
+  assert.match(indexHtml, /href="app\/"/);
+  assert.match(indexHtml, /<p class="version">[^<]+<\/p>/);
+  assert.doesNotMatch(indexHtml, /<(?:script|link|img)[^>]+(?:src|href)="https?:\/\//i);
 });
 
 test('CSV parser auto-detects 2/3-column edge lists, detects >1 scales, normalizes cleanly, and trims summary rows', () => {
@@ -1741,7 +1772,11 @@ test('label edits reuse metrics and leave springs and filters alone', () => {
   assert.equal(store.editVersion, version);
 });
 
-test('Fit and figure exports include the settled firstTry network', () => {
+test('Fit and figure exports include the settled firstTry network', (t) => {
+  if (!fs.existsSync(DATA_COPY)) {
+    t.skip('External archival fixtures not present in standalone repo checkout');
+    return;
+  }
   const doc = createDocumentFromMatrixText(fs.readFileSync(path.join(DATA_COPY, 'firstTry.csv'), 'utf8'));
   const physics = new VerletEngine();
   const store = new WorkspaceStore(physics);
