@@ -167,6 +167,44 @@ export function applyWorkbookCompanions(doc, { linksRows = null, itemsRows = nul
         else customCols.push({ name: h, idx: c });
       }
 
+      // Append any isolated items listed in Items that did not appear in a Links-only import
+      const missingLabels = [];
+      for (let r = 1; r < itemsRows.length; r++) {
+        const clean = String(itemsRows[r]?.[0] ?? '').trim().slice(0, 64);
+        if (!clean || resolveNodeIdx(clean) >= 0) continue;
+        if (!missingLabels.some(m => m.toLowerCase() === clean.toLowerCase())) {
+          missingLabels.push(clean);
+        }
+      }
+      if (missingLabels.length > 0) {
+        const prevN = doc.nodes.length;
+        const edgeMap = new Map();
+        for (const e of doc.edges) edgeMap.set(e.i * prevN + e.j, e);
+        for (const lbl of missingLabels) {
+          const idx = doc.nodes.length;
+          doc.nodes.push({
+            id: nextNodeId(doc.nodes),
+            label: lbl,
+            x: NaN,
+            y: NaN,
+            locked: false,
+            customColor: null,
+          });
+          exactMap.set(lbl, idx);
+          lowerMap.set(lbl.toLowerCase(), idx);
+        }
+        const nextN = doc.nodes.length;
+        const rebuilt = [];
+        for (let i = 0; i < nextN - 1; i++) {
+          for (let j = i + 1; j < nextN; j++) {
+            const prev = j < prevN ? edgeMap.get(i * prevN + j) : null;
+            rebuilt.push(cloneEdgeForPair(prev, i, j));
+          }
+        }
+        doc.edges = rebuilt;
+        touched = true;
+      }
+
       for (let r = 1; r < itemsRows.length; r++) {
         const row = itemsRows[r] || [];
         const idx = resolveNodeIdx(row[0]);

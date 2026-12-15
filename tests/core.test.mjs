@@ -63,7 +63,7 @@ import { HistoryStack } from '../src/history.js';
 import { SessionController } from '../src/session.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
-import { buildSvgString, computeFigureFrame } from '../src/exporter.js';
+import { buildSvgString, computeFigureFrame, exportPng } from '../src/exporter.js';
 import { computeFitView, CanvasRenderer, obbIntersects } from '../src/renderer.js';
 import {
   CanvasController,
@@ -2183,4 +2183,55 @@ test('Excel 3-sheet export (Matrix + Links + Items) round-trips edge labels, tag
   // Links-only workbook (without Matrix) auto-selects Links without sheet picker
   const linksOnlySel = selectMatrixSheet([{ name: 'Links', rows: linksSheet.rows }, { name: 'Items', rows: itemsSheet.rows }]);
   assert.deepEqual(linksOnlySel, { autoIndex: 0, needsPicker: false });
+
+  // Links + Items import (without Matrix) still appends isolated items and applies their metadata
+  const fromLinksOnly = createDocumentFromMatrixGrid(linksSheet.rows, 'links-only.xlsx');
+  assert.equal(fromLinksOnly.nodes.length, 3, 'Links sheet alone contains only connected items');
+  applyWorkbookCompanions(fromLinksOnly, { itemsRows: itemsSheet.rows });
+  assert.equal(fromLinksOnly.nodes.length, 4, 'companion Items sheet restores isolated item');
+  assert.ok(fromLinksOnly.nodes.some(nd => nd.label === 'Isolated'));
+  const alphaNode = fromLinksOnly.nodes.find(nd => nd.label === 'Alpha');
+  assert.equal(alphaNode.locked, true);
+  assert.equal(alphaNode.customColor, '#66C2B2');
+});
+
+test('semicolon CSVs, negative-score clamp notices, and PNG toBlob null errors are handled cleanly', async t => {
+  // 1. European semicolon-delimited CSV matrix and edge list
+  const semiMatrix = 'rel;Alpha;Beta;Gamma\nAlpha;1;0.8;0\nBeta;0.2;1;0.5\nGamma;0;0.5;1';
+  const mDoc = createDocumentFromMatrixText(semiMatrix, 'euro.csv');
+  assert.equal(mDoc.nodes.length, 3);
+  assert.equal(getDirectedEdgeScore(mDoc, 0, 1), 0.8);
+  assert.equal(getDirectedEdgeScore(mDoc, 1, 0), 0.2);
+
+  const semiEdges = 'From;To;Weight;Directed;Label\nAlpha;Beta;0.75;Yes;drives\nBeta;Gamma;0.4;No;pairs';
+  const eDoc = createDocumentFromMatrixText(semiEdges, 'euro-links.csv');
+  assert.equal(eDoc.importMeta.format, 'edge-list');
+  assert.equal(getDirectedEdgeScore(eDoc, 0, 1), 0.75);
+  assert.equal(getDirectedEdgeLabel(eDoc, 0, 1), 'drives');
+
+  // 2. Negative scores clamp to 0 and surface a whisper notice in SessionController
+  const negCsv = 'From,To,Weight,Directed\nAlpha,Beta,-0.4,Yes\nBeta,Gamma,0.6,No';
+  const whispers = [];
+  const store = new WorkspaceStore(new VerletEngine());
+  const session = new SessionController(store, { openConfirm: async () => 'ok' }, {
+    onWhisper: msg => whispers.push(msg),
+  });
+  const ok = await session.importFilePayload({ name: 'neg.csv', kind: 'matrix', text: negCsv });
+  assert.equal(ok, true);
+  assert.equal(store.doc.importMeta.scale.negativeCount, 1);
+  assert.equal(getDirectedEdgeScore(store.doc, 0, 1), 0);
+  assert.ok(whispers.some(m => /clamped 1 negative score to 0/i.test(m)));
+
+  // 3. exportPng rejects cleanly if canvas.toBlob returns null
+  const origDoc = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({ fillRect() {}, drawImage() {} }),
+      toBlob: cb => cb(null),
+    }),
+  };
+  t.after(() => { globalThis.document = origDoc; });
+  await assert.rejects(() => exportPng({ width: 100, height: 100 }, 'test.nodal', false), /could not encode PNG/i);
 });

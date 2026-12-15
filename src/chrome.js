@@ -733,21 +733,25 @@ export class ChromeController {
       );
       this.showWhisper('Exported figure-framed vector SVG');
     });
-    e.expPng.addEventListener('click', () => {
+    e.expPng.addEventListener('click', async () => {
       const doc = this.store.doc;
       if (!doc) return;
-      exportPng(
-        this.renderer.canvas,
-        this.store.fileName,
-        Boolean(doc.view.twilight),
-        {
-          doc,
-          physics: this.store.physics,
-          renderer: this.renderer,
-          visibleMask: this.store.runtime.visibleMask,
-        }
-      );
-      this.showWhisper('Exported figure-framed PNG image');
+      try {
+        await exportPng(
+          this.renderer.canvas,
+          this.store.fileName,
+          Boolean(doc.view.twilight),
+          {
+            doc,
+            physics: this.store.physics,
+            renderer: this.renderer,
+            visibleMask: this.store.runtime.visibleMask,
+          }
+        );
+        this.showWhisper('Exported figure-framed PNG image');
+      } catch (err) {
+        this.showWhisper(`Could not export PNG image: ${err.message}`, { isError: true });
+      }
     });
     e.expPdf.addEventListener('click', () => {
       if (!this.store.doc) return;

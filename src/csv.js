@@ -3,13 +3,15 @@
 // Excel clipboard TSV paste, diagonal cleanup, and asymmetric matrices.
 
 /**
- * Detect whether delimited text is tab-separated (e.g., pasted from Excel) or comma-separated.
+ * Detect whether delimited text is tab-, semicolon-, or comma-separated
+ * (handles Excel clipboard TSV, European semicolon CSV, and standard CSV).
  */
 function detectDelimiter(text) {
   const firstLineEnd = text.search(/\r\n|\r|\n/);
   const firstLine = firstLineEnd === -1 ? text : text.slice(0, firstLineEnd);
   let tabs = 0;
   let commas = 0;
+  let semis = 0;
   let inQuotes = false;
   for (let i = 0; i < firstLine.length; i++) {
     const ch = firstLine[i];
@@ -17,9 +19,12 @@ function detectDelimiter(text) {
     else if (!inQuotes) {
       if (ch === '\t') tabs++;
       else if (ch === ',') commas++;
+      else if (ch === ';') semis++;
     }
   }
-  return tabs > commas ? '\t' : ',';
+  if (tabs > commas && tabs >= semis) return '\t';
+  if (semis > commas && semis > 0) return ';';
+  return ',';
 }
 
 /**
@@ -526,6 +531,7 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
   let minRaw = Infinity;
   let maxRaw = -Infinity;
   let outOfRangeCount = 0;
+  let negativeCount = 0;
 
   for (let r = startIdx; r < rows.length; r++) {
     const row = rows[r] || [];
@@ -546,6 +552,7 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
 
     if (rawNum < minRaw) minRaw = rawNum;
     if (rawNum > maxRaw) maxRaw = rawNum;
+    if (rawNum < 0) negativeCount++;
     if (rawNum > 1 || rawNum < 0) outOfRangeCount++;
     pairs.push({ a, b, raw: rawNum, dirFlag, label: edgeLabel, tags, attrs });
   }
@@ -630,6 +637,7 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
       minRaw: Number.isFinite(minRaw) ? minRaw : 0,
       maxRaw: Number.isFinite(maxRaw) ? maxRaw : 1,
       outOfRangeCount,
+      negativeCount,
       normalized: shouldNormalize,
     },
   };
@@ -713,6 +721,7 @@ export function buildMatrixFromGrid(rows, { normalize = false } = {}) {
   let minRaw = Infinity;
   let maxRaw = -Infinity;
   let outOfRangeCount = 0;
+  let negativeCount = 0;
   for (let i = 0; i < n; i++) {
     const r = dataRows[i] || [];
     for (let j = 0; j < n; j++) {
@@ -721,6 +730,7 @@ export function buildMatrixFromGrid(rows, { normalize = false } = {}) {
       if (v === null) continue;
       if (v < minRaw) minRaw = v;
       if (v > maxRaw) maxRaw = v;
+      if (v < 0) negativeCount++;
       if (v > 1 || v < 0) outOfRangeCount++;
     }
   }
@@ -759,6 +769,7 @@ export function buildMatrixFromGrid(rows, { normalize = false } = {}) {
       minRaw: Number.isFinite(minRaw) ? minRaw : 0,
       maxRaw: Number.isFinite(maxRaw) ? maxRaw : 1,
       outOfRangeCount,
+      negativeCount,
       normalized: shouldNormalize,
     },
   };

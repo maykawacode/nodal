@@ -2732,13 +2732,15 @@ const DIRECTED_SAMPLE_CSV = [
 // Excel clipboard TSV paste, diagonal cleanup, and asymmetric matrices.
 
 /**
- * Detect whether delimited text is tab-separated (e.g., pasted from Excel) or comma-separated.
+ * Detect whether delimited text is tab-, semicolon-, or comma-separated
+ * (handles Excel clipboard TSV, European semicolon CSV, and standard CSV).
  */
 function detectDelimiter(text) {
   const firstLineEnd = text.search(/\r\n|\r|\n/);
   const firstLine = firstLineEnd === -1 ? text : text.slice(0, firstLineEnd);
   let tabs = 0;
   let commas = 0;
+  let semis = 0;
   let inQuotes = false;
   for (let i = 0; i < firstLine.length; i++) {
     const ch = firstLine[i];
@@ -2746,9 +2748,12 @@ function detectDelimiter(text) {
     else if (!inQuotes) {
       if (ch === '\t') tabs++;
       else if (ch === ',') commas++;
+      else if (ch === ';') semis++;
     }
   }
-  return tabs > commas ? '\t' : ',';
+  if (tabs > commas && tabs >= semis) return '\t';
+  if (semis > commas && semis > 0) return ';';
+  return ',';
 }
 
 /**
@@ -3255,6 +3260,7 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
   let minRaw = Infinity;
   let maxRaw = -Infinity;
   let outOfRangeCount = 0;
+  let negativeCount = 0;
 
   for (let r = startIdx; r < rows.length; r++) {
     const row = rows[r] || [];
@@ -3275,6 +3281,7 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
 
     if (rawNum < minRaw) minRaw = rawNum;
     if (rawNum > maxRaw) maxRaw = rawNum;
+    if (rawNum < 0) negativeCount++;
     if (rawNum > 1 || rawNum < 0) outOfRangeCount++;
     pairs.push({ a, b, raw: rawNum, dirFlag, label: edgeLabel, tags, attrs });
   }
@@ -3359,6 +3366,7 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
       minRaw: Number.isFinite(minRaw) ? minRaw : 0,
       maxRaw: Number.isFinite(maxRaw) ? maxRaw : 1,
       outOfRangeCount,
+      negativeCount,
       normalized: shouldNormalize,
     },
   };
@@ -3442,6 +3450,7 @@ function buildMatrixFromGrid(rows, { normalize = false } = {}) {
   let minRaw = Infinity;
   let maxRaw = -Infinity;
   let outOfRangeCount = 0;
+  let negativeCount = 0;
   for (let i = 0; i < n; i++) {
     const r = dataRows[i] || [];
     for (let j = 0; j < n; j++) {
@@ -3450,6 +3459,7 @@ function buildMatrixFromGrid(rows, { normalize = false } = {}) {
       if (v === null) continue;
       if (v < minRaw) minRaw = v;
       if (v > maxRaw) maxRaw = v;
+      if (v < 0) negativeCount++;
       if (v > 1 || v < 0) outOfRangeCount++;
     }
   }
@@ -3488,6 +3498,7 @@ function buildMatrixFromGrid(rows, { normalize = false } = {}) {
       minRaw: Number.isFinite(minRaw) ? minRaw : 0,
       maxRaw: Number.isFinite(maxRaw) ? maxRaw : 1,
       outOfRangeCount,
+      negativeCount,
       normalized: shouldNormalize,
     },
   };
@@ -4900,6 +4911,44 @@ function applyWorkbookCompanions(doc, { linksRows = null, itemsRows = null } = {
         else if (setCol < 0 && /^(set|group)$/i.test(h)) setCol = c;
         else if (tagsCol < 0 && /^(tags|labels|categories)$/i.test(h)) tagsCol = c;
         else customCols.push({ name: h, idx: c });
+      }
+
+      // Append any isolated items listed in Items that did not appear in a Links-only import
+      const missingLabels = [];
+      for (let r = 1; r < itemsRows.length; r++) {
+        const clean = String(itemsRows[r]?.[0] ?? '').trim().slice(0, 64);
+        if (!clean || resolveNodeIdx(clean) >= 0) continue;
+        if (!missingLabels.some(m => m.toLowerCase() === clean.toLowerCase())) {
+          missingLabels.push(clean);
+        }
+      }
+      if (missingLabels.length > 0) {
+        const prevN = doc.nodes.length;
+        const edgeMap = new Map();
+        for (const e of doc.edges) edgeMap.set(e.i * prevN + e.j, e);
+        for (const lbl of missingLabels) {
+          const idx = doc.nodes.length;
+          doc.nodes.push({
+            id: nextNodeId(doc.nodes),
+            label: lbl,
+            x: NaN,
+            y: NaN,
+            locked: false,
+            customColor: null,
+          });
+          exactMap.set(lbl, idx);
+          lowerMap.set(lbl.toLowerCase(), idx);
+        }
+        const nextN = doc.nodes.length;
+        const rebuilt = [];
+        for (let i = 0; i < nextN - 1; i++) {
+          for (let j = i + 1; j < nextN; j++) {
+            const prev = j < prevN ? edgeMap.get(i * prevN + j) : null;
+            rebuilt.push(cloneEdgeForPair(prev, i, j));
+          }
+        }
+        doc.edges = rebuilt;
+        touched = true;
       }
 
       for (let r = 1; r < itemsRows.length; r++) {
@@ -8769,13 +8818,16 @@ function exportSvg(doc, physics, width, height, baseName, visibleMask = null, op
 
 function exportPng(canvas, baseName, isTwilight = false, { doc = null, physics = null, renderer = null, visibleMask = null } = {}) {
   const out = document.createElement('canvas');
-  const dpr = renderer ? renderer.dpr : Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = renderer ? renderer.dpr : Math.min((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1, 2.5);
   const cssW = renderer ? renderer.width : Math.max(1, Math.round(canvas.width / dpr));
   const cssH = renderer ? renderer.height : Math.max(1, Math.round(canvas.height / dpr));
   out.width = Math.max(1, Math.floor(cssW * dpr));
   out.height = Math.max(1, Math.floor(cssH * dpr));
 
   const ctx = out.getContext('2d');
+  if (!ctx) {
+    return Promise.reject(new Error('Could not create 2D canvas context for PNG export.'));
+  }
   if (isTwilight) {
     const grad = ctx.createLinearGradient(0, 0, 0, out.height);
     for (const [stop, color] of PALETTE.twilightStops) {
@@ -8799,9 +8851,16 @@ function exportPng(canvas, baseName, isTwilight = false, { doc = null, physics =
     ctx.drawImage(canvas, 0, 0);
   }
 
-  out.toBlob(blob => {
-    if (blob) downloadBlob(`${stripExportStem(baseName)}.png`, blob, 'image/png');
-  }, 'image/png');
+  return new Promise((resolve, reject) => {
+    out.toBlob(blob => {
+      if (!blob) {
+        reject(new Error('Browser could not encode PNG image.'));
+        return;
+      }
+      downloadBlob(`${stripExportStem(baseName)}.png`, blob, 'image/png');
+      resolve(true);
+    }, 'image/png');
+  });
 }
 
 function exportCsv(doc, baseName) {
@@ -11461,6 +11520,10 @@ class SessionController {
     const meta = doc.importMeta;
     if (meta?.format === 'edge-list') parts.push('from edge list');
     if (meta?.scale?.normalized) parts.push(`normalized ÷${formatRawNumber(meta.scale.maxRaw)}`);
+    if (meta?.scale?.negativeCount > 0) {
+      const nc = meta.scale.negativeCount;
+      parts.push(`clamped ${nc} negative score${nc === 1 ? '' : 's'} to 0`);
+    }
     if (meta?.trimmedRows > 0) parts.push(`skipped ${meta.trimmedRows} summary row${meta.trimmedRows === 1 ? '' : 's'}`);
     if (doc.isAsymmetric) parts.push('mixed directional links');
     const head = extraLabel ? `${extraLabel}: ` : '';
@@ -13093,21 +13156,25 @@ class ChromeController {
       );
       this.showWhisper('Exported figure-framed vector SVG');
     });
-    e.expPng.addEventListener('click', () => {
+    e.expPng.addEventListener('click', async () => {
       const doc = this.store.doc;
       if (!doc) return;
-      exportPng(
-        this.renderer.canvas,
-        this.store.fileName,
-        Boolean(doc.view.twilight),
-        {
-          doc,
-          physics: this.store.physics,
-          renderer: this.renderer,
-          visibleMask: this.store.runtime.visibleMask,
-        }
-      );
-      this.showWhisper('Exported figure-framed PNG image');
+      try {
+        await exportPng(
+          this.renderer.canvas,
+          this.store.fileName,
+          Boolean(doc.view.twilight),
+          {
+            doc,
+            physics: this.store.physics,
+            renderer: this.renderer,
+            visibleMask: this.store.runtime.visibleMask,
+          }
+        );
+        this.showWhisper('Exported figure-framed PNG image');
+      } catch (err) {
+        this.showWhisper(`Could not export PNG image: ${err.message}`, { isError: true });
+      }
     });
     e.expPdf.addEventListener('click', () => {
       if (!this.store.doc) return;

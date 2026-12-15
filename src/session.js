@@ -101,6 +101,10 @@ export class SessionController {
     const meta = doc.importMeta;
     if (meta?.format === 'edge-list') parts.push('from edge list');
     if (meta?.scale?.normalized) parts.push(`normalized ÷${formatRawNumber(meta.scale.maxRaw)}`);
+    if (meta?.scale?.negativeCount > 0) {
+      const nc = meta.scale.negativeCount;
+      parts.push(`clamped ${nc} negative score${nc === 1 ? '' : 's'} to 0`);
+    }
     if (meta?.trimmedRows > 0) parts.push(`skipped ${meta.trimmedRows} summary row${meta.trimmedRows === 1 ? '' : 's'}`);
     if (doc.isAsymmetric) parts.push('mixed directional links');
     const head = extraLabel ? `${extraLabel}: ` : '';

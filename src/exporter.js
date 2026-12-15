@@ -147,13 +147,16 @@ export function exportSvg(doc, physics, width, height, baseName, visibleMask = n
 
 export function exportPng(canvas, baseName, isTwilight = false, { doc = null, physics = null, renderer = null, visibleMask = null } = {}) {
   const out = document.createElement('canvas');
-  const dpr = renderer ? renderer.dpr : Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = renderer ? renderer.dpr : Math.min((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1, 2.5);
   const cssW = renderer ? renderer.width : Math.max(1, Math.round(canvas.width / dpr));
   const cssH = renderer ? renderer.height : Math.max(1, Math.round(canvas.height / dpr));
   out.width = Math.max(1, Math.floor(cssW * dpr));
   out.height = Math.max(1, Math.floor(cssH * dpr));
 
   const ctx = out.getContext('2d');
+  if (!ctx) {
+    return Promise.reject(new Error('Could not create 2D canvas context for PNG export.'));
+  }
   if (isTwilight) {
     const grad = ctx.createLinearGradient(0, 0, 0, out.height);
     for (const [stop, color] of PALETTE.twilightStops) {
@@ -177,9 +180,16 @@ export function exportPng(canvas, baseName, isTwilight = false, { doc = null, ph
     ctx.drawImage(canvas, 0, 0);
   }
 
-  out.toBlob(blob => {
-    if (blob) downloadBlob(`${stripExportStem(baseName)}.png`, blob, 'image/png');
-  }, 'image/png');
+  return new Promise((resolve, reject) => {
+    out.toBlob(blob => {
+      if (!blob) {
+        reject(new Error('Browser could not encode PNG image.'));
+        return;
+      }
+      downloadBlob(`${stripExportStem(baseName)}.png`, blob, 'image/png');
+      resolve(true);
+    }, 'image/png');
+  });
 }
 
 export function exportCsv(doc, baseName) {
