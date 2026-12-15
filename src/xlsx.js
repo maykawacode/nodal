@@ -13,7 +13,7 @@
 // - Import feeds parsed 2D grids into csv.js's shared buildMatrixFromGrid() so CSV, TSV,
 //   clipboard paste, and Excel share one validation, clamping, and asymmetry pipeline.
 
-import { extractDirectedEdgeRecords, cleanTagList, cleanAttrMap } from './csv.js';
+import { RESERVED_NODE_COLS, summarizeDirectedEdges, cleanTagList, cleanAttrMap } from './csv.js';
 
 const XLSX_ENCODER = new TextEncoder();
 const XLSX_DECODER = new TextDecoder('utf-8');
@@ -615,23 +615,8 @@ function buildMatrixSheetXml(doc) {
   return lines.join('\n');
 }
 
-const XLSX_RESERVED_NODE_COLS = new Set(['id', 'label', 'x', 'y', 'pin', 'color', 'set', 'tags']);
-
 function buildLinksSheetXml(doc) {
-  const records = extractDirectedEdgeRecords(doc, { useLabels: true });
-  let hasLabel = false;
-  let hasTags = false;
-  const extraKeySet = new Set();
-
-  for (let i = 0; i < records.length; i++) {
-    const r = records[i];
-    if (r.label) hasLabel = true;
-    if (r.tags) hasTags = true;
-    if (r.attrs) {
-      for (const k of Object.keys(r.attrs)) extraKeySet.add(k);
-    }
-  }
-  const extraKeys = Array.from(extraKeySet).sort();
+  const { records, hasLabel, hasTags, extraKeys } = summarizeDirectedEdges(doc, { useLabels: true });
 
   const headers = ['From', 'To', 'Weight', 'Directed'];
   if (hasLabel) headers.push('Label');
@@ -701,7 +686,7 @@ function buildItemsSheetXml(doc) {
     maxLabelLen = Math.max(maxLabelLen, String(node.label || '').length);
     if (typeof node.set === 'string' && node.set) hasSet = true;
     if (cleanTagList(node.tags)) hasTags = true;
-    const attrs = cleanAttrMap(node.attrs, XLSX_RESERVED_NODE_COLS);
+    const attrs = cleanAttrMap(node.attrs, RESERVED_NODE_COLS);
     if (attrs) {
       for (const k of Object.keys(attrs)) extraKeySet.add(k);
     }

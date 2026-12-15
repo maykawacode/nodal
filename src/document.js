@@ -1,6 +1,6 @@
 // Document creation and edits. Each pair owns both directional scores.
 import { APP_CONFIG } from './config.js';
-import { buildMatrixFromGrid, cleanTagList, parseMatrixText, resolveSymmetricEdges } from './csv.js';
+import { buildMatrixFromGrid, cleanTagList, extractRowAttrs, parseMatrixText, resolveSymmetricEdges } from './csv.js';
 import { hexToRgb } from './visuals.js';
 import { computeGraphMetrics, defaultViewState } from './graph.js';
 
@@ -201,13 +201,9 @@ export function applyWorkbookCompanions(doc, { linksRows = null, itemsRows = nul
             touched = true;
           }
         }
-        for (let c = 0; c < customCols.length; c++) {
-          const col = customCols[c];
-          const rawVal = String(row[col.idx] ?? '').trim();
-          if (!rawVal) continue;
-          if (!node.attrs) node.attrs = {};
-          const num = Number(rawVal);
-          node.attrs[col.name] = Number.isFinite(num) && String(num) === rawVal ? num : rawVal;
+        const customAttrs = extractRowAttrs(row, customCols, { coerceNumbers: true });
+        if (customAttrs) {
+          node.attrs = { ...(node.attrs || {}), ...customAttrs };
           touched = true;
         }
       }
@@ -360,6 +356,13 @@ export function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
   const oldBA = edge.ba;
   if (ab !== undefined) edge[i < j ? 'ab' : 'ba'] = clampEdgeScore(ab);
   if (ba !== undefined) edge[i < j ? 'ba' : 'ab'] = clampEdgeScore(ba);
+  // Keep per-direction metadata aligned if the user flips a directed pair's weights
+  if (edge.dirMeta && oldAB !== oldBA && edge.ab === oldBA && edge.ba === oldAB) {
+    edge.dirMeta = {
+      ...(edge.dirMeta.ba ? { ab: edge.dirMeta.ba } : {}),
+      ...(edge.dirMeta.ab ? { ba: edge.dirMeta.ab } : {}),
+    };
+  }
   if (label !== undefined) {
     edge.label = cleanEdgeLabel(label);
     if (edge.dirMeta) {

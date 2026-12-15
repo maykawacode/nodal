@@ -6,19 +6,17 @@
 
 import { APP_CONFIG } from './config.js';
 import {
+  RESERVED_NODE_COLS,
   RESERVED_EDGE_COLS,
   cleanTagList,
   cleanAttrMap,
-  mergeTagLists,
-  mergeAttrMaps,
-  dirEntryEqual,
-  extractDirectedEdgeRecords,
+  extractRowAttrs,
+  mergeDirectedPairMeta,
+  summarizeDirectedEdges,
 } from './csv.js';
 import { GRAPH_FILTERS, defaultFilterState } from './visuals.js';
 import { computeGraphMetrics, defaultViewState } from './graph.js';
 import { cleanEdgeLabel, resolvePairScore } from './document.js';
-
-const RESERVED_NODE_COLS = new Set(['id', 'label', 'x', 'y', 'pin', 'color', 'set', 'tags']);
 
 const VIEW_OVERRIDE_KEYS = [
   'showNodes',
@@ -98,23 +96,7 @@ function buildNodesTable(doc) {
 }
 
 function buildEdgesTable(doc) {
-  const records = extractDirectedEdgeRecords(doc, { useLabels: false });
-  let hasDir = false;
-  let hasLabel = false;
-  let hasTags = false;
-  const extraKeySet = new Set();
-
-  for (let i = 0; i < records.length; i++) {
-    const r = records[i];
-    if (r.dir === 1) hasDir = true;
-    if (r.label) hasLabel = true;
-    if (r.tags) hasTags = true;
-    if (r.attrs) {
-      for (const k of Object.keys(r.attrs)) extraKeySet.add(k);
-    }
-  }
-
-  const extraKeys = Array.from(extraKeySet).sort();
+  const { records, hasDir, hasLabel, hasTags, extraKeys } = summarizeDirectedEdges(doc, { useLabels: false });
   const cols = ['from', 'to', 'w'];
   if (hasDir) cols.push('dir');
   if (hasLabel) cols.push('label');
@@ -300,18 +282,7 @@ function deserializeV2(parsed, fallbackFileName) {
     const rawColor = idxColor >= 0 ? arr[idxColor] : null;
     const rawSet = idxSet >= 0 ? arr[idxSet] : null;
     const tags = idxTags >= 0 ? cleanTagList(arr[idxTags]) : null;
-
-    let attrs = null;
-    if (extraNodeCols.length > 0) {
-      for (let c = 0; c < extraNodeCols.length; c++) {
-        const col = extraNodeCols[c];
-        const val = arr[col.idx];
-        if (val !== undefined && val !== null && val !== '') {
-          if (!attrs) attrs = {};
-          attrs[col.name] = val;
-        }
-      }
-    }
+    const attrs = extractRowAttrs(arr, extraNodeCols);
 
     const node = {
       id,
@@ -376,17 +347,7 @@ function deserializeV2(parsed, fallbackFileName) {
       const isDir = eDir >= 0 ? Boolean(arr[eDir]) : false;
       const label = eLabel >= 0 ? cleanEdgeLabel(arr[eLabel] || '') : '';
       const tags = eTags >= 0 ? cleanTagList(arr[eTags]) : null;
-      let attrs = null;
-      if (extraEdgeCols.length > 0) {
-        for (let c = 0; c < extraEdgeCols.length; c++) {
-          const col = extraEdgeCols[c];
-          const val = arr[col.idx];
-          if (val !== undefined && val !== null && val !== '') {
-            if (!attrs) attrs = {};
-            attrs[col.name] = val;
-          }
-        }
-      }
+      const attrs = extractRowAttrs(arr, extraEdgeCols);
 
       const a = fromIdx < toIdx ? fromIdx : toIdx;
       const b = fromIdx < toIdx ? toIdx : fromIdx;
@@ -416,45 +377,18 @@ function deserializeV2(parsed, fallbackFileName) {
       const ba = baMap[slot];
       if (Math.abs(ab - ba) > 1e-4) detectedAsym = true;
 
-      const sym = symMetaMap.get(slot) || null;
-      const fwd = fwdMetaMap.get(slot) || null;
-      const rev = revMetaMap.get(slot) || null;
-
-      let label = '';
-      let tags = null;
-      let attrs = null;
-      let dirMeta = null;
-
-      if (fwd && rev) {
-        const fwdWins = ab >= ba;
-        const primary = fwdWins ? fwd : rev;
-        const secondary = fwdWins ? rev : fwd;
-        label = primary.label || secondary.label || '';
-        tags = mergeTagLists(primary.tags, secondary.tags);
-        attrs = mergeAttrMaps(primary.attrs, secondary.attrs);
-        if (!dirEntryEqual(fwd, rev)) {
-          dirMeta = { ab: fwd, ba: rev };
-        }
-      } else {
-        const single = fwd || rev || sym;
-        if (single) {
-          label = single.label || '';
-          tags = single.tags || null;
-          attrs = single.attrs || null;
-        }
-      }
-
+      const merged = mergeDirectedPairMeta(ab, ba, symMetaMap.get(slot), fwdMetaMap.get(slot), revMetaMap.get(slot));
       const edge = {
         i,
         j,
         score: resolvePairScore(ab, ba, symMode),
         ab,
         ba,
-        label,
+        label: merged?.label || '',
       };
-      if (tags) edge.tags = tags;
-      if (attrs) edge.attrs = attrs;
-      if (dirMeta) edge.dirMeta = dirMeta;
+      if (merged?.tags) edge.tags = merged.tags;
+      if (merged?.attrs) edge.attrs = merged.attrs;
+      if (merged?.dirMeta) edge.dirMeta = merged.dirMeta;
       edges.push(edge);
     }
   }

@@ -2825,6 +2825,7 @@ const DIR_HDR_RE = /^(directed|dir|is\s*directed)$/i;
 const LABEL_HDR_RE = /^(label|relationship|relation|description|rel)$/i;
 const TAGS_HDR_RE = /^(tags|labels|categories)$/i;
 
+const RESERVED_NODE_COLS = new Set(['id', 'label', 'x', 'y', 'pin', 'color', 'set', 'tags']);
 const RESERVED_EDGE_COLS = new Set(['from', 'to', 'w', 'dir', 'label', 'tags']);
 
 function cleanTagList(raw) {
@@ -2858,38 +2859,70 @@ function cleanAttrMap(raw, reserved = RESERVED_EDGE_COLS) {
   return count > 0 ? out : null;
 }
 
-function mergeTagLists(a, b) {
-  if (!a && !b) return null;
-  if (!a) return b.slice();
-  if (!b) return a.slice();
-  return cleanTagList([...a, ...b]);
-}
-
-function mergeAttrMaps(primary, secondary) {
-  if (!primary && !secondary) return null;
-  return { ...(secondary || {}), ...(primary || {}) };
+function extractRowAttrs(row, extraCols, { coerceNumbers = false } = {}) {
+  if (!extraCols || extraCols.length === 0) return null;
+  let attrs = null;
+  for (let c = 0; c < extraCols.length; c++) {
+    const col = extraCols[c];
+    const raw = row[col.idx];
+    if (raw === undefined || raw === null) continue;
+    if (coerceNumbers) {
+      const str = String(raw).trim();
+      if (!str) continue;
+      const num = parseRawNumber(str);
+      if (!attrs) attrs = {};
+      attrs[col.name] = num !== null && String(num) === str ? num : str;
+    } else if (raw !== '') {
+      if (!attrs) attrs = {};
+      attrs[col.name] = raw;
+    }
+  }
+  return attrs;
 }
 
 function dirEntryEqual(a, b) {
-  const lblA = a?.label || '';
-  const lblB = b?.label || '';
-  if (lblA !== lblB) return false;
-  const tagsA = a?.tags || null;
-  const tagsB = b?.tags || null;
-  if (Boolean(tagsA) !== Boolean(tagsB)) return false;
-  if (tagsA && (tagsA.length !== tagsB.length || tagsA.some((t, idx) => t !== tagsB[idx]))) return false;
-  const attrsA = a?.attrs || null;
-  const attrsB = b?.attrs || null;
-  if (Boolean(attrsA) !== Boolean(attrsB)) return false;
-  if (attrsA) {
-    const keysA = Object.keys(attrsA);
-    const keysB = Object.keys(attrsB);
-    if (keysA.length !== keysB.length) return false;
-    for (const k of keysA) {
-      if (JSON.stringify(attrsA[k]) !== JSON.stringify(attrsB[k])) return false;
-    }
+  if ((a?.label || '') !== (b?.label || '')) return false;
+  const tA = a?.tags || null;
+  const tB = b?.tags || null;
+  if (Boolean(tA) !== Boolean(tB) || (tA && (tA.length !== tB.length || tA.some((v, i) => v !== tB[i])))) return false;
+  const aA = a?.attrs || null;
+  const aB = b?.attrs || null;
+  if (Boolean(aA) !== Boolean(aB)) return false;
+  if (!aA) return true;
+  const keys = Object.keys(aA);
+  if (keys.length !== Object.keys(aB).length) return false;
+  return keys.every(k => JSON.stringify(aA[k]) === JSON.stringify(aB[k]));
+}
+
+/**
+ * Merge symmetric and/or per-direction metadata entries for a canonical pair (ab, ba)
+ * into { label, tags, attrs, dirMeta }. Shared by CSV edge lists and .nodal v2.
+ */
+function mergeDirectedPairMeta(ab, ba, sym, fwd, rev) {
+  if (fwd && rev) {
+    const primary = ab >= ba ? fwd : rev;
+    const secondary = ab >= ba ? rev : fwd;
+    const tags = primary.tags && secondary.tags
+      ? cleanTagList([...primary.tags, ...secondary.tags])
+      : (primary.tags || secondary.tags)?.slice() || null;
+    const attrs = primary.attrs || secondary.attrs
+      ? { ...(secondary.attrs || {}), ...(primary.attrs || {}) }
+      : null;
+    return {
+      label: primary.label || secondary.label || '',
+      tags,
+      attrs,
+      dirMeta: dirEntryEqual(fwd, rev) ? null : { ab: fwd, ba: rev },
+    };
   }
-  return true;
+  const single = fwd || rev || sym;
+  if (!single) return null;
+  return {
+    label: single.label || '',
+    tags: single.tags || null,
+    attrs: single.attrs || null,
+    dirMeta: null,
+  };
 }
 
 function hasAnyKey(obj) {
@@ -2984,6 +3017,36 @@ function extractDirectedEdgeRecords(doc, { useLabels = false } = {}) {
   }
 
   return records;
+}
+
+/**
+ * Extract directed edge records and summarize active optional columns in one pass.
+ * Shared by .nodal v2, CSV Links export, and Excel Links sheet export.
+ */
+function summarizeDirectedEdges(doc, { useLabels = false } = {}) {
+  const records = extractDirectedEdgeRecords(doc, { useLabels });
+  let hasDir = false;
+  let hasLabel = false;
+  let hasTags = false;
+  const extraKeySet = new Set();
+
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    if (r.dir === 1) hasDir = true;
+    if (r.label) hasLabel = true;
+    if (r.tags) hasTags = true;
+    if (r.attrs) {
+      for (const k of Object.keys(r.attrs)) extraKeySet.add(k);
+    }
+  }
+
+  return {
+    records,
+    hasDir,
+    hasLabel,
+    hasTags,
+    extraKeys: Array.from(extraKeySet).sort(),
+  };
 }
 
 function parseDirectedCell(raw) {
@@ -3204,15 +3267,7 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
     const dirFlag = dirCol >= 0 ? parseDirectedCell(row[dirCol]) : null;
     const edgeLabel = labelCol >= 0 ? String(row[labelCol] ?? '').replace(/\s+/g, ' ').trim().slice(0, 96) : '';
     const tags = tagsCol >= 0 ? cleanTagList(row[tagsCol]) : null;
-    let attrs = null;
-    for (let c = 0; c < extraCols.length; c++) {
-      const col = extraCols[c];
-      const rawVal = String(row[col.idx] ?? '').trim();
-      if (!rawVal) continue;
-      if (!attrs) attrs = {};
-      const numVal = parseRawNumber(rawVal);
-      attrs[col.name] = numVal !== null && String(numVal) === rawVal ? numVal : rawVal;
-    }
+    const attrs = extractRowAttrs(row, extraCols, { coerceNumbers: true });
 
     const hasPayload = Boolean(edgeLabel || tags || attrs);
     const rawNum = hasWeight ? parseRawNumber(rawWeightCell) : (hasPayload ? 0.5 : 1);
@@ -3285,27 +3340,8 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
       const diff = Math.abs(ab - ba);
       if (diff > maxAsymmetry) maxAsymmetry = diff;
       const slot = i * n + j;
-      const sym = symMetaMap.get(slot) || null;
-      const fwd = fwdMetaMap.get(slot) || null;
-      const rev = revMetaMap.get(slot) || null;
-      if (fwd && rev) {
-        const primary = ab >= ba ? fwd : rev;
-        const secondary = ab >= ba ? rev : fwd;
-        edgeMetaMap.set(slot, {
-          label: primary.label || secondary.label || '',
-          tags: mergeTagLists(primary.tags, secondary.tags),
-          attrs: mergeAttrMaps(primary.attrs, secondary.attrs),
-          dirMeta: dirEntryEqual(fwd, rev) ? null : { ab: fwd, ba: rev },
-        });
-      } else if (fwd || rev || sym) {
-        const single = fwd || rev || sym;
-        edgeMetaMap.set(slot, {
-          label: single.label || '',
-          tags: single.tags || null,
-          attrs: single.attrs || null,
-          dirMeta: null,
-        });
-      }
+      const merged = mergeDirectedPairMeta(ab, ba, symMetaMap.get(slot), fwdMetaMap.get(slot), revMetaMap.get(slot));
+      if (merged) edgeMetaMap.set(slot, merged);
     }
   }
 
@@ -3538,21 +3574,8 @@ function serializeMatrixToCsv(title, labels, edges) {
  * Uses the exact same directed-row rules as .nodal v2 and Excel's Links sheet.
  */
 function serializeEdgeListToCsv(doc) {
-  const records = extractDirectedEdgeRecords(doc, { useLabels: true });
-  let hasLabel = false;
-  let hasTags = false;
-  const extraKeySet = new Set();
+  const { records, hasLabel, hasTags, extraKeys } = summarizeDirectedEdges(doc, { useLabels: true });
 
-  for (let i = 0; i < records.length; i++) {
-    const r = records[i];
-    if (r.label) hasLabel = true;
-    if (r.tags) hasTags = true;
-    if (r.attrs) {
-      for (const k of Object.keys(r.attrs)) extraKeySet.add(k);
-    }
-  }
-
-  const extraKeys = Array.from(extraKeySet).sort();
   const headers = ['From', 'To', 'Weight', 'Directed'];
   if (hasLabel) headers.push('Label');
   if (hasTags) headers.push('Tags');
@@ -4190,23 +4213,8 @@ function buildMatrixSheetXml(doc) {
   return lines.join('\n');
 }
 
-const XLSX_RESERVED_NODE_COLS = new Set(['id', 'label', 'x', 'y', 'pin', 'color', 'set', 'tags']);
-
 function buildLinksSheetXml(doc) {
-  const records = extractDirectedEdgeRecords(doc, { useLabels: true });
-  let hasLabel = false;
-  let hasTags = false;
-  const extraKeySet = new Set();
-
-  for (let i = 0; i < records.length; i++) {
-    const r = records[i];
-    if (r.label) hasLabel = true;
-    if (r.tags) hasTags = true;
-    if (r.attrs) {
-      for (const k of Object.keys(r.attrs)) extraKeySet.add(k);
-    }
-  }
-  const extraKeys = Array.from(extraKeySet).sort();
+  const { records, hasLabel, hasTags, extraKeys } = summarizeDirectedEdges(doc, { useLabels: true });
 
   const headers = ['From', 'To', 'Weight', 'Directed'];
   if (hasLabel) headers.push('Label');
@@ -4276,7 +4284,7 @@ function buildItemsSheetXml(doc) {
     maxLabelLen = Math.max(maxLabelLen, String(node.label || '').length);
     if (typeof node.set === 'string' && node.set) hasSet = true;
     if (cleanTagList(node.tags)) hasTags = true;
-    const attrs = cleanAttrMap(node.attrs, XLSX_RESERVED_NODE_COLS);
+    const attrs = cleanAttrMap(node.attrs, RESERVED_NODE_COLS);
     if (attrs) {
       for (const k of Object.keys(attrs)) extraKeySet.add(k);
     }
@@ -4928,13 +4936,9 @@ function applyWorkbookCompanions(doc, { linksRows = null, itemsRows = null } = {
             touched = true;
           }
         }
-        for (let c = 0; c < customCols.length; c++) {
-          const col = customCols[c];
-          const rawVal = String(row[col.idx] ?? '').trim();
-          if (!rawVal) continue;
-          if (!node.attrs) node.attrs = {};
-          const num = Number(rawVal);
-          node.attrs[col.name] = Number.isFinite(num) && String(num) === rawVal ? num : rawVal;
+        const customAttrs = extractRowAttrs(row, customCols, { coerceNumbers: true });
+        if (customAttrs) {
+          node.attrs = { ...(node.attrs || {}), ...customAttrs };
           touched = true;
         }
       }
@@ -5087,6 +5091,13 @@ function updateEdgePair(doc, i, j, { ab, ba, label } = {}) {
   const oldBA = edge.ba;
   if (ab !== undefined) edge[i < j ? 'ab' : 'ba'] = clampEdgeScore(ab);
   if (ba !== undefined) edge[i < j ? 'ba' : 'ab'] = clampEdgeScore(ba);
+  // Keep per-direction metadata aligned if the user flips a directed pair's weights
+  if (edge.dirMeta && oldAB !== oldBA && edge.ab === oldBA && edge.ba === oldAB) {
+    edge.dirMeta = {
+      ...(edge.dirMeta.ba ? { ab: edge.dirMeta.ba } : {}),
+      ...(edge.dirMeta.ab ? { ba: edge.dirMeta.ab } : {}),
+    };
+  }
   if (label !== undefined) {
     edge.label = cleanEdgeLabel(label);
     if (edge.dirMeta) {
@@ -5273,8 +5284,6 @@ function setNodeColor(doc, index, color) {
 
 
 
-const RESERVED_NODE_COLS = new Set(['id', 'label', 'x', 'y', 'pin', 'color', 'set', 'tags']);
-
 const VIEW_OVERRIDE_KEYS = [
   'showNodes',
   'showEdges',
@@ -5353,23 +5362,7 @@ function buildNodesTable(doc) {
 }
 
 function buildEdgesTable(doc) {
-  const records = extractDirectedEdgeRecords(doc, { useLabels: false });
-  let hasDir = false;
-  let hasLabel = false;
-  let hasTags = false;
-  const extraKeySet = new Set();
-
-  for (let i = 0; i < records.length; i++) {
-    const r = records[i];
-    if (r.dir === 1) hasDir = true;
-    if (r.label) hasLabel = true;
-    if (r.tags) hasTags = true;
-    if (r.attrs) {
-      for (const k of Object.keys(r.attrs)) extraKeySet.add(k);
-    }
-  }
-
-  const extraKeys = Array.from(extraKeySet).sort();
+  const { records, hasDir, hasLabel, hasTags, extraKeys } = summarizeDirectedEdges(doc, { useLabels: false });
   const cols = ['from', 'to', 'w'];
   if (hasDir) cols.push('dir');
   if (hasLabel) cols.push('label');
@@ -5555,18 +5548,7 @@ function deserializeV2(parsed, fallbackFileName) {
     const rawColor = idxColor >= 0 ? arr[idxColor] : null;
     const rawSet = idxSet >= 0 ? arr[idxSet] : null;
     const tags = idxTags >= 0 ? cleanTagList(arr[idxTags]) : null;
-
-    let attrs = null;
-    if (extraNodeCols.length > 0) {
-      for (let c = 0; c < extraNodeCols.length; c++) {
-        const col = extraNodeCols[c];
-        const val = arr[col.idx];
-        if (val !== undefined && val !== null && val !== '') {
-          if (!attrs) attrs = {};
-          attrs[col.name] = val;
-        }
-      }
-    }
+    const attrs = extractRowAttrs(arr, extraNodeCols);
 
     const node = {
       id,
@@ -5631,17 +5613,7 @@ function deserializeV2(parsed, fallbackFileName) {
       const isDir = eDir >= 0 ? Boolean(arr[eDir]) : false;
       const label = eLabel >= 0 ? cleanEdgeLabel(arr[eLabel] || '') : '';
       const tags = eTags >= 0 ? cleanTagList(arr[eTags]) : null;
-      let attrs = null;
-      if (extraEdgeCols.length > 0) {
-        for (let c = 0; c < extraEdgeCols.length; c++) {
-          const col = extraEdgeCols[c];
-          const val = arr[col.idx];
-          if (val !== undefined && val !== null && val !== '') {
-            if (!attrs) attrs = {};
-            attrs[col.name] = val;
-          }
-        }
-      }
+      const attrs = extractRowAttrs(arr, extraEdgeCols);
 
       const a = fromIdx < toIdx ? fromIdx : toIdx;
       const b = fromIdx < toIdx ? toIdx : fromIdx;
@@ -5671,45 +5643,18 @@ function deserializeV2(parsed, fallbackFileName) {
       const ba = baMap[slot];
       if (Math.abs(ab - ba) > 1e-4) detectedAsym = true;
 
-      const sym = symMetaMap.get(slot) || null;
-      const fwd = fwdMetaMap.get(slot) || null;
-      const rev = revMetaMap.get(slot) || null;
-
-      let label = '';
-      let tags = null;
-      let attrs = null;
-      let dirMeta = null;
-
-      if (fwd && rev) {
-        const fwdWins = ab >= ba;
-        const primary = fwdWins ? fwd : rev;
-        const secondary = fwdWins ? rev : fwd;
-        label = primary.label || secondary.label || '';
-        tags = mergeTagLists(primary.tags, secondary.tags);
-        attrs = mergeAttrMaps(primary.attrs, secondary.attrs);
-        if (!dirEntryEqual(fwd, rev)) {
-          dirMeta = { ab: fwd, ba: rev };
-        }
-      } else {
-        const single = fwd || rev || sym;
-        if (single) {
-          label = single.label || '';
-          tags = single.tags || null;
-          attrs = single.attrs || null;
-        }
-      }
-
+      const merged = mergeDirectedPairMeta(ab, ba, symMetaMap.get(slot), fwdMetaMap.get(slot), revMetaMap.get(slot));
       const edge = {
         i,
         j,
         score: resolvePairScore(ab, ba, symMode),
         ab,
         ba,
-        label,
+        label: merged?.label || '',
       };
-      if (tags) edge.tags = tags;
-      if (attrs) edge.attrs = attrs;
-      if (dirMeta) edge.dirMeta = dirMeta;
+      if (merged?.tags) edge.tags = merged.tags;
+      if (merged?.attrs) edge.attrs = merged.attrs;
+      if (merged?.dirMeta) edge.dirMeta = merged.dirMeta;
       edges.push(edge);
     }
   }
