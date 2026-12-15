@@ -3,6 +3,7 @@ import {
   createDocumentFromMatrixText,
   createDocumentFromParsedMatrix,
   createBlankDocument,
+  applyWorkbookCompanions,
 } from './document.js';
 import { deserializeDocument } from './project-codec.js';
 import {
@@ -15,7 +16,7 @@ import {
   isUntitledFileName,
   readPickedFilePayload,
 } from './file-io.js';
-import { parseXlsxWorkbook, selectMatrixSheet } from './xlsx.js';
+import { parseXlsxWorkbook, selectMatrixSheet, findCompanionSheets } from './xlsx.js';
 import {
   STARTER_DATASET_NAME,
   STARTER_DATASET_CSV,
@@ -65,7 +66,7 @@ export class SessionController {
     return true;
   }
 
-  async _importGrid(grid, name, { sheet = '', pasted = false, version } = {}) {
+  async _importGrid(grid, name, { sheet = '', pasted = false, version, companions = null } = {}) {
     const probe = buildMatrixFromGrid(grid);
     let parsed = probe;
     if (probe.scale.maxRaw > 1 && probe.scale.outOfRangeCount > 0) {
@@ -87,6 +88,9 @@ export class SessionController {
       if (!await this.confirmUnsavedChanges(action)) return false;
     }
     const doc = createDocumentFromParsedMatrix(parsed, name);
+    if (companions) {
+      applyWorkbookCompanions(doc, companions);
+    }
     this.store.loadDocument(doc, name, { isDirty: true, fitFn: this.fitForWarmStart });
     this.onWhisper(this._buildImportSummary(pasted ? 'Pasted from clipboard' : `Opened ${name}`, doc, sheet));
     return true;
@@ -132,7 +136,11 @@ export class SessionController {
           if (sheetIdx < 0) return false;
         }
         const sheet = workbook.sheets[sheetIdx];
-        return await this._importGrid(sheet.rows, payload.name, { sheet: sheet.name, version });
+        const { linksSheet, itemsSheet } = findCompanionSheets(workbook.sheets, sheetIdx);
+        const companions = (linksSheet || itemsSheet)
+          ? { linksRows: linksSheet?.rows || null, itemsRows: itemsSheet?.rows || null }
+          : null;
+        return await this._importGrid(sheet.rows, payload.name, { sheet: sheet.name, version, companions });
       }
       return await this._importGrid(parseDelimited(payload.text), payload.name, { version });
     } catch (err) {

@@ -5,12 +5,20 @@
 // multi-label tags, lossless custom attribute columns, and one-line-per-row JSON.
 
 import { APP_CONFIG } from './config.js';
+import {
+  RESERVED_EDGE_COLS,
+  cleanTagList,
+  cleanAttrMap,
+  mergeTagLists,
+  mergeAttrMaps,
+  dirEntryEqual,
+  extractDirectedEdgeRecords,
+} from './csv.js';
 import { GRAPH_FILTERS, defaultFilterState } from './visuals.js';
 import { computeGraphMetrics, defaultViewState } from './graph.js';
 import { cleanEdgeLabel, resolvePairScore } from './document.js';
 
 const RESERVED_NODE_COLS = new Set(['id', 'label', 'x', 'y', 'pin', 'color', 'set', 'tags']);
-const RESERVED_EDGE_COLS = new Set(['from', 'to', 'w', 'dir', 'label', 'tags']);
 
 const VIEW_OVERRIDE_KEYS = [
   'showNodes',
@@ -24,34 +32,6 @@ const VIEW_OVERRIDE_KEYS = [
   'minNodeSize',
   'maxNodeSize',
 ];
-
-function cleanTags(raw) {
-  if (!Array.isArray(raw)) return null;
-  const out = [];
-  const seen = new Set();
-  for (let i = 0; i < raw.length; i++) {
-    const s = String(raw[i] ?? '').replace(/\s+/g, ' ').trim();
-    if (s && !seen.has(s)) {
-      seen.add(s);
-      out.push(s);
-    }
-  }
-  return out.length > 0 ? out : null;
-}
-
-function cleanAttrs(raw, reserved) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const out = {};
-  let count = 0;
-  for (const key of Object.keys(raw)) {
-    if (reserved.has(key)) continue;
-    const val = raw[key];
-    if (val === undefined || val === null || val === '') continue;
-    out[key] = val;
-    count++;
-  }
-  return count > 0 ? out : null;
-}
 
 function trimTrailingNulls(row) {
   let end = row.length;
@@ -70,91 +50,6 @@ function roundCoord(val) {
   return Number.isFinite(val) ? Math.round(val * 100) / 100 : 0;
 }
 
-function buildDirectedEdgeRecords(doc) {
-  const nodes = doc.nodes;
-  const records = [];
-
-  for (let k = 0; k < doc.edges.length; k++) {
-    const e = doc.edges[k];
-    const ab = Number.isFinite(e.ab) ? e.ab : (Number.isFinite(e.score) ? e.score : 0);
-    const ba = Number.isFinite(e.ba) ? e.ba : (Number.isFinite(e.score) ? e.score : 0);
-    const label = typeof e.label === 'string' ? e.label : '';
-    const tags = cleanTags(e.tags);
-    const attrs = cleanAttrs(e.attrs, RESERVED_EDGE_COLS);
-    const dirMeta = e.dirMeta && typeof e.dirMeta === 'object' ? e.dirMeta : null;
-    const hasDirMeta = Boolean(
-      dirMeta && (
-        dirMeta.ab?.label || dirMeta.ab?.tags?.length || hasObjectKeys(dirMeta.ab?.attrs) ||
-        dirMeta.ba?.label || dirMeta.ba?.tags?.length || hasObjectKeys(dirMeta.ba?.attrs)
-      )
-    );
-
-    const hasAnyPayload = Boolean(label || tags || attrs || hasDirMeta);
-    if (ab <= 0 && ba <= 0 && !hasAnyPayload) continue;
-
-    const idA = nodes[e.i]?.id || `n${e.i}`;
-    const idB = nodes[e.j]?.id || `n${e.j}`;
-
-    // 1. Inactive pair carrying label/tags/attrs
-    if (ab <= 0 && ba <= 0) {
-      records.push({ from: idA, to: idB, w: 0, dir: 0, label, tags, attrs });
-      continue;
-    }
-
-    // 2. Symmetric pair (single undirected row unless distinct per-direction metadata exists)
-    if (Math.abs(ab - ba) <= 1e-4 && !hasDirMeta) {
-      records.push({ from: idA, to: idB, w: ab, dir: 0, label, tags, attrs });
-      continue;
-    }
-
-    // 3. One-way directed pair (single directed row in the active direction)
-    if (ab > 0 && ba <= 0 && !hasDirMeta) {
-      records.push({ from: idA, to: idB, w: ab, dir: 1, label, tags, attrs });
-      continue;
-    }
-    if (ba > 0 && ab <= 0 && !hasDirMeta) {
-      records.push({ from: idB, to: idA, w: ba, dir: 1, label, tags, attrs });
-      continue;
-    }
-
-    // 4. Two-way asymmetric pair (or symmetric pair carrying distinct per-direction metadata)
-    if (hasDirMeta) {
-      const fwd = dirMeta.ab || {};
-      const rev = dirMeta.ba || {};
-      if (ab > 0 || fwd.label || fwd.tags?.length || hasObjectKeys(fwd.attrs)) {
-        records.push({
-          from: idA,
-          to: idB,
-          w: ab,
-          dir: 1,
-          label: typeof fwd.label === 'string' ? fwd.label : '',
-          tags: cleanTags(fwd.tags),
-          attrs: cleanAttrs(fwd.attrs, RESERVED_EDGE_COLS),
-        });
-      }
-      if (ba > 0 || rev.label || rev.tags?.length || hasObjectKeys(rev.attrs)) {
-        records.push({
-          from: idB,
-          to: idA,
-          w: ba,
-          dir: 1,
-          label: typeof rev.label === 'string' ? rev.label : '',
-          tags: cleanTags(rev.tags),
-          attrs: cleanAttrs(rev.attrs, RESERVED_EDGE_COLS),
-        });
-      }
-    } else if (ab >= ba) {
-      records.push({ from: idA, to: idB, w: ab, dir: 1, label, tags, attrs });
-      records.push({ from: idB, to: idA, w: ba, dir: 1, label: '', tags: null, attrs: null });
-    } else {
-      records.push({ from: idA, to: idB, w: ab, dir: 1, label: '', tags: null, attrs: null });
-      records.push({ from: idB, to: idA, w: ba, dir: 1, label, tags, attrs });
-    }
-  }
-
-  return records;
-}
-
 function buildNodesTable(doc) {
   const nodes = doc.nodes || [];
   let hasPin = false;
@@ -169,8 +64,8 @@ function buildNodesTable(doc) {
     const pin = nd.locked ? 1 : null;
     const color = typeof nd.customColor === 'string' && nd.customColor ? nd.customColor : null;
     const set = typeof nd.set === 'string' && nd.set ? nd.set : null;
-    const tags = cleanTags(nd.tags);
-    const attrs = cleanAttrs(nd.attrs, RESERVED_NODE_COLS);
+    const tags = cleanTagList(nd.tags);
+    const attrs = cleanAttrMap(nd.attrs, RESERVED_NODE_COLS);
     if (pin) hasPin = true;
     if (color) hasColor = true;
     if (set) hasSet = true;
@@ -203,7 +98,7 @@ function buildNodesTable(doc) {
 }
 
 function buildEdgesTable(doc) {
-  const records = buildDirectedEdgeRecords(doc);
+  const records = extractDirectedEdgeRecords(doc, { useLabels: false });
   let hasDir = false;
   let hasLabel = false;
   let hasTags = false;
@@ -353,40 +248,6 @@ export function serializeDocument(doc, { pretty = true, includeTimestamp = true 
   return pretty ? formatV2Json(payload) : JSON.stringify(payload);
 }
 
-function mergeTags(a, b) {
-  if (!a && !b) return null;
-  if (!a) return b.slice();
-  if (!b) return a.slice();
-  return cleanTags([...a, ...b]);
-}
-
-function mergeAttrs(primary, secondary) {
-  if (!primary && !secondary) return null;
-  return { ...(secondary || {}), ...(primary || {}) };
-}
-
-function dirEntryEqual(a, b) {
-  const lblA = a?.label || '';
-  const lblB = b?.label || '';
-  if (lblA !== lblB) return false;
-  const tagsA = a?.tags || null;
-  const tagsB = b?.tags || null;
-  if (Boolean(tagsA) !== Boolean(tagsB)) return false;
-  if (tagsA && (tagsA.length !== tagsB.length || tagsA.some((t, idx) => t !== tagsB[idx]))) return false;
-  const attrsA = a?.attrs || null;
-  const attrsB = b?.attrs || null;
-  if (Boolean(attrsA) !== Boolean(attrsB)) return false;
-  if (attrsA) {
-    const keysA = Object.keys(attrsA);
-    const keysB = Object.keys(attrsB);
-    if (keysA.length !== keysB.length) return false;
-    for (const k of keysA) {
-      if (JSON.stringify(attrsA[k]) !== JSON.stringify(attrsB[k])) return false;
-    }
-  }
-  return true;
-}
-
 function deserializeV2(parsed, fallbackFileName) {
   const version = Number(parsed.v);
   if (Number.isFinite(version) && version > APP_CONFIG.schemaVersion) {
@@ -438,7 +299,7 @@ function deserializeV2(parsed, fallbackFileName) {
     const rawY = idxY >= 0 ? arr[idxY] : NaN;
     const rawColor = idxColor >= 0 ? arr[idxColor] : null;
     const rawSet = idxSet >= 0 ? arr[idxSet] : null;
-    const tags = idxTags >= 0 ? cleanTags(arr[idxTags]) : null;
+    const tags = idxTags >= 0 ? cleanTagList(arr[idxTags]) : null;
 
     let attrs = null;
     if (extraNodeCols.length > 0) {
@@ -514,7 +375,7 @@ function deserializeV2(parsed, fallbackFileName) {
       const w = Number.isFinite(rawW) ? Math.max(0, Math.min(1, rawW)) : 0;
       const isDir = eDir >= 0 ? Boolean(arr[eDir]) : false;
       const label = eLabel >= 0 ? cleanEdgeLabel(arr[eLabel] || '') : '';
-      const tags = eTags >= 0 ? cleanTags(arr[eTags]) : null;
+      const tags = eTags >= 0 ? cleanTagList(arr[eTags]) : null;
       let attrs = null;
       if (extraEdgeCols.length > 0) {
         for (let c = 0; c < extraEdgeCols.length; c++) {
@@ -569,8 +430,8 @@ function deserializeV2(parsed, fallbackFileName) {
         const primary = fwdWins ? fwd : rev;
         const secondary = fwdWins ? rev : fwd;
         label = primary.label || secondary.label || '';
-        tags = mergeTags(primary.tags, secondary.tags);
-        attrs = mergeAttrs(primary.attrs, secondary.attrs);
+        tags = mergeTagLists(primary.tags, secondary.tags);
+        attrs = mergeAttrMaps(primary.attrs, secondary.attrs);
         if (!dirEntryEqual(fwd, rev)) {
           dirMeta = { ab: fwd, ba: rev };
         }

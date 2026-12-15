@@ -23,7 +23,7 @@ import {
   LABEL_ZOOM_CONFIG,
   computeLabelFontPx,
 } from '../src/visuals.js';
-import { parseMatrixText, serializeMatrixToCsv, isEdgeListGrid } from '../src/csv.js';
+import { parseMatrixText, serializeMatrixToCsv, serializeEdgeListToCsv, isEdgeListGrid } from '../src/csv.js';
 import { normalizeViewState, computeVisibleMask, buildInspectorModel, computeEdgeHistogram } from '../src/graph.js';
 import { serializeDocument, deserializeDocument } from '../src/project-codec.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
@@ -44,6 +44,7 @@ import {
   renameNode,
   setNodeColor,
   applySymmetryMode,
+  applyWorkbookCompanions,
 } from '../src/document.js';
 import {
   suggestProjectFilename,
@@ -55,6 +56,7 @@ import {
 import {
   parseXlsxWorkbook,
   selectMatrixSheet,
+  findCompanionSheets,
   buildXlsxWorkbookBytes,
 } from '../src/xlsx.js';
 import { HistoryStack } from '../src/history.js';
@@ -907,9 +909,9 @@ test('Excel (.xlsx) export writes Matrix + Items sheets and round-trips back int
   assert.ok(bytes instanceof Uint8Array && bytes.length > 500);
 
   const wb = await parseXlsxWorkbook(bytes);
-  assert.deepEqual(wb.sheets.map(s => s.name), ['Matrix', 'Items']);
+  assert.deepEqual(wb.sheets.map(s => s.name), ['Matrix', 'Links', 'Items']);
 
-  // Nodal 2-sheet export auto-selects Matrix without prompting the user
+  // Nodal 3-sheet export auto-selects Matrix without prompting the user
   const sel = selectMatrixSheet(wb.sheets);
   assert.deepEqual(sel, { autoIndex: 0, needsPicker: false });
 
@@ -918,7 +920,7 @@ test('Excel (.xlsx) export writes Matrix + Items sheets and round-trips back int
   assert.deepEqual(genericSel, { autoIndex: 0, needsPicker: true });
 
   // Verify Items metrics sheet contents
-  const itemsRows = wb.sheets[1].rows;
+  const itemsRows = wb.sheets[2].rows;
   assert.deepEqual(itemsRows[0], ['Item', 'Links (Degree)', 'Total Strength', 'Importance', 'Pinned', 'Custom Color']);
   assert.equal(itemsRows.length, doc.nodes.length + 1);
   assert.equal(itemsRows[1][0], 'Espresso & "Crema" <1>');
@@ -2046,4 +2048,139 @@ test('.nodal codec migrates legacy v1 files seamlessly and rejects newer unsuppo
     () => deserializeDocument(JSON.stringify({ format: 'nodal', v: 99, nodes: { cols: ['id'], rows: [['a'], ['b']] } })),
     /newer than this version of Nodal/i
   );
+});
+
+test('CSV edge-list export and import round-trip mixed directionality, labels, tags, custom columns, and dual-direction labels', () => {
+  const doc = createBlankDocument('Kitchen Flow', ['Garlic', 'Olive Oil', 'Onion', 'Salt']);
+  // Symmetric link with label, tags, custom attr
+  setEdgeScore(doc, 0, 1, 0.8);
+  const e01 = getEdgePair(doc, 0, 1);
+  e01.label = 'blooms in';
+  e01.tags = ['heat', 'base'];
+  e01.attrs = { confidence: 0.9, source: 'chef-1' };
+
+  // One-way directed link (Onion -> Garlic)
+  setDirectedEdge(doc, 2, 0, { score: 0.65, label: 'sweetens' });
+
+  // Asymmetric two-way with distinct per-direction labels & attrs
+  setDirectedEdge(doc, 0, 3, { score: 0.9, label: 'seasons' });
+  setDirectedEdge(doc, 3, 0, { score: 0.2 });
+  const e03 = getEdgePair(doc, 0, 3);
+  e03.dirMeta = {
+    ab: { label: 'seasons', tags: ['taste'], attrs: { note: 'strong' } },
+    ba: { label: 'draws moisture', tags: ['prep'], attrs: { note: 'mild' } },
+  };
+
+  // Inactive link carrying label + tag
+  const e13 = getEdgePair(doc, 1, 3);
+  e13.label = 'paired at finish';
+  e13.tags = ['finishing'];
+
+  const csvOut = serializeEdgeListToCsv(doc);
+  assert.match(csvOut, /^From,To,Weight,Directed,Label,Tags,confidence,note,source/m);
+  assert.match(csvOut, /Garlic,Olive Oil,0\.8,No,blooms in,heat; base,0\.9,,chef-1/);
+  assert.match(csvOut, /Onion,Garlic,0\.65,Yes,sweetens/);
+  assert.match(csvOut, /Garlic,Salt,0\.9,Yes,seasons,taste,,strong/);
+  assert.match(csvOut, /Salt,Garlic,0\.2,Yes,draws moisture,prep,,mild/);
+  assert.match(csvOut, /Olive Oil,Salt,0,No,paired at finish,finishing/);
+
+  // Re-import the exported CSV edge list and verify every field round-trips cleanly
+  const reimported = createDocumentFromMatrixText(csvOut, 'kitchen-links.csv');
+  assert.equal(reimported.importMeta.format, 'edge-list');
+  const idxOf = name => reimported.nodes.findIndex(n => n.label === name);
+  const g = idxOf('Garlic');
+  const o = idxOf('Olive Oil');
+  const n = idxOf('Onion');
+  const s = idxOf('Salt');
+
+  assert.equal(getDirectedEdgeScore(reimported, g, o), 0.8);
+  assert.equal(getDirectedEdgeScore(reimported, o, g), 0.8);
+  assert.equal(getDirectedEdgeLabel(reimported, g, o), 'blooms in');
+  assert.deepEqual(getEdgePair(reimported, g, o).tags, ['heat', 'base']);
+  assert.deepEqual(getEdgePair(reimported, g, o).attrs, { confidence: 0.9, source: 'chef-1' });
+
+  assert.equal(getDirectedEdgeScore(reimported, n, g), 0.65);
+  assert.equal(getDirectedEdgeScore(reimported, g, n), 0);
+  assert.equal(getDirectedEdgeLabel(reimported, n, g), 'sweetens');
+
+  assert.equal(getDirectedEdgeScore(reimported, g, s), 0.9);
+  assert.equal(getDirectedEdgeScore(reimported, s, g), 0.2);
+  assert.equal(getDirectedEdgeLabel(reimported, g, s), 'seasons');
+  const rGS = getEdgePair(reimported, g, s);
+  const abSide = g < s ? rGS.dirMeta.ab : rGS.dirMeta.ba;
+  const baSide = g < s ? rGS.dirMeta.ba : rGS.dirMeta.ab;
+  assert.equal(abSide.label, 'seasons');
+  assert.equal(baSide.label, 'draws moisture');
+  assert.equal(baSide.attrs.note, 'mild');
+
+  assert.equal(getEdgeScore(reimported, o, s), 0);
+  assert.equal(getDirectedEdgeLabel(reimported, o, s), 'paired at finish');
+  assert.deepEqual(getEdgePair(reimported, o, s).tags, ['finishing']);
+
+  // Guard: a 5x5 square matrix without pair headers is NOT misclassified as a wide edge list
+  const fiveByFive = [
+    ['rel', 'A', 'B', 'C', 'D', 'E'],
+    ['A', '1', '0.5', '0', '0', '0'],
+    ['B', '0.5', '1', '0.5', '0', '0'],
+    ['C', '0', '0.5', '1', '0.5', '0'],
+    ['D', '0', '0', '0.5', '1', '0.5'],
+    ['E', '0', '0', '0', '0.5', '1'],
+  ];
+  assert.equal(isEdgeListGrid(fiveByFive), false);
+});
+
+test('Excel 3-sheet export (Matrix + Links + Items) round-trips edge labels, tags, custom attrs, pins, and colors via SessionController', async () => {
+  const doc = createBlankDocument('Excel Parity', ['Alpha', 'Beta', 'Gamma', 'Isolated']);
+  doc.nodes[0].locked = true;
+  setNodeColor(doc, 0, '#66C2B2');
+  doc.nodes[0].set = 'actors';
+  doc.nodes[0].tags = ['lead', 'core'];
+  doc.nodes[0].attrs = { role: 'sponsor', priority: 1 };
+
+  setDirectedEdge(doc, 0, 1, { score: 0.85, label: 'directs' });
+  setDirectedEdge(doc, 1, 0, { score: 0.25 });
+  const e01 = getEdgePair(doc, 0, 1);
+  e01.tags = ['governance'];
+  e01.attrs = { channel: 'weekly' };
+
+  setEdgeScore(doc, 1, 2, 0.6);
+  getEdgePair(doc, 1, 2).label = 'collaborates';
+
+  const bytes = await buildXlsxWorkbookBytes(doc);
+  const wb = await parseXlsxWorkbook(bytes);
+  assert.deepEqual(wb.sheets.map(s => s.name), ['Matrix', 'Links', 'Items']);
+
+  // Direct companion overlay verification
+  const { linksSheet, itemsSheet } = findCompanionSheets(wb.sheets, 0);
+  assert.equal(linksSheet.name, 'Links');
+  assert.equal(itemsSheet.name, 'Items');
+
+  const imported = createDocumentFromMatrixGrid(wb.sheets[0].rows, 'parity.xlsx');
+  applyWorkbookCompanions(imported, { linksRows: linksSheet.rows, itemsRows: itemsSheet.rows });
+
+  assert.equal(imported.nodes.length, 4, 'isolated node survives via Matrix sheet');
+  assert.equal(imported.nodes[0].locked, true);
+  assert.equal(imported.nodes[0].customColor, '#66C2B2');
+  assert.equal(imported.nodes[0].set, 'actors');
+  assert.deepEqual(imported.nodes[0].tags, ['lead', 'core']);
+  assert.deepEqual(imported.nodes[0].attrs, { role: 'sponsor', priority: 1 });
+  assert.equal(getDirectedEdgeScore(imported, 0, 1), 0.85);
+  assert.equal(getDirectedEdgeScore(imported, 1, 0), 0.25);
+  assert.equal(getDirectedEdgeLabel(imported, 0, 1), 'directs');
+  assert.deepEqual(getEdgePair(imported, 0, 1).tags, ['governance']);
+  assert.deepEqual(getEdgePair(imported, 0, 1).attrs, { channel: 'weekly' });
+  assert.equal(getDirectedEdgeLabel(imported, 1, 2), 'collaborates');
+
+  // End-to-end SessionController xlsx import wires companions automatically
+  const store = new WorkspaceStore(new VerletEngine());
+  const session = new SessionController(store, { openConfirm: async () => 'ok' });
+  const ok = await session.importFilePayload({ name: 'parity.xlsx', kind: 'xlsx', buffer: bytes.buffer });
+  assert.equal(ok, true);
+  assert.equal(store.doc.nodes[0].locked, true);
+  assert.equal(store.doc.nodes[0].customColor, '#66C2B2');
+  assert.equal(getDirectedEdgeLabel(store.doc, 0, 1), 'directs');
+
+  // Links-only workbook (without Matrix) auto-selects Links without sheet picker
+  const linksOnlySel = selectMatrixSheet([{ name: 'Links', rows: linksSheet.rows }, { name: 'Items', rows: itemsSheet.rows }]);
+  assert.deepEqual(linksOnlySel, { autoIndex: 0, needsPicker: false });
 });

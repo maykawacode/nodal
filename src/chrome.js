@@ -18,6 +18,7 @@ import {
   exportSvg,
   exportPng,
   exportCsv,
+  exportCsvLinks,
   exportXlsx,
   exportBlankTemplateCsv,
 } from './exporter.js';
@@ -100,6 +101,7 @@ export class ChromeController {
       exportMenu: document.getElementById('export-menu'),
       expXlsx: document.getElementById('exp-xlsx'),
       expCsv: document.getElementById('exp-csv'),
+      expCsvLinks: document.getElementById('exp-csv-links'),
       expSvg: document.getElementById('exp-svg'),
       expPng: document.getElementById('exp-png'),
       expPdf: document.getElementById('exp-pdf'),
@@ -700,7 +702,7 @@ export class ChromeController {
       if (!doc) return;
       try {
         await exportXlsx(doc, this.store.fileName);
-        this.showWhisper('Exported Excel workbook (.xlsx — Matrix + Items)');
+        this.showWhisper('Exported Excel workbook (.xlsx — Matrix, Links & Items)');
       } catch (err) {
         this.showWhisper(`Could not export Excel file: ${err.message}`, { isError: true });
       }
@@ -709,7 +711,13 @@ export class ChromeController {
       const doc = this.store.doc;
       if (!doc) return;
       exportCsv(doc, this.store.fileName);
-      this.showWhisper('Exported CSV table');
+      this.showWhisper('Exported CSV matrix');
+    });
+    e.expCsvLinks?.addEventListener('click', () => {
+      const doc = this.store.doc;
+      if (!doc) return;
+      exportCsvLinks(doc, this.store.fileName);
+      this.showWhisper('Exported CSV edge list (with direction & labels)');
     });
     e.expSvg.addEventListener('click', () => {
       const doc = this.store.doc;

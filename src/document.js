@@ -1,6 +1,6 @@
 // Document creation and edits. Each pair owns both directional scores.
 import { APP_CONFIG } from './config.js';
-import { buildMatrixFromGrid, parseMatrixText, resolveSymmetricEdges } from './csv.js';
+import { buildMatrixFromGrid, cleanTagList, parseMatrixText, resolveSymmetricEdges } from './csv.js';
 import { hexToRgb } from './visuals.js';
 import { computeGraphMetrics, defaultViewState } from './graph.js';
 
@@ -34,7 +34,7 @@ export function upperTriangleIndex(n, i, j) {
 
 export function createDocumentFromParsedMatrix(parsed, sourceFileName, symmetryMode = 'average') {
   const n = parsed.labels.length;
-  const edges = resolveSymmetricEdges(n, parsed.rawMatrix, symmetryMode, parsed.rawLabels || null);
+  const edges = resolveSymmetricEdges(n, parsed.rawMatrix, symmetryMode, parsed.rawLabels || null, parsed.edgeMetaMap || null);
 
   const nodes = parsed.labels.map((label, idx) => ({
     id: `n${idx}`,
@@ -87,6 +87,137 @@ export function createDocumentFromMatrixGrid(
   parseOptions = {}
 ) {
   return createDocumentFromParsedMatrix(buildMatrixFromGrid(rows, parseOptions), sourceFileName, symmetryMode);
+}
+
+/**
+ * Overlay optional companion Excel "Links" (labels, tags, custom attrs, per-direction metadata)
+ * and "Items" (pinned, custom color, set, tags, custom node attrs) sheets onto an imported document.
+ */
+export function applyWorkbookCompanions(doc, { linksRows = null, itemsRows = null } = {}) {
+  if (!doc || !Array.isArray(doc.nodes) || doc.nodes.length === 0) return doc;
+
+  const exactMap = new Map();
+  const lowerMap = new Map();
+  for (let i = 0; i < doc.nodes.length; i++) {
+    const lbl = String(doc.nodes[i].label || '').trim();
+    if (!exactMap.has(lbl)) exactMap.set(lbl, i);
+    const low = lbl.toLowerCase();
+    if (!lowerMap.has(low)) lowerMap.set(low, i);
+  }
+  const resolveNodeIdx = raw => {
+    const clean = String(raw ?? '').trim();
+    if (!clean) return -1;
+    if (exactMap.has(clean)) return exactMap.get(clean);
+    const low = clean.toLowerCase();
+    return lowerMap.has(low) ? lowerMap.get(low) : -1;
+  };
+
+  let touched = false;
+
+  // 1. Companion Links sheet -> attach edge labels, tags, attrs, and dual-direction dirMeta
+  if (Array.isArray(linksRows) && linksRows.length >= 2) {
+    try {
+      const parsedLinks = buildMatrixFromGrid(linksRows);
+      if (parsedLinks.format === 'edge-list' && parsedLinks.edgeMetaMap) {
+        const ln = parsedLinks.labels.length;
+        for (const [slot, meta] of parsedLinks.edgeMetaMap.entries()) {
+          const li = Math.floor(slot / ln);
+          const lj = slot % ln;
+          const di = resolveNodeIdx(parsedLinks.labels[li]);
+          const dj = resolveNodeIdx(parsedLinks.labels[lj]);
+          if (di < 0 || dj < 0 || di === dj) continue;
+          const edge = getEdgePair(doc, di, dj);
+          if (!edge) continue;
+          if (meta.label) edge.label = meta.label;
+          if (meta.tags) edge.tags = meta.tags.slice();
+          if (meta.attrs) edge.attrs = { ...meta.attrs };
+          if (meta.dirMeta) {
+            const swapped = di > dj;
+            edge.dirMeta = swapped
+              ? { ab: meta.dirMeta.ba, ba: meta.dirMeta.ab }
+              : { ab: meta.dirMeta.ab, ba: meta.dirMeta.ba };
+          }
+          touched = true;
+        }
+      }
+    } catch {
+      // Ignore unrelated non-edge-list sheets that happen to be named "Links"
+    }
+  }
+
+  // 2. Companion Items sheet -> attach Pinned, Custom Color, Set, Tags, and custom node attrs
+  if (Array.isArray(itemsRows) && itemsRows.length >= 2) {
+    const header = itemsRows[0] || [];
+    const col0 = String(header[0] ?? '').trim();
+    if (/^(item|name|label|node)$/i.test(col0)) {
+      let pinCol = -1;
+      let colorCol = -1;
+      let setCol = -1;
+      let tagsCol = -1;
+      const customCols = [];
+      const metricSkipRe = /^(links\s*\(degree\)|degree|total\s*strength|strength|importance|in-?degree|out-?degree)$/i;
+
+      for (let c = 1; c < header.length; c++) {
+        const h = String(header[c] ?? '').trim();
+        if (!h || metricSkipRe.test(h)) continue;
+        if (pinCol < 0 && /^(pinned|locked|pin)$/i.test(h)) pinCol = c;
+        else if (colorCol < 0 && /^(custom\s*color|color)$/i.test(h)) colorCol = c;
+        else if (setCol < 0 && /^(set|group)$/i.test(h)) setCol = c;
+        else if (tagsCol < 0 && /^(tags|labels|categories)$/i.test(h)) tagsCol = c;
+        else customCols.push({ name: h, idx: c });
+      }
+
+      for (let r = 1; r < itemsRows.length; r++) {
+        const row = itemsRows[r] || [];
+        const idx = resolveNodeIdx(row[0]);
+        if (idx < 0) continue;
+        const node = doc.nodes[idx];
+
+        if (pinCol >= 0) {
+          const pv = String(row[pinCol] ?? '').trim().toLowerCase();
+          if (pv === 'yes' || pv === 'true' || pv === '1') {
+            node.locked = true;
+            touched = true;
+          }
+        }
+        if (colorCol >= 0) {
+          const cv = String(row[colorCol] ?? '').trim();
+          if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(cv)) {
+            setNodeColor(doc, idx, cv);
+            touched = true;
+          }
+        }
+        if (setCol >= 0) {
+          const sv = String(row[setCol] ?? '').trim();
+          if (sv) {
+            node.set = sv;
+            touched = true;
+          }
+        }
+        if (tagsCol >= 0) {
+          const tags = cleanTagList(row[tagsCol]);
+          if (tags) {
+            node.tags = tags;
+            touched = true;
+          }
+        }
+        for (let c = 0; c < customCols.length; c++) {
+          const col = customCols[c];
+          const rawVal = String(row[col.idx] ?? '').trim();
+          if (!rawVal) continue;
+          if (!node.attrs) node.attrs = {};
+          const num = Number(rawVal);
+          node.attrs[col.name] = Number.isFinite(num) && String(num) === rawVal ? num : rawVal;
+          touched = true;
+        }
+      }
+    }
+  }
+
+  if (touched) {
+    computeGraphMetrics(doc);
+  }
+  return doc;
 }
 
 /**

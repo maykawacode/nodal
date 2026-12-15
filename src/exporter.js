@@ -1,5 +1,5 @@
 import { PALETTE } from './config.js';
-import { serializeMatrixToCsv } from './csv.js';
+import { serializeMatrixToCsv, serializeEdgeListToCsv } from './csv.js';
 import { buildXlsxWorkbookBytes } from './xlsx.js';
 import { BLANK_TEMPLATE_CSV } from './sample-data.js';
 import { downloadBlob, displayFileStem } from './file-io.js';
@@ -186,6 +186,11 @@ export function exportCsv(doc, baseName) {
   const labels = doc.nodes.map(n => n.label);
   const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
   downloadBlob(`${stripExportStem(baseName)}.csv`, csv, 'text/csv;charset=utf-8');
+}
+
+export function exportCsvLinks(doc, baseName) {
+  const csv = serializeEdgeListToCsv(doc);
+  downloadBlob(`${stripExportStem(baseName)}-links.csv`, csv, 'text/csv;charset=utf-8');
 }
 
 export async function exportXlsx(doc, baseName) {

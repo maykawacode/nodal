@@ -4,12 +4,16 @@
 // - Uses browser/Node-native CompressionStream('deflate-raw') / DecompressionStream('deflate-raw')
 //   plus a minimal PKWARE ZIP codec and pure-JS OOXML parser so .xlsx import/export works
 //   identically in offline browsers AND Node 24 unit tests with zero external packages.
-// - Exports TWO sheets:
+// - Exports THREE sheets:
 //     1) "Matrix": directional relationship score grid (with frozen header row/column and real
 //        numeric cells) designed to round-trip cleanly back into Nodal on re-import.
-//     2) "Items": per-item network metrics (Degree, Total Strength, Importance, Pinned, Color).
+//     2) "Links": directed edge list (From, To, Weight, Directed, Label, Tags, custom attrs)
+//        matching .nodal v2 and CSV Links for lossless direction & label round-trips.
+//     3) "Items": per-item network metrics + metadata (Pinned, Custom Color, Set, Tags, custom attrs).
 // - Import feeds parsed 2D grids into csv.js's shared buildMatrixFromGrid() so CSV, TSV,
 //   clipboard paste, and Excel share one validation, clamping, and asymmetry pipeline.
+
+import { extractDirectedEdgeRecords, cleanTagList, cleanAttrMap } from './csv.js';
 
 const XLSX_ENCODER = new TextEncoder();
 const XLSX_DECODER = new TextDecoder('utf-8');
@@ -501,8 +505,9 @@ export async function parseXlsxWorkbook(arrayBuffer) {
 /**
  * Decide which sheet to import from a parsed workbook:
  * - Single-sheet workbooks auto-select sheet 0.
- * - Workbooks with a sheet named "Matrix" (including Nodal's own 2-sheet exports
- *   with Matrix + Items) auto-select Matrix for seamless one-click round-trips.
+ * - Workbooks with a sheet named "Matrix" (including Nodal's 3-sheet exports
+ *   with Matrix + Links + Items) auto-select Matrix for seamless one-click round-trips.
+ * - Workbooks with a sheet named "Links" or "Edges" (and no Matrix) auto-select it.
  * - Other multi-sheet workbooks ask the user to choose a sheet.
  */
 export function selectMatrixSheet(sheets) {
@@ -516,7 +521,30 @@ export function selectMatrixSheet(sheets) {
   if (matrixIdx !== -1) {
     return { autoIndex: matrixIdx, needsPicker: false };
   }
+  const linksIdx = sheets.findIndex(s => /^(links|edges)$/i.test(String(s.name || '').trim()));
+  if (linksIdx !== -1) {
+    return { autoIndex: linksIdx, needsPicker: false };
+  }
   return { autoIndex: 0, needsPicker: true };
+}
+
+/**
+ * Locate optional companion "Links" and "Items" sheets alongside a selected primary sheet
+ * so Nodal Excel exports round-trip edge labels, tags, custom columns, pins, and colors losslessly.
+ */
+export function findCompanionSheets(sheets, primaryIndex) {
+  if (!Array.isArray(sheets) || sheets.length < 2) {
+    return { linksSheet: null, itemsSheet: null };
+  }
+  let linksSheet = null;
+  let itemsSheet = null;
+  for (let i = 0; i < sheets.length; i++) {
+    if (i === primaryIndex) continue;
+    const name = String(sheets[i]?.name || '').trim();
+    if (!linksSheet && /^(links|edges)$/i.test(name)) linksSheet = sheets[i];
+    else if (!itemsSheet && /^(items|nodes)$/i.test(name)) itemsSheet = sheets[i];
+  }
+  return { linksSheet, itemsSheet };
 }
 
 // --- OOXML Workbook Writer (Matrix + Items Sheets) ---
@@ -587,17 +615,110 @@ function buildMatrixSheetXml(doc) {
   return lines.join('\n');
 }
 
-function buildItemsSheetXml(doc) {
-  let maxLabelLen = 14;
-  for (const node of doc.nodes) {
-    maxLabelLen = Math.max(maxLabelLen, String(node.label || '').length);
-  }
-  const labelColWidth = Math.min(40, Math.max(18, maxLabelLen + 3));
+const XLSX_RESERVED_NODE_COLS = new Set(['id', 'label', 'x', 'y', 'pin', 'color', 'set', 'tags']);
 
+function buildLinksSheetXml(doc) {
+  const records = extractDirectedEdgeRecords(doc, { useLabels: true });
+  let hasLabel = false;
+  let hasTags = false;
+  const extraKeySet = new Set();
+
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    if (r.label) hasLabel = true;
+    if (r.tags) hasTags = true;
+    if (r.attrs) {
+      for (const k of Object.keys(r.attrs)) extraKeySet.add(k);
+    }
+  }
+  const extraKeys = Array.from(extraKeySet).sort();
+
+  const headers = ['From', 'To', 'Weight', 'Directed'];
+  if (hasLabel) headers.push('Label');
+  if (hasTags) headers.push('Tags');
+  for (const k of extraKeys) headers.push(k);
+
+  const lastCol = colIndexToLetters(headers.length - 1);
   const lines = [];
   lines.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
   lines.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
-  lines.push(`  <dimension ref="A1:F${doc.nodes.length + 1}"/>`);
+  lines.push(`  <dimension ref="A1:${lastCol}${records.length + 1}"/>`);
+  lines.push('  <sheetViews><sheetView workbookViewId="0">');
+  lines.push('    <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>');
+  lines.push('  </sheetView></sheetViews>');
+  lines.push('  <cols>');
+  lines.push('    <col min="1" max="2" width="22" customWidth="1"/>');
+  lines.push('    <col min="3" max="4" width="11" customWidth="1"/>');
+  if (headers.length > 4) {
+    lines.push(`    <col min="5" max="${headers.length}" width="24" customWidth="1"/>`);
+  }
+  lines.push('  </cols>');
+  lines.push('  <sheetData>');
+
+  const headerCells = headers.map((h, idx) => makeInlineStringCell(`${colIndexToLetters(idx)}1`, h, 1));
+  lines.push(`    <row r="1">${headerCells.join('')}</row>`);
+
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    const rNum = i + 2;
+    const cells = [
+      makeInlineStringCell(`A${rNum}`, r.from, 0),
+      makeInlineStringCell(`B${rNum}`, r.to, 0),
+      makeNumericCell(`C${rNum}`, Number((r.w || 0).toFixed(4)), 2),
+      makeInlineStringCell(`D${rNum}`, r.dir ? 'Yes' : 'No', 0),
+    ];
+    let col = 4;
+    if (hasLabel) {
+      cells.push(makeInlineStringCell(`${colIndexToLetters(col++)}${rNum}`, r.label || '', 0));
+    }
+    if (hasTags) {
+      cells.push(makeInlineStringCell(`${colIndexToLetters(col++)}${rNum}`, r.tags ? r.tags.join('; ') : '', 0));
+    }
+    for (const k of extraKeys) {
+      const val = r.attrs?.[k];
+      const ref = `${colIndexToLetters(col++)}${rNum}`;
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        cells.push(makeNumericCell(ref, val, 2));
+      } else {
+        cells.push(makeInlineStringCell(ref, val === undefined || val === null ? '' : String(val), 0));
+      }
+    }
+    lines.push(`    <row r="${rNum}">${cells.join('')}</row>`);
+  }
+
+  lines.push('  </sheetData>');
+  lines.push('</worksheet>');
+  return lines.join('\n');
+}
+
+function buildItemsSheetXml(doc) {
+  let maxLabelLen = 14;
+  let hasSet = false;
+  let hasTags = false;
+  const extraKeySet = new Set();
+
+  for (const node of doc.nodes) {
+    maxLabelLen = Math.max(maxLabelLen, String(node.label || '').length);
+    if (typeof node.set === 'string' && node.set) hasSet = true;
+    if (cleanTagList(node.tags)) hasTags = true;
+    const attrs = cleanAttrMap(node.attrs, XLSX_RESERVED_NODE_COLS);
+    if (attrs) {
+      for (const k of Object.keys(attrs)) extraKeySet.add(k);
+    }
+  }
+  const extraKeys = Array.from(extraKeySet).sort();
+  const labelColWidth = Math.min(40, Math.max(18, maxLabelLen + 3));
+
+  const headers = ['Item', 'Links (Degree)', 'Total Strength', 'Importance', 'Pinned', 'Custom Color'];
+  if (hasSet) headers.push('Set');
+  if (hasTags) headers.push('Tags');
+  for (const k of extraKeys) headers.push(k);
+
+  const lastCol = colIndexToLetters(headers.length - 1);
+  const lines = [];
+  lines.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
+  lines.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+  lines.push(`  <dimension ref="A1:${lastCol}${doc.nodes.length + 1}"/>`);
   lines.push('  <sheetViews><sheetView workbookViewId="0">');
   lines.push('    <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>');
   lines.push('  </sheetView></sheetViews>');
@@ -608,10 +729,12 @@ function buildItemsSheetXml(doc) {
   lines.push('    <col min="4" max="4" width="14" customWidth="1"/>');
   lines.push('    <col min="5" max="5" width="10" customWidth="1"/>');
   lines.push('    <col min="6" max="6" width="14" customWidth="1"/>');
+  if (headers.length > 6) {
+    lines.push(`    <col min="7" max="${headers.length}" width="18" customWidth="1"/>`);
+  }
   lines.push('  </cols>');
   lines.push('  <sheetData>');
 
-  const headers = ['Item', 'Links (Degree)', 'Total Strength', 'Importance', 'Pinned', 'Custom Color'];
   const headerCells = headers.map((h, idx) => makeInlineStringCell(`${colIndexToLetters(idx)}1`, h, 1));
   lines.push(`    <row r="1">${headerCells.join('')}</row>`);
 
@@ -626,6 +749,23 @@ function buildItemsSheetXml(doc) {
       makeInlineStringCell(`E${rNum}`, node.locked ? 'Yes' : 'No', 0),
       makeInlineStringCell(`F${rNum}`, node.customColor || 'Auto', 0),
     ];
+    let col = 6;
+    if (hasSet) {
+      cells.push(makeInlineStringCell(`${colIndexToLetters(col++)}${rNum}`, node.set || '', 0));
+    }
+    if (hasTags) {
+      const tags = cleanTagList(node.tags);
+      cells.push(makeInlineStringCell(`${colIndexToLetters(col++)}${rNum}`, tags ? tags.join('; ') : '', 0));
+    }
+    for (const k of extraKeys) {
+      const val = node.attrs?.[k];
+      const ref = `${colIndexToLetters(col++)}${rNum}`;
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        cells.push(makeNumericCell(ref, val, 2));
+      } else {
+        cells.push(makeInlineStringCell(ref, val === undefined || val === null ? '' : String(val), 0));
+      }
+    }
     lines.push(`    <row r="${rNum}">${cells.join('')}</row>`);
   }
 
@@ -667,6 +807,7 @@ const XLSX_CONTENT_TYPES_XML = `<?xml version="1.0" encoding="UTF-8" standalone=
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>`;
 
@@ -679,7 +820,8 @@ const XLSX_WORKBOOK_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
     <sheet name="Matrix" sheetId="1" r:id="rId1"/>
-    <sheet name="Items" sheetId="2" r:id="rId2"/>
+    <sheet name="Links" sheetId="2" r:id="rId2"/>
+    <sheet name="Items" sheetId="3" r:id="rId3"/>
   </sheets>
 </workbook>`;
 
@@ -687,12 +829,13 @@ const XLSX_WORKBOOK_RELS_XML = `<?xml version="1.0" encoding="UTF-8" standalone=
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
-  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
+  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
 
 /**
- * Serialize a Nodal document into a standalone two-sheet Excel (.xlsx) workbook
- * ("Matrix" + "Items") as a Uint8Array ready for download or testing.
+ * Serialize a Nodal document into a standalone 3-sheet Excel (.xlsx) workbook
+ * ("Matrix" + "Links" + "Items") as a Uint8Array ready for download or testing.
  */
 export async function buildXlsxWorkbookBytes(doc) {
   if (!doc || !Array.isArray(doc.nodes)) {
@@ -705,6 +848,7 @@ export async function buildXlsxWorkbookBytes(doc) {
     { name: 'xl/_rels/workbook.xml.rels', text: XLSX_WORKBOOK_RELS_XML },
     { name: 'xl/styles.xml', text: XLSX_STYLES_XML },
     { name: 'xl/worksheets/sheet1.xml', text: buildMatrixSheetXml(doc) },
-    { name: 'xl/worksheets/sheet2.xml', text: buildItemsSheetXml(doc) },
+    { name: 'xl/worksheets/sheet2.xml', text: buildLinksSheetXml(doc) },
+    { name: 'xl/worksheets/sheet3.xml', text: buildItemsSheetXml(doc) },
   ]);
 }
