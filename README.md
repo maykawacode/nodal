@@ -28,7 +28,7 @@ For visual tuning, run `python3 build.py --dev`. Both builds write `dist/nodal.h
 
 ## Saving work
 
-Use `.nodal` to keep positions, pins, colors, view settings, scores and relationship labels. CSV and Excel export both directions of the score matrix to four decimal places. Use SVG or PNG for a figure of the visible network.
+Use `.nodal` (compact columnar JSON v2) to keep positions, pins, colors, view settings, directional scores, relationship labels, tags, and custom columns. Export Excel (`.xlsx` with `Matrix`, `Links`, and `Items` sheets) or **CSV Links** for lossless spreadsheet round-trips, **CSV Matrix** for a numeric score grid, and **SVG** or **PNG** for a figure of the visible network.
 
 ## Documentation
 

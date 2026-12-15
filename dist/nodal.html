@@ -1555,20 +1555,20 @@ button, input, select, textarea {
       <div class="help-section-title">How Nodal works</div>
       <div class="help-beats">
         <div class="help-beat">
-          <strong>1. Score pairs (0–1)</strong>
-          <span>Open <em>Table</em> (<kbd>T</kbd>) to edit scores for up to 30 items at a time, or paste from Excel/Sheets (<kbd>Cmd/Ctrl+V</kbd>).</span>
+          <strong>1. Score &amp; label (0–1)</strong>
+          <span>Open <em>Table</em> (<kbd>T</kbd>) to edit scores &amp; labels (≤30 items), or drop/paste Excel, CSV, or TSV tables.</span>
         </div>
         <div class="help-beat">
-          <strong>2. Reveal the core</strong>
-          <span>Slide <em>Link strength</em> below to hide weak ties and isolate the strongest clusters.</span>
+          <strong>2. Edit on the map</strong>
+          <span>Right-click any node to rename or color it, or right-click any link to set its label and direction (→ — ←).</span>
         </div>
         <div class="help-beat">
-          <strong>3. Pin &amp; stretch</strong>
-          <span>Double-click (or <kbd>Shift</kbd>+Click) items to pin them in place and pull overlapping clusters apart.</span>
+          <strong>3. Pin, stretch &amp; reset</strong>
+          <span>Double-click (or drag &amp; hold 1s) to pin items and pull clusters apart; press <kbd>0</kbd> anytime to reset the layout.</span>
         </div>
         <div class="help-beat">
-          <strong>4. Filter &amp; inspect</strong>
-          <span>Open the sidebar (<kbd>D</kbd>) to filter the map, double-click items to pin, and expand scores right alongside the list.</span>
+          <strong>4. Filter &amp; reveal the core</strong>
+          <span>Slide <em>Link strength</em> below to isolate strong ties, open the sidebar (<kbd>D</kbd>) to search, or press <kbd>R</kbd> for Simple view.</span>
         </div>
       </div>
 
@@ -1687,16 +1687,16 @@ button, input, select, textarea {
   <div id="welcome-overlay" class="welcome-overlay">
     <div class="surface-card welcome-card">
       <h1 id="welcome-title">Nodal</h1>
-      <p class="welcome-copy">Explore how items relate. Score pairs from 0 to 1, or open a table.</p>
+      <p class="welcome-copy">Explore how items relate. Score directional or symmetric links from 0 to 1, or open a table.</p>
       <div class="welcome-actions">
         <button id="btn-welcome-new" class="btn btn-primary" type="button">New Blank Map</button>
         <button id="btn-welcome-open" class="btn" type="button">Open File…</button>
       </div>
       <div class="welcome-links">
-        <button id="btn-load-starter" class="btn-link" type="button">Kitchen Staples (30)</button>
+        <button id="btn-load-starter" class="btn-link" type="button">Try Kitchen Staples (30)</button>
         <button id="btn-welcome-template" class="btn-link" type="button">Blank CSV Template</button>
       </div>
-      <p class="welcome-hint">Drop .nodal, .xlsx, .csv, or .tsv · Paste from spreadsheet · Runs locally</p>
+      <p class="welcome-hint">Drop .nodal, .xlsx, .csv, or .tsv · Paste from spreadsheet<br />Runs 100% locally — your data stays on your device</p>
     </div>
   </div>
 
@@ -1717,7 +1717,7 @@ button, input, select, textarea {
   </div>
 
   <!-- Inline Edge Edit Popover -->
-  <div id="edge-popover" class="surface-card edge-popover hidden" aria-label="Style link">
+  <div id="edge-popover" class="surface-card edge-popover hidden" aria-label="Edit link">
     <div class="popover-row">
       <label class="popover-label" for="edge-popover-label">Label</label>
       <input id="edge-popover-label" class="field" type="text" maxlength="96" placeholder="Describe relationship…" />
@@ -12617,7 +12617,10 @@ class ChromeController {
     const kbdMod = apple ? 'Cmd+' : 'Ctrl+';
     const kbdShift = apple ? '⇧+' : 'Shift+';
 
-    e.fileSaveLabel.textContent = detectInPlaceSaving() ? 'Save' : 'Save (Download)';
+    const saveText = detectInPlaceSaving() ? 'Save' : 'Save (Download)';
+    e.fileSaveLabel.textContent = saveText;
+    const scSaveSpan = e.scSave?.querySelector?.('span');
+    if (scSaveSpan) scSaveSpan.textContent = saveText;
 
     const menuHints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
     for (const el of menuHints) {
@@ -13107,7 +13110,7 @@ class ChromeController {
     e.fileExSample.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadSample(); });
 
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
-    e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadStarter());
+    e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadKitchenDirected());
     e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
     e.btnWelcomeTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();

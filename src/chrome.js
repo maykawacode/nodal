@@ -194,7 +194,10 @@ export class ChromeController {
     const kbdMod = apple ? 'Cmd+' : 'Ctrl+';
     const kbdShift = apple ? '⇧+' : 'Shift+';
 
-    e.fileSaveLabel.textContent = detectInPlaceSaving() ? 'Save' : 'Save (Download)';
+    const saveText = detectInPlaceSaving() ? 'Save' : 'Save (Download)';
+    e.fileSaveLabel.textContent = saveText;
+    const scSaveSpan = e.scSave?.querySelector?.('span');
+    if (scSaveSpan) scSaveSpan.textContent = saveText;
 
     const menuHints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
     for (const el of menuHints) {
@@ -684,7 +687,7 @@ export class ChromeController {
     e.fileExSample.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadSample(); });
 
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
-    e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadStarter());
+    e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadKitchenDirected());
     e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
     e.btnWelcomeTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
