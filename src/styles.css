@@ -567,6 +567,38 @@ button, input, select, textarea {
 .inspector.open { transform: translateX(0); }
 .inspector.scores-open { box-shadow: var(--shadow-float); }
 .inspector.bar-hidden { bottom: 0; }
+.inspector.is-resizing { transition: none; }
+
+body.is-resizing-drawer,
+body.is-resizing-drawer * {
+  cursor: ew-resize !important;
+  user-select: none !important;
+}
+
+.inspector-resize-handle {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 12;
+  touch-action: none;
+}
+.inspector.scores-open .inspector-resize-handle { display: block; }
+.inspector-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+.inspector-resize-handle:hover::after { background: var(--border-strong); }
+.inspector.is-resizing .inspector-resize-handle::after { background: var(--accent-pin); }
 
 .sidebar-head {
   display: flex;

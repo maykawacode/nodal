@@ -40,6 +40,7 @@ export class InspectorPanel {
     this._renderedNodeCount = 0;
     this._scoresRendered = false;
     this._lastPanelWidth = '';
+    this._customScoresWidth = null;
     this._rowRefs = new Map();     // nodeIdx -> { tr, th, dot, labelEl }
     this._colHdrs = [];            // colIdx -> { th, inner }
     this._cellRefs = new Map();    // "r:c" -> { td, inp }
@@ -59,6 +60,7 @@ export class InspectorPanel {
       formulaModeBadge: document.getElementById('formula-mode-badge'),
       formulaLabel: document.getElementById('formula-label'),
       tableWrap: document.getElementById('sidebar-table-wrap'),
+      resizeHandle: document.getElementById('inspector-resize-handle'),
     };
 
     this.editor = new ScoreEditor(
@@ -159,15 +161,27 @@ export class InspectorPanel {
     this.els.panel.classList.toggle('bar-hidden', !controlsVisible);
   }
 
+  _getScoresWidthBounds(doc) {
+    // Smallest width fits the 208px item column + 5 score columns (5 * 52px) + chrome (~496px)
+    // so the inline relationship bar stays usable; max stretches nearly across the window.
+    const maxW = Math.max(340, window.innerWidth - 24);
+    const minW = Math.min(496, maxW);
+    const autoMaxW = Math.max(minW, Math.min(window.innerWidth - 260, 900));
+    const n = doc ? doc.nodes.length : 5;
+    const desired = 210 + n * 52 + 28;
+    const autoW = Math.max(minW, Math.min(desired, autoMaxW));
+    return { minW, maxW, autoW };
+  }
+
   _syncPanelWidth(doc, showScores) {
     if (!this.store.ui.sidebarOpen) return;
     let nextWidth = '';
     if (showScores && doc) {
-      const n = doc.nodes.length;
-      const desired = 210 + n * 52 + 28;
-      const maxW = Math.max(340, Math.min(window.innerWidth - 260, 900));
-      const minW = Math.min(580, maxW);
-      nextWidth = `${Math.max(minW, Math.min(desired, maxW))}px`;
+      const { minW, maxW, autoW } = this._getScoresWidthBounds(doc);
+      const widthPx = this._customScoresWidth !== null
+        ? Math.max(minW, Math.min(maxW, Math.round(this._customScoresWidth)))
+        : autoW;
+      nextWidth = `${widthPx}px`;
     }
     if (nextWidth !== this._lastPanelWidth) {
       this._lastPanelWidth = nextWidth;
@@ -316,6 +330,68 @@ export class InspectorPanel {
       this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
     });
 
+    this._bindResizeHandle();
+  }
+
+  _bindResizeHandle() {
+    const handle = this.els.resizeHandle;
+    const panel = this.els.panel;
+    if (!handle || !panel) return;
+
+    let drag = null;
+
+    const endDrag = ev => {
+      if (!drag) return;
+      if (ev && drag.pointerId !== undefined && handle.hasPointerCapture?.(drag.pointerId)) {
+        handle.releasePointerCapture(drag.pointerId);
+      }
+      drag = null;
+      panel.classList.remove('is-resizing');
+      document.body.classList.remove('is-resizing-drawer');
+    };
+
+    handle.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0 || !this.store.ui.sidebarOpen || !this._scoresRendered) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const { minW, maxW } = this._getScoresWidthBounds(this.store.doc);
+      drag = {
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startW: panel.getBoundingClientRect().width,
+        minW,
+        maxW,
+      };
+      panel.classList.add('is-resizing');
+      document.body.classList.add('is-resizing-drawer');
+      handle.setPointerCapture?.(ev.pointerId);
+    });
+
+    handle.addEventListener('pointermove', ev => {
+      if (!drag || ev.pointerId !== drag.pointerId) return;
+      ev.preventDefault();
+      const nextW = Math.max(drag.minW, Math.min(drag.maxW, Math.round(drag.startW + (ev.clientX - drag.startX))));
+      this._customScoresWidth = nextW;
+      const cssW = `${nextW}px`;
+      if (cssW !== this._lastPanelWidth) {
+        this._lastPanelWidth = cssW;
+        panel.style.width = cssW;
+      }
+    });
+
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+    handle.addEventListener('click', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    });
+    handle.addEventListener('dblclick', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!this.store.ui.sidebarOpen || !this._scoresRendered) return;
+      this._customScoresWidth = null;
+      this._syncPanelWidth(this.store.doc, true);
+    });
   }
 
   _startInlineRename(idx) {
