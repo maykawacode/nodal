@@ -408,6 +408,10 @@ button, input, select, textarea {
   align-items: center;
   gap: 6px;
 }
+.btn-pin-toggle {
+  min-width: 72px;
+  justify-content: center;
+}
 .scrubber-group {
   display: flex;
   align-items: center;
@@ -1706,7 +1710,7 @@ body.is-resizing-drawer * {
             <button id="btn-reset-layout" class="help-action" type="button" disabled><kbd>0</kbd><span>Reset graph</span></button>
             <button id="btn-fit" class="help-action" type="button" disabled><kbd>=</kbd><span>Fit graph to window</span></button>
             <div class="help-hint-row"><kbd>↑↓</kbd><span>Wheel / keys zoom</span></div>
-            <button id="btn-unpin-all" class="help-action" type="button" disabled><kbd>U</kbd><span>Unpin all</span></button>
+            <button id="btn-unpin-all" class="help-action" type="button" disabled><kbd>U</kbd><span>Pin all</span></button>
             <button id="sc-undo" class="help-action" type="button" disabled><kbd data-mod-key="Z">Cmd+Z</kbd><span>Undo edit</span></button>
           </div>
         </div>
@@ -1727,14 +1731,14 @@ body.is-resizing-drawer * {
     </div>
   </section>
 
-  <!-- Bottom Control Bar: Reset graph | Fit graph | Unpin all | Show Nodes | Show Links | Link strength -->
+  <!-- Bottom Control Bar: Reset graph | Fit graph | Pin/Unpin all | Show Nodes | Show Links | Link strength -->
   <footer id="bottom-bar" class="bottom-bar">
     <div class="bottom-bar-inner">
       <div class="bottom-primary-group">
         <div class="bottom-btn-group">
           <button id="btn-bar-reset-layout" class="btn" type="button" disabled title="Collapse &amp; expand to balanced graph, unpinning all (0)">Reset graph</button>
           <button id="btn-bar-fit" class="btn" type="button" disabled title="Fit graph to window (=)">Fit graph</button>
-          <button id="btn-bar-unpin-all" class="btn" type="button" disabled title="Unpin all pinned items (U)">Unpin all</button>
+          <button id="btn-bar-unpin-all" class="btn btn-pin-toggle" type="button" disabled title="Pin all items (U)">Pin all</button>
         </div>
         <span class="sep"></span>
         <label class="check-toggle" title="Show or hide item circles (N)"><input id="chk-nodes" type="checkbox" checked /> Show Nodes</label>
@@ -4868,7 +4872,7 @@ function buildInspectorModel(doc, rawQuery = '') {
     pinned,
     pinnedSet,
     relatedSet,
-    showUnpinAll: pinned.length > 1,
+    showUnpinAll: pinned.length > 0,
     overScoreCap,
     canShowScores: !overScoreCap,
   };
@@ -7237,6 +7241,17 @@ class WorkspaceStore {
     this._markDirty();
     this._recordHistory();
     this._emit('meta', { action: 'pin', index, locked: nextLocked });
+    return true;
+  }
+
+  pinAll() {
+    if (!this.doc || this.doc.nodes.length === 0 || this.doc.nodes.every(n => n.locked)) return false;
+    for (const n of this.doc.nodes) n.locked = true;
+    this._syncPhysicsLocks();
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory();
+    this._emit('meta', { action: 'pinAll' });
     return true;
   }
 
@@ -13464,6 +13479,20 @@ class ChromeController {
     if (e.scSave) e.scSave.disabled = off;
     if (e.scSaveAs) e.scSaveAs.disabled = off;
     if (e.scPrint) e.scPrint.disabled = off;
+    if (e.btnUnpinAll) {
+      e.btnUnpinAll.disabled = off;
+      if (off) {
+        const span = e.btnUnpinAll.querySelector('span');
+        if (span) span.textContent = 'Pin all';
+      }
+    }
+    if (e.btnBarUnpinAll) {
+      e.btnBarUnpinAll.disabled = off;
+      if (off) {
+        e.btnBarUnpinAll.textContent = 'Pin all';
+        e.btnBarUnpinAll.title = 'Pin all items (U)';
+      }
+    }
     if (e.chkTable) e.chkTable.disabled = off;
     for (const binding of this._viewToggles) {
       for (const el of binding.els) {
@@ -13552,8 +13581,17 @@ class ChromeController {
     if (e.scUndo) e.scUndo.disabled = !this.store.history.canUndo();
 
     const hasPinned = this.store.model.pinned.length > 0;
-    e.btnUnpinAll.disabled = !hasPinned;
-    if (e.btnBarUnpinAll) e.btnBarUnpinAll.disabled = !hasPinned;
+    const pinLabel = hasPinned ? 'Unpin all' : 'Pin all';
+    if (e.btnUnpinAll) {
+      e.btnUnpinAll.disabled = false;
+      const span = e.btnUnpinAll.querySelector('span');
+      if (span) span.textContent = pinLabel;
+    }
+    if (e.btnBarUnpinAll) {
+      e.btnBarUnpinAll.disabled = false;
+      e.btnBarUnpinAll.textContent = pinLabel;
+      e.btnBarUnpinAll.title = hasPinned ? 'Unpin all pinned items (U)' : 'Pin all items (U)';
+    }
     this._syncFiltersUI();
 
     document.body.classList.toggle('twilight', v.twilight);
@@ -13568,9 +13606,11 @@ class ChromeController {
     );
   }
 
-  _unpinAll() {
-    if (this.store.unpinAll()) {
-      this.showWhisper('Unpinned all items', { ms: 1600 });
+  _togglePinAll() {
+    if (this.store.model.pinned.length > 0) {
+      if (this.store.unpinAll()) this.showWhisper('Unpinned all items', { ms: 1600 });
+    } else if (this.store.pinAll()) {
+      this.showWhisper('Pinned all items', { ms: 1600 });
     }
   }
 
@@ -13839,8 +13879,8 @@ class ChromeController {
     // Explore & Canvas actions
     e.btnResetLayout?.addEventListener('click', () => this._resetLayout());
     e.btnBarResetLayout?.addEventListener('click', () => this._resetLayout());
-    e.btnUnpinAll.addEventListener('click', () => this._unpinAll());
-    e.btnBarUnpinAll?.addEventListener('click', () => this._unpinAll());
+    e.btnUnpinAll.addEventListener('click', () => this._togglePinAll());
+    e.btnBarUnpinAll?.addEventListener('click', () => this._togglePinAll());
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
     e.btnBarFit?.addEventListener('click', () => this.canvasCtrl.fitToWindow());
     e.btnSpotlight?.addEventListener('click', () => this.canvasCtrl.toggleSpotlight());
@@ -14115,7 +14155,7 @@ class ChromeController {
           break;
         case 'u':
           ev.preventDefault();
-          this._unpinAll();
+          this._togglePinAll();
           break;
         case 'a':
           ev.preventDefault();

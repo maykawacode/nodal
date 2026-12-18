@@ -472,6 +472,17 @@ export class WorkspaceStore {
     return true;
   }
 
+  pinAll() {
+    if (!this.doc || this.doc.nodes.length === 0 || this.doc.nodes.every(n => n.locked)) return false;
+    for (const n of this.doc.nodes) n.locked = true;
+    this._syncPhysicsLocks();
+    this._recomputeDerived();
+    this._markDirty();
+    this._recordHistory();
+    this._emit('meta', { action: 'pinAll' });
+    return true;
+  }
+
   unpinAll() {
     if (!this.doc || !this.doc.nodes.some(n => n.locked)) return false;
     for (const n of this.doc.nodes) n.locked = false;

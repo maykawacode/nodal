@@ -294,7 +294,7 @@ export function buildInspectorModel(doc, rawQuery = '') {
     pinned,
     pinnedSet,
     relatedSet,
-    showUnpinAll: pinned.length > 1,
+    showUnpinAll: pinned.length > 0,
     overScoreCap,
     canShowScores: !overScoreCap,
   };

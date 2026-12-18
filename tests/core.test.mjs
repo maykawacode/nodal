@@ -649,13 +649,13 @@ test('buildInspectorModel keeps stable row order, highlights pinned/related in p
   assert.equal(m.showUnpinAll, false);
   assert.equal(m.canShowScores, true);
 
-  // Pin A (0): row order DOES NOT CHANGE; C (2) and D (3) highlight as related
+  // Pin A (0): row order DOES NOT CHANGE; C (2) and D (3) highlight as related; showUnpinAll true for >=1 pinned
   doc.nodes[0].locked = true;
   m = buildInspectorModel(doc);
   assert.deepEqual(m.rows, [0, 1, 2, 3, 4]);
   assert.equal(m.pinnedSet.has(0), true);
   assert.deepEqual([...m.relatedSet].sort(), [2, 3]);
-  assert.equal(m.showUnpinAll, false);
+  assert.equal(m.showUnpinAll, true);
 
   // Narrowing edgeLower to 0.75 drops D (0.6) from relatedSet while keeping C (0.8)
   doc.view.edgeLower = 0.75;
@@ -1421,6 +1421,13 @@ test('selective pureCanvas view fast-path, direct link.edge pointers, deep-clone
 
   // 5. Long drag (>1s) auto-pins node where released; stationary hold does not auto-pin
   store.unpinAll();
+  assert.equal(store.model.showUnpinAll, false);
+  assert.equal(store.pinAll(), true);
+  assert.equal(store.model.pinned.length, store.doc.nodes.length);
+  assert.equal(store.model.showUnpinAll, true);
+  assert.equal(store.pinAll(), false, 'pinAll is a no-op when all items are already pinned');
+  assert.equal(store.undo(), true);
+  assert.equal(store.model.pinned.length, 0);
   store.beginNodeDrag(1);
   store.endNodeDrag(1, { moved: false, autoPin: true });
   assert.equal(store.doc.nodes[1].locked, false, 'stationary hold without drag does not auto-pin');

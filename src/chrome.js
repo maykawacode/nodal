@@ -309,6 +309,20 @@ export class ChromeController {
     if (e.scSave) e.scSave.disabled = off;
     if (e.scSaveAs) e.scSaveAs.disabled = off;
     if (e.scPrint) e.scPrint.disabled = off;
+    if (e.btnUnpinAll) {
+      e.btnUnpinAll.disabled = off;
+      if (off) {
+        const span = e.btnUnpinAll.querySelector('span');
+        if (span) span.textContent = 'Pin all';
+      }
+    }
+    if (e.btnBarUnpinAll) {
+      e.btnBarUnpinAll.disabled = off;
+      if (off) {
+        e.btnBarUnpinAll.textContent = 'Pin all';
+        e.btnBarUnpinAll.title = 'Pin all items (U)';
+      }
+    }
     if (e.chkTable) e.chkTable.disabled = off;
     for (const binding of this._viewToggles) {
       for (const el of binding.els) {
@@ -397,8 +411,17 @@ export class ChromeController {
     if (e.scUndo) e.scUndo.disabled = !this.store.history.canUndo();
 
     const hasPinned = this.store.model.pinned.length > 0;
-    e.btnUnpinAll.disabled = !hasPinned;
-    if (e.btnBarUnpinAll) e.btnBarUnpinAll.disabled = !hasPinned;
+    const pinLabel = hasPinned ? 'Unpin all' : 'Pin all';
+    if (e.btnUnpinAll) {
+      e.btnUnpinAll.disabled = false;
+      const span = e.btnUnpinAll.querySelector('span');
+      if (span) span.textContent = pinLabel;
+    }
+    if (e.btnBarUnpinAll) {
+      e.btnBarUnpinAll.disabled = false;
+      e.btnBarUnpinAll.textContent = pinLabel;
+      e.btnBarUnpinAll.title = hasPinned ? 'Unpin all pinned items (U)' : 'Pin all items (U)';
+    }
     this._syncFiltersUI();
 
     document.body.classList.toggle('twilight', v.twilight);
@@ -413,9 +436,11 @@ export class ChromeController {
     );
   }
 
-  _unpinAll() {
-    if (this.store.unpinAll()) {
-      this.showWhisper('Unpinned all items', { ms: 1600 });
+  _togglePinAll() {
+    if (this.store.model.pinned.length > 0) {
+      if (this.store.unpinAll()) this.showWhisper('Unpinned all items', { ms: 1600 });
+    } else if (this.store.pinAll()) {
+      this.showWhisper('Pinned all items', { ms: 1600 });
     }
   }
 
@@ -684,8 +709,8 @@ export class ChromeController {
     // Explore & Canvas actions
     e.btnResetLayout?.addEventListener('click', () => this._resetLayout());
     e.btnBarResetLayout?.addEventListener('click', () => this._resetLayout());
-    e.btnUnpinAll.addEventListener('click', () => this._unpinAll());
-    e.btnBarUnpinAll?.addEventListener('click', () => this._unpinAll());
+    e.btnUnpinAll.addEventListener('click', () => this._togglePinAll());
+    e.btnBarUnpinAll?.addEventListener('click', () => this._togglePinAll());
     e.btnFit.addEventListener('click', () => this.canvasCtrl.fitToWindow());
     e.btnBarFit?.addEventListener('click', () => this.canvasCtrl.fitToWindow());
     e.btnSpotlight?.addEventListener('click', () => this.canvasCtrl.toggleSpotlight());
@@ -960,7 +985,7 @@ export class ChromeController {
           break;
         case 'u':
           ev.preventDefault();
-          this._unpinAll();
+          this._togglePinAll();
           break;
         case 'a':
           ev.preventDefault();

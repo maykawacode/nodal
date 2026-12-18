@@ -400,6 +400,10 @@ button, input, select, textarea {
   align-items: center;
   gap: 6px;
 }
+.btn-pin-toggle {
+  min-width: 72px;
+  justify-content: center;
+}
 .scrubber-group {
   display: flex;
   align-items: center;
