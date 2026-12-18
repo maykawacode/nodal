@@ -13,7 +13,7 @@
   <!-- Top Status & File Bar -->
   <header class="top-bar">
     <div class="top-info">
-      <span class="app-brand">NODAL</span>
+      <button id="btn-about" class="app-brand" type="button" title="About Nodal">NODAL</button>
       <span class="sep"></span>
       <span id="info-filename" class="info-filename hidden"></span>
       <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
@@ -278,6 +278,19 @@
     <div class="popover-footer">
       <button id="edge-popover-remove" class="btn" type="button">Remove Link</button>
       <button id="edge-popover-close" class="btn" type="button">Done</button>
+    </div>
+  </div>
+
+  <!-- About Nodal Modal -->
+  <div id="about-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="about-title">
+    <div class="surface-card welcome-card about-card">
+      <h1 id="about-title">Nodal</h1>
+      <p id="about-version" class="about-version"></p>
+      <p class="welcome-copy">Interactive force-directed network explorer. Score directional or symmetric relationships from 0 to 1, arrange by hand, and see structure emerge.</p>
+      <p class="welcome-hint">Runs 100% locally in your browser — no accounts, no cloud, no tracking.<br />Your files stay on your device.</p>
+      <div class="welcome-actions about-actions">
+        <button id="about-close" class="btn" type="button">Close</button>
+      </div>
     </div>
   </div>
 

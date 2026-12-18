@@ -74,6 +74,11 @@ export class ChromeController {
     this.els = {
       topBar: document.querySelector('.top-bar'),
       inspectorEl: document.getElementById('inspector'),
+      btnAbout: document.getElementById('btn-about'),
+      aboutOverlay: document.getElementById('about-overlay'),
+      aboutTitle: document.getElementById('about-title'),
+      aboutVersion: document.getElementById('about-version'),
+      aboutClose: document.getElementById('about-close'),
       infoFilename: document.getElementById('info-filename'),
       infoText: document.getElementById('info-text'),
       dirtyDot: document.getElementById('dirty-dot'),
@@ -145,6 +150,8 @@ export class ChromeController {
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
+    if (this.els.aboutTitle) this.els.aboutTitle.textContent = APP_CONFIG.name;
+    if (this.els.aboutVersion) this.els.aboutVersion.textContent = `Version ${APP_CONFIG.version}`;
     this._filterRows = new Map();
     this._filterByShortcut = new Map();
     this._viewToggles = [
@@ -569,8 +576,30 @@ export class ChromeController {
     }
   }
 
+  _openAbout() {
+    const e = this.els;
+    if (!e.aboutOverlay) return;
+    this._closeMenus();
+    this.dismissPopups();
+    e.aboutOverlay.classList.remove('hidden');
+    e.aboutClose?.focus();
+  }
+
+  _closeAbout() {
+    const e = this.els;
+    if (!e.aboutOverlay || e.aboutOverlay.classList.contains('hidden')) return false;
+    e.aboutOverlay.classList.add('hidden');
+    return true;
+  }
+
   _bindToolbar() {
     const e = this.els;
+
+    e.btnAbout?.addEventListener('click', () => this._openAbout());
+    e.aboutClose?.addEventListener('click', () => this._closeAbout());
+    e.aboutOverlay?.addEventListener('click', ev => {
+      if (ev.target === e.aboutOverlay) this._closeAbout();
+    });
 
     e.btnFile.addEventListener('click', ev => {
       ev.stopPropagation();
@@ -820,6 +849,7 @@ export class ChromeController {
 
     window.addEventListener('paste', ev => {
       if (isEditableElement(document.activeElement)) return;
+      if (this.dialogs.hasOpenModal() || !e.aboutOverlay?.classList.contains('hidden')) return;
       const text = ev.clipboardData?.getData('text/plain');
       if (text) this.session.handlePastedText(text);
     });
@@ -834,6 +864,7 @@ export class ChromeController {
       if (ev.key === 'Escape') {
         const consume = () => { ev.preventDefault(); ev.stopPropagation(); };
         if (this.canvasCtrl.cancelActiveDrag()) { consume(); return; }
+        if (this._closeAbout()) { consume(); return; }
         if (this.dialogs.handleEscape()) { consume(); return; }
         if (this.store.runtime.popoverNodeIndex !== -1) { consume(); this.popover.close({ commit: false }); return; }
         if (this.store.runtime.popoverEdge) { consume(); this.edgePopover.close({ commit: false }); return; }
@@ -858,7 +889,22 @@ export class ChromeController {
         return;
       }
 
-      if (this.dialogs.hasOpenModal()) return;
+      const aboutOpen = Boolean(e.aboutOverlay && !e.aboutOverlay.classList.contains('hidden'));
+      if (this.dialogs.hasOpenModal() || aboutOpen) {
+        if (aboutOpen && ev.key === 'Tab') {
+          ev.preventDefault();
+          e.aboutClose?.focus();
+          return;
+        }
+        if ((ev.metaKey || ev.ctrlKey) && /^(f|o|p|s)$/i.test(ev.key)) {
+          ev.preventDefault();
+          return;
+        }
+        if (!inTextField && !ev.metaKey && !ev.ctrlKey && !ev.altKey && ev.key.length === 1 && ev.code !== 'Space') {
+          ev.preventDefault();
+        }
+        return;
+      }
 
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
         ev.preventDefault();
@@ -867,9 +913,14 @@ export class ChromeController {
         this.session.handleSave({ forceSaveAs: ev.shiftKey });
         return;
       }
-      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'f' && this.store.doc) {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'p') {
         ev.preventDefault();
-        this.onFocusSearch();
+        if (this.store.doc) this._printDocument();
+        return;
+      }
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'f') {
+        ev.preventDefault();
+        if (this.store.doc) this.onFocusSearch();
         return;
       }
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'o') {

@@ -245,11 +245,21 @@ button, input, select, textarea {
 }
 
 .app-brand {
+  background: none;
+  border: none;
+  padding: 2px 5px;
+  margin-left: -5px;
+  border-radius: 3px;
+  font-family: inherit;
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--fg);
+  cursor: pointer;
   flex-shrink: 0;
+}
+.app-brand:hover {
+  background: var(--hover);
 }
 
 .dirty-flag {
@@ -1398,6 +1408,16 @@ body.is-resizing-drawer * {
 
 /* --- Modal Dialogs (Confirm, Name, Sheet Picker) --- */
 
+.about-version {
+  margin: -2px 0 12px 0;
+  font-size: 10.5px;
+  color: var(--fg-muted);
+}
+.about-actions {
+  margin-top: 16px;
+  margin-bottom: 0;
+}
+
 .confirm-overlay {
   position: fixed;
   inset: 0;
@@ -1579,7 +1599,7 @@ body.is-resizing-drawer * {
   <!-- Top Status & File Bar -->
   <header class="top-bar">
     <div class="top-info">
-      <span class="app-brand">NODAL</span>
+      <button id="btn-about" class="app-brand" type="button" title="About Nodal">NODAL</button>
       <span class="sep"></span>
       <span id="info-filename" class="info-filename hidden"></span>
       <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
@@ -1844,6 +1864,19 @@ body.is-resizing-drawer * {
     <div class="popover-footer">
       <button id="edge-popover-remove" class="btn" type="button">Remove Link</button>
       <button id="edge-popover-close" class="btn" type="button">Done</button>
+    </div>
+  </div>
+
+  <!-- About Nodal Modal -->
+  <div id="about-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="about-title">
+    <div class="surface-card welcome-card about-card">
+      <h1 id="about-title">Nodal</h1>
+      <p id="about-version" class="about-version"></p>
+      <p class="welcome-copy">Interactive force-directed network explorer. Score directional or symmetric relationships from 0 to 1, arrange by hand, and see structure emerge.</p>
+      <p class="welcome-hint">Runs 100% locally in your browser — no accounts, no cloud, no tracking.<br />Your files stay on your device.</p>
+      <div class="welcome-actions about-actions">
+        <button id="about-close" class="btn" type="button">Close</button>
+      </div>
     </div>
   </div>
 
@@ -13244,6 +13277,11 @@ class ChromeController {
     this.els = {
       topBar: document.querySelector('.top-bar'),
       inspectorEl: document.getElementById('inspector'),
+      btnAbout: document.getElementById('btn-about'),
+      aboutOverlay: document.getElementById('about-overlay'),
+      aboutTitle: document.getElementById('about-title'),
+      aboutVersion: document.getElementById('about-version'),
+      aboutClose: document.getElementById('about-close'),
       infoFilename: document.getElementById('info-filename'),
       infoText: document.getElementById('info-text'),
       dirtyDot: document.getElementById('dirty-dot'),
@@ -13315,6 +13353,8 @@ class ChromeController {
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
+    if (this.els.aboutTitle) this.els.aboutTitle.textContent = APP_CONFIG.name;
+    if (this.els.aboutVersion) this.els.aboutVersion.textContent = `Version ${APP_CONFIG.version}`;
     this._filterRows = new Map();
     this._filterByShortcut = new Map();
     this._viewToggles = [
@@ -13739,8 +13779,30 @@ class ChromeController {
     }
   }
 
+  _openAbout() {
+    const e = this.els;
+    if (!e.aboutOverlay) return;
+    this._closeMenus();
+    this.dismissPopups();
+    e.aboutOverlay.classList.remove('hidden');
+    e.aboutClose?.focus();
+  }
+
+  _closeAbout() {
+    const e = this.els;
+    if (!e.aboutOverlay || e.aboutOverlay.classList.contains('hidden')) return false;
+    e.aboutOverlay.classList.add('hidden');
+    return true;
+  }
+
   _bindToolbar() {
     const e = this.els;
+
+    e.btnAbout?.addEventListener('click', () => this._openAbout());
+    e.aboutClose?.addEventListener('click', () => this._closeAbout());
+    e.aboutOverlay?.addEventListener('click', ev => {
+      if (ev.target === e.aboutOverlay) this._closeAbout();
+    });
 
     e.btnFile.addEventListener('click', ev => {
       ev.stopPropagation();
@@ -13990,6 +14052,7 @@ class ChromeController {
 
     window.addEventListener('paste', ev => {
       if (isEditableElement(document.activeElement)) return;
+      if (this.dialogs.hasOpenModal() || !e.aboutOverlay?.classList.contains('hidden')) return;
       const text = ev.clipboardData?.getData('text/plain');
       if (text) this.session.handlePastedText(text);
     });
@@ -14004,6 +14067,7 @@ class ChromeController {
       if (ev.key === 'Escape') {
         const consume = () => { ev.preventDefault(); ev.stopPropagation(); };
         if (this.canvasCtrl.cancelActiveDrag()) { consume(); return; }
+        if (this._closeAbout()) { consume(); return; }
         if (this.dialogs.handleEscape()) { consume(); return; }
         if (this.store.runtime.popoverNodeIndex !== -1) { consume(); this.popover.close({ commit: false }); return; }
         if (this.store.runtime.popoverEdge) { consume(); this.edgePopover.close({ commit: false }); return; }
@@ -14028,7 +14092,22 @@ class ChromeController {
         return;
       }
 
-      if (this.dialogs.hasOpenModal()) return;
+      const aboutOpen = Boolean(e.aboutOverlay && !e.aboutOverlay.classList.contains('hidden'));
+      if (this.dialogs.hasOpenModal() || aboutOpen) {
+        if (aboutOpen && ev.key === 'Tab') {
+          ev.preventDefault();
+          e.aboutClose?.focus();
+          return;
+        }
+        if ((ev.metaKey || ev.ctrlKey) && /^(f|o|p|s)$/i.test(ev.key)) {
+          ev.preventDefault();
+          return;
+        }
+        if (!inTextField && !ev.metaKey && !ev.ctrlKey && !ev.altKey && ev.key.length === 1 && ev.code !== 'Space') {
+          ev.preventDefault();
+        }
+        return;
+      }
 
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
         ev.preventDefault();
@@ -14037,9 +14116,14 @@ class ChromeController {
         this.session.handleSave({ forceSaveAs: ev.shiftKey });
         return;
       }
-      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'f' && this.store.doc) {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'p') {
         ev.preventDefault();
-        this.onFocusSearch();
+        if (this.store.doc) this._printDocument();
+        return;
+      }
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'f') {
+        ev.preventDefault();
+        if (this.store.doc) this.onFocusSearch();
         return;
       }
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'o') {
