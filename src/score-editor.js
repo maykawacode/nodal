@@ -68,11 +68,10 @@ export function cellScore(doc, r, c) {
 }
 
 export class ScoreEditor {
-  constructor(store, els, cells, onWhisper = () => {}, onSelectionChange = () => {}) {
+  constructor(store, els, cells, onSelectionChange = () => {}) {
     this.store = store;
     this.els = els;
     this._cellRefs = cells;
-    this.onWhisper = onWhisper;
     this.onSelectionChange = onSelectionChange;
     this.selected = null;
     const wrap = els.tableWrap;
@@ -92,11 +91,6 @@ export class ScoreEditor {
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
       inp.value = formatMatrixScore(cellScore(doc, r, c));
-      if (this.selected) return;
-      const inFormula = Boolean(this.els.formulaBar && this.els.formulaBar.contains(ev.relatedTarget));
-      if (!wrap.contains(ev.relatedTarget) && !inFormula) {
-        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
-      }
     });
 
     wrap.addEventListener('keydown', ev => {
@@ -188,25 +182,6 @@ export class ScoreEditor {
   _bindFormulaBarEvents() {
     const e = this.els;
     if (!e.formulaBar) return;
-
-    e.formulaBar.addEventListener('focusin', () => {
-      if (this.selected) {
-        this.store.setRuntime({
-          editorFocusIndex: this.selected.r,
-          editorPairIndex: this.selected.c,
-        });
-      }
-    });
-
-    e.formulaBar.addEventListener('focusout', ev => {
-      if (this.selected) return;
-      if (
-        !e.formulaBar.contains(ev.relatedTarget) &&
-        !e.tableWrap.contains(ev.relatedTarget)
-      ) {
-        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
-      }
-    });
 
     e.formulaLabel?.addEventListener('input', () => {
       const doc = this.store.displayDoc;
@@ -398,42 +373,36 @@ export class ScoreEditor {
     const corner = wrap.querySelector('.matrix-corner');
     const stickyLeft = corner ? corner.offsetWidth : 0;
     const stickyTop = corner ? corner.offsetHeight : 0;
-
     const wrapRect = wrap.getBoundingClientRect();
     const tdRect = td.getBoundingClientRect();
-    const relLeft = tdRect.left - wrapRect.left;
-    const relRight = tdRect.right - wrapRect.left;
-    const relTop = tdRect.top - wrapRect.top;
-    const relBottom = tdRect.bottom - wrapRect.top;
 
-    const visW = Math.max(1, wrap.clientWidth - stickyLeft);
-    const visH = Math.max(1, wrap.clientHeight - stickyTop);
-    const padX = center ? Math.min(24, visW * 0.15) : 6;
-    const padY = center ? Math.min(20, visH * 0.15) : 6;
-
-    if (relLeft < stickyLeft + padX || relRight > wrap.clientWidth - padX) {
+    const nextScroll = (scrollPos, relMin, relMax, sticky, clientSize, padCap) => {
+      const vis = Math.max(1, clientSize - sticky);
+      const pad = center ? Math.min(padCap, vis * 0.15) : 6;
+      if (relMin >= sticky + pad && relMax <= clientSize - pad) return scrollPos;
       if (center) {
-        const targetCenter = stickyLeft + visW * 0.5;
-        const cellCenter = (relLeft + relRight) * 0.5;
-        wrap.scrollLeft = Math.max(0, wrap.scrollLeft + (cellCenter - targetCenter));
-      } else if (relLeft < stickyLeft + padX) {
-        wrap.scrollLeft = Math.max(0, wrap.scrollLeft - (stickyLeft + padX - relLeft));
-      } else {
-        wrap.scrollLeft += relRight - (wrap.clientWidth - padX);
+        return Math.max(0, scrollPos + ((relMin + relMax) * 0.5 - (sticky + vis * 0.5)));
       }
-    }
+      if (relMin < sticky + pad) return Math.max(0, scrollPos - (sticky + pad - relMin));
+      return scrollPos + (relMax - (clientSize - pad));
+    };
 
-    if (relTop < stickyTop + padY || relBottom > wrap.clientHeight - padY) {
-      if (center) {
-        const targetCenter = stickyTop + visH * 0.5;
-        const cellCenter = (relTop + relBottom) * 0.5;
-        wrap.scrollTop = Math.max(0, wrap.scrollTop + (cellCenter - targetCenter));
-      } else if (relTop < stickyTop + padY) {
-        wrap.scrollTop = Math.max(0, wrap.scrollTop - (stickyTop + padY - relTop));
-      } else {
-        wrap.scrollTop += relBottom - (wrap.clientHeight - padY);
-      }
-    }
+    wrap.scrollLeft = nextScroll(
+      wrap.scrollLeft,
+      tdRect.left - wrapRect.left,
+      tdRect.right - wrapRect.left,
+      stickyLeft,
+      wrap.clientWidth,
+      24
+    );
+    wrap.scrollTop = nextScroll(
+      wrap.scrollTop,
+      tdRect.top - wrapRect.top,
+      tdRect.bottom - wrapRect.top,
+      stickyTop,
+      wrap.clientHeight,
+      20
+    );
   }
 
   _focusScoreCell(r, c, { center = false } = {}) {

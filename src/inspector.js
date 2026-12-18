@@ -67,7 +67,6 @@ export class InspectorPanel {
       store,
       this.els,
       this._cellRefs,
-      this.onWhisper,
       sel => this._syncSelectedAxis(sel)
     );
     this._bindEvents();

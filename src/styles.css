@@ -613,7 +613,6 @@ body.is-resizing-drawer * {
   flex: 0 0 var(--item-col-w);
   display: flex;
   align-items: center;
-  gap: 6px;
   padding-right: 8px;
   min-width: 0;
 }
