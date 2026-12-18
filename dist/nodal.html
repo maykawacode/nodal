@@ -1409,9 +1409,27 @@ body.is-resizing-drawer * {
 /* --- Modal Dialogs (Confirm, Name, Sheet Picker) --- */
 
 .about-version {
-  margin: -2px 0 12px 0;
+  margin: -2px 0 14px 0;
   font-size: 10.5px;
   color: var(--fg-muted);
+}
+.about-copy {
+  max-width: 270px;
+  margin: 0 auto 10px auto;
+  text-wrap: balance;
+}
+.about-copy-last {
+  margin-bottom: 16px;
+}
+.about-footer {
+  padding-top: 12px;
+}
+.about-footer p {
+  margin: 0;
+  line-height: 1.65;
+}
+.about-copyright {
+  margin-top: 14px !important;
 }
 .about-actions {
   margin-top: 16px;
@@ -1872,8 +1890,13 @@ body.is-resizing-drawer * {
     <div class="surface-card welcome-card about-card">
       <h1 id="about-title">Nodal</h1>
       <p id="about-version" class="about-version"></p>
-      <p class="welcome-copy">Interactive force-directed network explorer. Score directional or symmetric relationships from 0 to 1, arrange by hand, and see structure emerge.</p>
-      <p class="welcome-hint">Runs 100% locally in your browser — no accounts, no cloud, no tracking.<br />Your files stay on your device.</p>
+      <p class="welcome-copy about-copy">A tool to create interactive force-directed graphs, turning simple tables of relationships into live networks.</p>
+      <p class="welcome-copy about-copy about-copy-last">Start from scratch or drop in a spreadsheet of your own.</p>
+      <div class="welcome-hint about-footer">
+        <p>Runs locally in your browser.</p>
+        <p>Files stay on your computer.</p>
+        <p class="about-copyright">Copyright 2026 Matt Mayfield, MIT License</p>
+      </div>
       <div class="welcome-actions about-actions">
         <button id="about-close" class="btn" type="button">Close</button>
       </div>

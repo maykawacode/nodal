@@ -1401,9 +1401,27 @@ body.is-resizing-drawer * {
 /* --- Modal Dialogs (Confirm, Name, Sheet Picker) --- */
 
 .about-version {
-  margin: -2px 0 12px 0;
+  margin: -2px 0 14px 0;
   font-size: 10.5px;
   color: var(--fg-muted);
+}
+.about-copy {
+  max-width: 270px;
+  margin: 0 auto 10px auto;
+  text-wrap: balance;
+}
+.about-copy-last {
+  margin-bottom: 16px;
+}
+.about-footer {
+  padding-top: 12px;
+}
+.about-footer p {
+  margin: 0;
+  line-height: 1.65;
+}
+.about-copyright {
+  margin-top: 14px !important;
 }
 .about-actions {
   margin-top: 16px;
