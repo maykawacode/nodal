@@ -55,13 +55,14 @@ function dataTransferHasFiles(dt) {
 }
 
 export class ChromeController {
-  constructor(store, renderer, canvasCtrl, dialogs, session, { onClearTableSelection } = {}) {
+  constructor(store, renderer, canvasCtrl, dialogs, session, { onClearTableSelection, onFocusSearch } = {}) {
     this.store = store;
     this.renderer = renderer;
     this.canvasCtrl = canvasCtrl;
     this.dialogs = dialogs;
     this.session = session;
     this.onClearTableSelection = onClearTableSelection || (() => false);
+    this.onFocusSearch = onFocusSearch || (() => {});
 
     this.scrubber = new LinkScrubber(store);
     this.popover = new NodePopover(store);
@@ -834,6 +835,11 @@ export class ChromeController {
         this.session.handleSave({ forceSaveAs: ev.shiftKey });
         return;
       }
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'f' && this.store.doc) {
+        ev.preventDefault();
+        this.onFocusSearch();
+        return;
+      }
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'o') {
         ev.preventDefault();
         this.session.handleOpenFile();
@@ -864,12 +870,13 @@ export class ChromeController {
         return;
       }
 
-      // Never intercept bare keys while a <select>, range input, or ARIA slider handle has focus
-      if (
-        document.activeElement?.tagName === 'SELECT' ||
-        document.activeElement?.type === 'range' ||
-        document.activeElement?.getAttribute?.('role') === 'slider'
-      ) return;
+      // Never intercept arrow/select keys while a <select>, range input, or ARIA slider handle has focus,
+      // but still suppress stray printable keys on sliders so browser Quick Find never opens.
+      if (document.activeElement?.tagName === 'SELECT' || document.activeElement?.type === 'range') return;
+      if (document.activeElement?.getAttribute?.('role') === 'slider') {
+        if (ev.key.length === 1) ev.preventDefault();
+        return;
+      }
 
       const k = ev.key.toLowerCase();
       if (k === 'h' || ev.key === '?') {
@@ -879,7 +886,10 @@ export class ChromeController {
       }
 
       const doc = this.store.doc;
-      if (!doc) return;
+      if (!doc) {
+        if (ev.key.length === 1) ev.preventDefault();
+        return;
+      }
 
       // Silent manual Spotlight walk with Left/Right arrows (works anytime a study is open)
       if (k === 'arrowright' || k === 'arrowleft') {
@@ -965,6 +975,11 @@ export class ChromeController {
         case 'arrowdown':
           ev.preventDefault();
           this.canvasCtrl.zoomAroundPoint(1 / 1.12);
+          break;
+        default:
+          // Absorb any unassigned printable keystroke (e.g. '/', "'", stray letters)
+          // during canvas/table navigation so browser Quick Find never pops up.
+          if (ev.key.length === 1) ev.preventDefault();
           break;
       }
     }, { capture: true });

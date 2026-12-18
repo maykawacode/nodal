@@ -58,6 +58,7 @@ function bootApp() {
 
   chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, {
     onClearTableSelection: () => inspector.clearSelection(),
+    onFocusSearch: () => inspector.focusSearch(),
   });
   if (typeof mountDevVisualsPanel === 'function') mountDevVisualsPanel(store, canvasCtrl);
   if (typeof mountDevEdgePanel === 'function') mountDevEdgePanel(store, canvasCtrl);

@@ -137,6 +137,15 @@ export class InspectorPanel {
     return this.editor.clearSelection();
   }
 
+  focusSearch() {
+    if (!this.store.doc) return;
+    if (!this.store.ui.sidebarOpen) {
+      this.store.setUI({ sidebarOpen: true });
+    }
+    this.els.search?.focus();
+    this.els.search?.select();
+  }
+
   focusFirstItem() {
     if (!this.store.ui.sidebarOpen) return;
     if (this._renderedRows.length > 0) {
