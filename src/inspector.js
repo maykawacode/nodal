@@ -47,7 +47,6 @@ export class InspectorPanel {
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
     this._activeRowIdx = -1;
-    this._cornerLabelEl = null;
     this._patchRafId = null;
 
     this.els = {
@@ -57,7 +56,6 @@ export class InspectorPanel {
       formulaBar: document.getElementById('formula-bar'),
       formulaPair: document.getElementById('formula-pair'),
       formulaModeBadge: document.getElementById('formula-mode-badge'),
-      formulaScore: document.getElementById('formula-score'),
       formulaLabel: document.getElementById('formula-label'),
       formulaSwap: document.getElementById('formula-swap'),
       formulaMirror: document.getElementById('formula-mirror'),
@@ -234,7 +232,7 @@ export class InspectorPanel {
         return;
       }
 
-      // Match map behavior: Shift+Click pins/unpins; double-click pins/unpins
+      // Shift+Click pins/unpins; double-click renames inline
       if (ev.shiftKey) {
         const rowTh = ev.target.closest('th[data-row]');
         if (!rowTh) return;
@@ -251,7 +249,7 @@ export class InspectorPanel {
       if (ev.target.closest('.sidebar-del-btn, .sidebar-rename-input')) return;
       const idx = Number(rowTh.dataset.row);
       if (Number.isInteger(idx) && idx !== this._editingLabelIdx) {
-        this.store.setItemPinned(idx);
+        this._startInlineRename(idx);
       }
     });
 
@@ -487,7 +485,7 @@ export class InspectorPanel {
       ref.tr.classList.toggle('is-pinned', isPinned);
       ref.tr.classList.toggle('is-related', isRelated);
       ref.dot.style.background = getNodeHex(node, doc.view);
-      ref.th.title = `${node.label} — double-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
+      ref.th.title = `${node.label} — double-click to rename · Shift-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
       if (this._editingLabelIdx !== i) {
         ref.labelEl.textContent = node.label;
       }
@@ -523,7 +521,6 @@ export class InspectorPanel {
     this._addInputEl = null;
     this._scoresBtnEl = null;
     this._unlockAllBtnEl = null;
-    this._cornerLabelEl = null;
 
     if (this.store.ui.scoresOpen && model.overScoreCap) {
       this.onWhisper(
@@ -536,12 +533,10 @@ export class InspectorPanel {
 
     this._syncItemCount(model, showScores);
     this._syncPanelWidth(doc, showScores);
-    this.editor.syncFormulaBar();
     wrap.textContent = '';
 
     const n = doc.nodes.length;
     const isTwilight = Boolean(doc.view.twilight);
-    const dirOn = (doc.view.showDirection !== false);
     const canDelete = n > 2 && (showScores || n <= APP_CONFIG.maxInlineEditorItems);
     const canAdd = n < APP_CONFIG.maxInlineEditorItems && !model.query;
 
@@ -559,8 +554,7 @@ export class InspectorPanel {
 
     const cornerLabel = document.createElement('span');
     cornerLabel.className = 'matrix-corner-label';
-    cornerLabel.textContent = showScores && dirOn ? 'From ↓ · To →' : 'Item';
-    this._cornerLabelEl = cornerLabel;
+    cornerLabel.textContent = 'Item';
 
     const cornerActions = document.createElement('span');
     cornerActions.className = 'matrix-corner-actions';
@@ -630,7 +624,7 @@ export class InspectorPanel {
         const rowTh = document.createElement('th');
         rowTh.className = 'sidebar-row-hdr';
         rowTh.dataset.row = String(i);
-        rowTh.title = `${node.label} — double-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
+        rowTh.title = `${node.label} — double-click to rename · Shift-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
 
         const inner = document.createElement('div');
         inner.className = 'sidebar-row-inner';
@@ -755,15 +749,13 @@ export class InspectorPanel {
 
     wrap.scrollLeft = prevScrollLeft;
     wrap.scrollTop = prevScrollTop;
+    this.editor.syncFormulaBar();
     this._syncLiveHighlight({ scrollIntoView: false });
   }
 
   _patchDOM(doc, model, showScores) {
     this._syncPanelWidth(doc, showScores);
     this._patchRowsAndHeaders(doc, model);
-    if (this._cornerLabelEl) {
-      this._cornerLabelEl.textContent = showScores && (doc.view.showDirection !== false) ? 'From ↓ · To →' : 'Item';
-    }
     this.editor.syncFormulaBar();
     if (!showScores) return;
 

@@ -205,31 +205,6 @@ export class ScoreEditor {
       }
     });
 
-    e.formulaScore?.addEventListener('input', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this.selected) return;
-      const { r, c } = this.selected;
-      this._inputScore(e.formulaScore, r, c);
-    });
-
-    e.formulaScore?.addEventListener('blur', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this.selected) return;
-      const { r, c } = this.selected;
-      e.formulaScore.value = formatMatrixScore(cellScore(doc, r, c));
-    });
-
-    e.formulaScore?.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        e.formulaLabel?.focus();
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        e.formulaScore.blur();
-      }
-    });
-
     e.formulaLabel?.addEventListener('input', () => {
       const doc = this.store.displayDoc;
       if (!doc || !this.selected) return;
@@ -258,9 +233,10 @@ export class ScoreEditor {
       if (!doc || !this.selected) return;
       const nextR = this.selected.c;
       const nextC = this.selected.r;
-      this._selectCell(nextR, nextC);
       const cell = this._cellRefs.get(`${nextR}:${nextC}`);
-      if (cell) cell.inp.focus();
+      if (!cell) return;
+      this._selectCell(nextR, nextC);
+      this._focusScoreCell(nextR, nextC, { center: true });
     });
 
     e.formulaMirror?.addEventListener('click', () => {
@@ -322,12 +298,10 @@ export class ScoreEditor {
       this.selected = null;
       e.formulaPair.textContent = 'Select a score cell to edit direction & label';
       e.formulaPair.classList.add('is-empty');
-      e.formulaScore.disabled = true;
       e.formulaLabel.disabled = true;
       e.formulaSwap.disabled = true;
       e.formulaMirror.disabled = true;
       e.formulaMirror.classList.remove('is-symmetric');
-      if (document.activeElement !== e.formulaScore) e.formulaScore.value = '';
       if (document.activeElement !== e.formulaLabel) e.formulaLabel.value = '';
       return;
     }
@@ -340,21 +314,20 @@ export class ScoreEditor {
     const edgeLabel = getDirectedEdgeLabel(doc, r, c);
     const isSym = Math.abs(ab - ba) <= 1e-4;
     const arrow = (!dirOn || isSym) ? '—' : '→';
+    const hasReverseCell = this._cellRefs.has(`${c}:${r}`);
 
     e.formulaPair.textContent = `${fromLabel} ${arrow} ${toLabel}`;
     e.formulaPair.title = `${fromLabel} ${arrow} ${toLabel}`;
     e.formulaPair.classList.remove('is-empty');
 
-    e.formulaScore.disabled = false;
     e.formulaLabel.disabled = false;
-    e.formulaSwap.disabled = !dirOn;
+    e.formulaSwap.disabled = !dirOn || !hasReverseCell;
+    e.formulaSwap.title = hasReverseCell
+      ? `Jump to reverse direction (${toLabel} → ${fromLabel})`
+      : `Reverse row (${toLabel}) is hidden by active filter`;
     e.formulaMirror.disabled = !dirOn;
     e.formulaMirror.classList.toggle('is-symmetric', isSym);
 
-    const shownScore = dirOn ? ab : getEdgeScore(doc, r, c);
-    if (document.activeElement !== e.formulaScore) {
-      e.formulaScore.value = formatMatrixScore(shownScore);
-    }
     if (document.activeElement !== e.formulaLabel) {
       e.formulaLabel.value = edgeLabel;
     }
@@ -366,8 +339,54 @@ export class ScoreEditor {
     inp._flashTimer = setTimeout(() => inp.classList.remove('invalid-flash'), 260);
   }
 
-  _focusScoreCell(r, c) {
+  _scrollCellIntoView(td, { center = false } = {}) {
+    const wrap = this.els.tableWrap;
+    if (!wrap || !td) return;
+    const corner = wrap.querySelector('.matrix-corner');
+    const stickyLeft = corner ? corner.offsetWidth : 0;
+    const stickyTop = corner ? corner.offsetHeight : 0;
+
+    const wrapRect = wrap.getBoundingClientRect();
+    const tdRect = td.getBoundingClientRect();
+    const relLeft = tdRect.left - wrapRect.left;
+    const relRight = tdRect.right - wrapRect.left;
+    const relTop = tdRect.top - wrapRect.top;
+    const relBottom = tdRect.bottom - wrapRect.top;
+
+    const visW = Math.max(1, wrap.clientWidth - stickyLeft);
+    const visH = Math.max(1, wrap.clientHeight - stickyTop);
+    const padX = center ? Math.min(24, visW * 0.15) : 6;
+    const padY = center ? Math.min(20, visH * 0.15) : 6;
+
+    if (relLeft < stickyLeft + padX || relRight > wrap.clientWidth - padX) {
+      if (center) {
+        const targetCenter = stickyLeft + visW * 0.5;
+        const cellCenter = (relLeft + relRight) * 0.5;
+        wrap.scrollLeft = Math.max(0, wrap.scrollLeft + (cellCenter - targetCenter));
+      } else if (relLeft < stickyLeft + padX) {
+        wrap.scrollLeft = Math.max(0, wrap.scrollLeft - (stickyLeft + padX - relLeft));
+      } else {
+        wrap.scrollLeft += relRight - (wrap.clientWidth - padX);
+      }
+    }
+
+    if (relTop < stickyTop + padY || relBottom > wrap.clientHeight - padY) {
+      if (center) {
+        const targetCenter = stickyTop + visH * 0.5;
+        const cellCenter = (relTop + relBottom) * 0.5;
+        wrap.scrollTop = Math.max(0, wrap.scrollTop + (cellCenter - targetCenter));
+      } else if (relTop < stickyTop + padY) {
+        wrap.scrollTop = Math.max(0, wrap.scrollTop - (stickyTop + padY - relTop));
+      } else {
+        wrap.scrollTop += relBottom - (wrap.clientHeight - padY);
+      }
+    }
+  }
+
+  _focusScoreCell(r, c, { center = false } = {}) {
     const entry = this._cellRefs.get(`${r}:${c}`);
-    if (entry) entry.inp.focus();
+    if (!entry) return;
+    entry.inp.focus({ preventScroll: true });
+    this._scrollCellIntoView(entry.td, { center });
   }
 }

@@ -639,14 +639,6 @@ button, input, select, textarea {
   align-items: center;
   gap: 5px;
 }
-.formula-score {
-  width: 52px;
-  flex: 0 0 52px;
-  height: 23px;
-  padding: 0 5px;
-  text-align: center;
-  font-size: 11px;
-}
 .formula-label {
   flex: 1;
   min-width: 0;
@@ -670,6 +662,8 @@ button, input, select, textarea {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  scroll-padding-left: var(--item-col-w);
+  scroll-padding-top: 28px;
   background: var(--bg-chrome);
 }
 .inspector.scores-open .sidebar-table-wrap { overflow: auto; }

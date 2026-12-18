@@ -647,14 +647,6 @@ button, input, select, textarea {
   align-items: center;
   gap: 5px;
 }
-.formula-score {
-  width: 52px;
-  flex: 0 0 52px;
-  height: 23px;
-  padding: 0 5px;
-  text-align: center;
-  font-size: 11px;
-}
 .formula-label {
   flex: 1;
   min-width: 0;
@@ -678,6 +670,8 @@ button, input, select, textarea {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  scroll-padding-left: var(--item-col-w);
+  scroll-padding-top: 28px;
   background: var(--bg-chrome);
 }
 .inspector.scores-open .sidebar-table-wrap { overflow: auto; }
@@ -1544,7 +1538,6 @@ button, input, select, textarea {
         <span id="formula-mode-badge" class="formula-mode-badge hidden">Simple</span>
       </div>
       <div class="formula-controls">
-        <input id="formula-score" class="field formula-score" type="text" inputmode="decimal" maxlength="6" placeholder="0.0" disabled aria-label="Selected link score" />
         <input id="formula-label" class="field formula-label" type="text" maxlength="96" placeholder="Describe relationship…" disabled aria-label="Selected link label" />
         <button id="formula-swap" class="btn btn-sm formula-btn" type="button" disabled title="Jump to reverse direction (B → A)">⇄</button>
         <button id="formula-mirror" class="btn btn-sm formula-btn" type="button" disabled title="Mirror score to both directions (non-directional)">=</button>
@@ -10233,31 +10226,6 @@ class ScoreEditor {
       }
     });
 
-    e.formulaScore?.addEventListener('input', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this.selected) return;
-      const { r, c } = this.selected;
-      this._inputScore(e.formulaScore, r, c);
-    });
-
-    e.formulaScore?.addEventListener('blur', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this.selected) return;
-      const { r, c } = this.selected;
-      e.formulaScore.value = formatMatrixScore(cellScore(doc, r, c));
-    });
-
-    e.formulaScore?.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        e.formulaLabel?.focus();
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        e.formulaScore.blur();
-      }
-    });
-
     e.formulaLabel?.addEventListener('input', () => {
       const doc = this.store.displayDoc;
       if (!doc || !this.selected) return;
@@ -10286,9 +10254,10 @@ class ScoreEditor {
       if (!doc || !this.selected) return;
       const nextR = this.selected.c;
       const nextC = this.selected.r;
-      this._selectCell(nextR, nextC);
       const cell = this._cellRefs.get(`${nextR}:${nextC}`);
-      if (cell) cell.inp.focus();
+      if (!cell) return;
+      this._selectCell(nextR, nextC);
+      this._focusScoreCell(nextR, nextC, { center: true });
     });
 
     e.formulaMirror?.addEventListener('click', () => {
@@ -10350,12 +10319,10 @@ class ScoreEditor {
       this.selected = null;
       e.formulaPair.textContent = 'Select a score cell to edit direction & label';
       e.formulaPair.classList.add('is-empty');
-      e.formulaScore.disabled = true;
       e.formulaLabel.disabled = true;
       e.formulaSwap.disabled = true;
       e.formulaMirror.disabled = true;
       e.formulaMirror.classList.remove('is-symmetric');
-      if (document.activeElement !== e.formulaScore) e.formulaScore.value = '';
       if (document.activeElement !== e.formulaLabel) e.formulaLabel.value = '';
       return;
     }
@@ -10368,21 +10335,20 @@ class ScoreEditor {
     const edgeLabel = getDirectedEdgeLabel(doc, r, c);
     const isSym = Math.abs(ab - ba) <= 1e-4;
     const arrow = (!dirOn || isSym) ? '—' : '→';
+    const hasReverseCell = this._cellRefs.has(`${c}:${r}`);
 
     e.formulaPair.textContent = `${fromLabel} ${arrow} ${toLabel}`;
     e.formulaPair.title = `${fromLabel} ${arrow} ${toLabel}`;
     e.formulaPair.classList.remove('is-empty');
 
-    e.formulaScore.disabled = false;
     e.formulaLabel.disabled = false;
-    e.formulaSwap.disabled = !dirOn;
+    e.formulaSwap.disabled = !dirOn || !hasReverseCell;
+    e.formulaSwap.title = hasReverseCell
+      ? `Jump to reverse direction (${toLabel} → ${fromLabel})`
+      : `Reverse row (${toLabel}) is hidden by active filter`;
     e.formulaMirror.disabled = !dirOn;
     e.formulaMirror.classList.toggle('is-symmetric', isSym);
 
-    const shownScore = dirOn ? ab : getEdgeScore(doc, r, c);
-    if (document.activeElement !== e.formulaScore) {
-      e.formulaScore.value = formatMatrixScore(shownScore);
-    }
     if (document.activeElement !== e.formulaLabel) {
       e.formulaLabel.value = edgeLabel;
     }
@@ -10394,9 +10360,55 @@ class ScoreEditor {
     inp._flashTimer = setTimeout(() => inp.classList.remove('invalid-flash'), 260);
   }
 
-  _focusScoreCell(r, c) {
+  _scrollCellIntoView(td, { center = false } = {}) {
+    const wrap = this.els.tableWrap;
+    if (!wrap || !td) return;
+    const corner = wrap.querySelector('.matrix-corner');
+    const stickyLeft = corner ? corner.offsetWidth : 0;
+    const stickyTop = corner ? corner.offsetHeight : 0;
+
+    const wrapRect = wrap.getBoundingClientRect();
+    const tdRect = td.getBoundingClientRect();
+    const relLeft = tdRect.left - wrapRect.left;
+    const relRight = tdRect.right - wrapRect.left;
+    const relTop = tdRect.top - wrapRect.top;
+    const relBottom = tdRect.bottom - wrapRect.top;
+
+    const visW = Math.max(1, wrap.clientWidth - stickyLeft);
+    const visH = Math.max(1, wrap.clientHeight - stickyTop);
+    const padX = center ? Math.min(24, visW * 0.15) : 6;
+    const padY = center ? Math.min(20, visH * 0.15) : 6;
+
+    if (relLeft < stickyLeft + padX || relRight > wrap.clientWidth - padX) {
+      if (center) {
+        const targetCenter = stickyLeft + visW * 0.5;
+        const cellCenter = (relLeft + relRight) * 0.5;
+        wrap.scrollLeft = Math.max(0, wrap.scrollLeft + (cellCenter - targetCenter));
+      } else if (relLeft < stickyLeft + padX) {
+        wrap.scrollLeft = Math.max(0, wrap.scrollLeft - (stickyLeft + padX - relLeft));
+      } else {
+        wrap.scrollLeft += relRight - (wrap.clientWidth - padX);
+      }
+    }
+
+    if (relTop < stickyTop + padY || relBottom > wrap.clientHeight - padY) {
+      if (center) {
+        const targetCenter = stickyTop + visH * 0.5;
+        const cellCenter = (relTop + relBottom) * 0.5;
+        wrap.scrollTop = Math.max(0, wrap.scrollTop + (cellCenter - targetCenter));
+      } else if (relTop < stickyTop + padY) {
+        wrap.scrollTop = Math.max(0, wrap.scrollTop - (stickyTop + padY - relTop));
+      } else {
+        wrap.scrollTop += relBottom - (wrap.clientHeight - padY);
+      }
+    }
+  }
+
+  _focusScoreCell(r, c, { center = false } = {}) {
     const entry = this._cellRefs.get(`${r}:${c}`);
-    if (entry) entry.inp.focus();
+    if (!entry) return;
+    entry.inp.focus({ preventScroll: true });
+    this._scrollCellIntoView(entry.td, { center });
   }
 }
 
@@ -10448,7 +10460,6 @@ class InspectorPanel {
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
     this._activeRowIdx = -1;
-    this._cornerLabelEl = null;
     this._patchRafId = null;
 
     this.els = {
@@ -10458,7 +10469,6 @@ class InspectorPanel {
       formulaBar: document.getElementById('formula-bar'),
       formulaPair: document.getElementById('formula-pair'),
       formulaModeBadge: document.getElementById('formula-mode-badge'),
-      formulaScore: document.getElementById('formula-score'),
       formulaLabel: document.getElementById('formula-label'),
       formulaSwap: document.getElementById('formula-swap'),
       formulaMirror: document.getElementById('formula-mirror'),
@@ -10635,7 +10645,7 @@ class InspectorPanel {
         return;
       }
 
-      // Match map behavior: Shift+Click pins/unpins; double-click pins/unpins
+      // Shift+Click pins/unpins; double-click renames inline
       if (ev.shiftKey) {
         const rowTh = ev.target.closest('th[data-row]');
         if (!rowTh) return;
@@ -10652,7 +10662,7 @@ class InspectorPanel {
       if (ev.target.closest('.sidebar-del-btn, .sidebar-rename-input')) return;
       const idx = Number(rowTh.dataset.row);
       if (Number.isInteger(idx) && idx !== this._editingLabelIdx) {
-        this.store.setItemPinned(idx);
+        this._startInlineRename(idx);
       }
     });
 
@@ -10888,7 +10898,7 @@ class InspectorPanel {
       ref.tr.classList.toggle('is-pinned', isPinned);
       ref.tr.classList.toggle('is-related', isRelated);
       ref.dot.style.background = getNodeHex(node, doc.view);
-      ref.th.title = `${node.label} — double-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
+      ref.th.title = `${node.label} — double-click to rename · Shift-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
       if (this._editingLabelIdx !== i) {
         ref.labelEl.textContent = node.label;
       }
@@ -10924,7 +10934,6 @@ class InspectorPanel {
     this._addInputEl = null;
     this._scoresBtnEl = null;
     this._unlockAllBtnEl = null;
-    this._cornerLabelEl = null;
 
     if (this.store.ui.scoresOpen && model.overScoreCap) {
       this.onWhisper(
@@ -10937,12 +10946,10 @@ class InspectorPanel {
 
     this._syncItemCount(model, showScores);
     this._syncPanelWidth(doc, showScores);
-    this.editor.syncFormulaBar();
     wrap.textContent = '';
 
     const n = doc.nodes.length;
     const isTwilight = Boolean(doc.view.twilight);
-    const dirOn = (doc.view.showDirection !== false);
     const canDelete = n > 2 && (showScores || n <= APP_CONFIG.maxInlineEditorItems);
     const canAdd = n < APP_CONFIG.maxInlineEditorItems && !model.query;
 
@@ -10960,8 +10967,7 @@ class InspectorPanel {
 
     const cornerLabel = document.createElement('span');
     cornerLabel.className = 'matrix-corner-label';
-    cornerLabel.textContent = showScores && dirOn ? 'From ↓ · To →' : 'Item';
-    this._cornerLabelEl = cornerLabel;
+    cornerLabel.textContent = 'Item';
 
     const cornerActions = document.createElement('span');
     cornerActions.className = 'matrix-corner-actions';
@@ -11031,7 +11037,7 @@ class InspectorPanel {
         const rowTh = document.createElement('th');
         rowTh.className = 'sidebar-row-hdr';
         rowTh.dataset.row = String(i);
-        rowTh.title = `${node.label} — double-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
+        rowTh.title = `${node.label} — double-click to rename · Shift-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
 
         const inner = document.createElement('div');
         inner.className = 'sidebar-row-inner';
@@ -11156,15 +11162,13 @@ class InspectorPanel {
 
     wrap.scrollLeft = prevScrollLeft;
     wrap.scrollTop = prevScrollTop;
+    this.editor.syncFormulaBar();
     this._syncLiveHighlight({ scrollIntoView: false });
   }
 
   _patchDOM(doc, model, showScores) {
     this._syncPanelWidth(doc, showScores);
     this._patchRowsAndHeaders(doc, model);
-    if (this._cornerLabelEl) {
-      this._cornerLabelEl.textContent = showScores && (doc.view.showDirection !== false) ? 'From ↓ · To →' : 'Item';
-    }
     this.editor.syncFormulaBar();
     if (!showScores) return;
 
