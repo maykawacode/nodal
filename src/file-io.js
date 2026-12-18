@@ -24,6 +24,7 @@ const KNOWN_FILE_EXT_RE = /\.(nodal\.json|netexp\.json|nodal|json|csv|tsv|xlsx|x
 // eslint-disable-next-line no-control-regex
 const UNSAFE_FILENAME_RE = /[/\\:*?"<>|\u0000-\u001f]/g;
 const MAX_FILENAME_STEM = 120;
+const MAX_LOCAL_FILE_BYTES = 25 * 1024 * 1024;
 const COPY_HINT = 'Try File › Save As… or Export to keep your work.';
 
 // --- Pure Filename Helpers (Zero DOM, Unit-Testable) ---
@@ -40,11 +41,21 @@ function isLegacyXlsFilename(name) {
   return /\.xls$/i.test(String(name || '').trim());
 }
 
+function isMatrixFilename(name) {
+  return /\.(csv|tsv|txt)$/i.test(String(name || '').trim());
+}
+
+function isZipFilename(name) {
+  return /\.zip$/i.test(String(name || '').trim());
+}
+
 export function classifyLocalFileKind(name) {
   if (isProjectFilename(name)) return 'project';
   if (isExcelFilename(name)) return 'xlsx';
   if (isLegacyXlsFilename(name)) return 'xls';
-  return 'matrix';
+  if (isMatrixFilename(name)) return 'matrix';
+  if (isZipFilename(name)) return 'zip';
+  return 'unsupported';
 }
 
 /**
@@ -116,17 +127,40 @@ function extractFileMeta(file) {
 }
 
 export async function readPickedFilePayload(file) {
-  const kind = classifyLocalFileKind(file.name);
+  const name = String(file?.name || '');
+  const kind = classifyLocalFileKind(name);
   const meta = extractFileMeta(file);
+  if (kind === 'unsupported' || kind === 'xls' || kind === 'zip') {
+    return { name, kind, ...meta };
+  }
+  if (Number.isFinite(file?.size) && file.size > MAX_LOCAL_FILE_BYTES) {
+    return { name, kind: 'too-large', ...meta };
+  }
   if (kind === 'xlsx') {
     const buffer = await file.arrayBuffer();
-    return { name: file.name, kind, buffer, ...meta };
-  }
-  if (kind === 'xls') {
-    return { name: file.name, kind, ...meta };
+    return { name, kind, buffer, ...meta };
   }
   const text = await file.text();
-  return { name: file.name, kind, text, ...meta };
+  return { name, kind, text, ...meta };
+}
+
+/**
+ * Synchronously detect whether a drop event's first file item is a directory.
+ * Must be called inside the drop event tick before any await.
+ */
+export function isDroppedDirectory(dataTransfer) {
+  const items = dataTransfer?.items;
+  if (!items?.length) return false;
+  for (const item of items) {
+    if (item.kind === 'file' && typeof item.webkitGetAsEntry === 'function') {
+      try {
+        return Boolean(item.webkitGetAsEntry()?.isDirectory);
+      } catch {
+        return false;
+      }
+    }
+  }
+  return false;
 }
 
 /**

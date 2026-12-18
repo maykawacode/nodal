@@ -27,6 +27,13 @@ import {
   KITCHEN_DIRECTED_CSV,
 } from './sample-data.js';
 
+const COMPATIBLE_FORMATS_GUIDE = [
+  'Compatible formats:',
+  '• Nodal project (.nodal)',
+  '• Excel workbook (.xlsx)',
+  '• CSV or TSV table (.csv, .tsv, .txt) — a square grid of 0–1 scores, or a link list (From, To, Weight)',
+].join('\n');
+
 function formatRawNumber(v) {
   if (!Number.isFinite(v)) return '0';
   return Number(v.toFixed(3)).toString();
@@ -146,21 +153,61 @@ export class SessionController {
     return `${prefix} (${head}${parts.join(', ')})`;
   }
 
+  async _reportIncompatibleFile(title, reason) {
+    const message = `${reason}\n\n${COMPATIBLE_FORMATS_GUIDE}`;
+    if (typeof this.dialogs?.openNotice === 'function') {
+      await this.dialogs.openNotice({ title, message, okLabel: 'OK' });
+    } else {
+      this.onWhisper(`${title}: ${reason}`, { isError: true });
+    }
+  }
+
+  async reportDroppedDirectory() {
+    await this._reportIncompatibleFile(
+      'Can’t open folder',
+      'Nodal opens individual files, not folders.'
+    );
+  }
+
   async importFilePayload(payload, version = null) {
     if (!payload) return false;
+    const name = payload.name || 'this file';
+    const failTitle = `Can’t open “${name}”`;
+
+    if (payload.kind === 'unsupported') {
+      await this._reportIncompatibleFile(failTitle, `“${name}” isn’t a file format Nodal can read.`);
+      return false;
+    }
+    if (payload.kind === 'zip') {
+      await this._reportIncompatibleFile(
+        failTitle,
+        `Unzip “${name}” first, then drop the matrix or links .csv file.`
+      );
+      return false;
+    }
     if (payload.kind === 'xls') {
-      this.onWhisper(
-        'Legacy .xls files are not supported directly — re-save as .xlsx or .csv in Excel.',
-        { isError: true }
+      await this._reportIncompatibleFile(
+        failTitle,
+        'Legacy .xls files aren’t supported directly — re-save as .xlsx or .csv in Excel.'
+      );
+      return false;
+    }
+    if (payload.kind === 'too-large') {
+      await this._reportIncompatibleFile(
+        failTitle,
+        `“${name}” is too large to open in Nodal (25 MB max).`
       );
       return false;
     }
 
     try {
       if (payload.kind === 'project') {
-        const loaded = deserializeDocument(payload.text, payload.name);
-        if (version !== this.store.editVersion && !await this.confirmUnsavedChanges(`open "${payload.name}"`)) return false;
-        this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
+        if (!payload.text || !payload.text.trim()) {
+          throw new Error('This file is empty.');
+        }
+        const loaded = deserializeDocument(payload.text, name);
+        if (version !== this.store.editVersion && !await this.confirmUnsavedChanges(`open "${name}"`)) return false;
+        this.store.loadDocument(loaded, name, { warmStart: false, isDirty: false });
         if (payload.handle) {
           this._setFileLink({
             handle: payload.handle,
@@ -168,7 +215,7 @@ export class SessionController {
             size: payload.size ?? null,
           });
         }
-        this.onWhisper(`Opened ${payload.name}`);
+        this.onWhisper(`Opened ${name}`);
         return true;
       }
 
@@ -177,7 +224,7 @@ export class SessionController {
         const sel = selectMatrixSheet(workbook.sheets);
         let sheetIdx = sel.autoIndex;
         if (sel.needsPicker) {
-          sheetIdx = await this.dialogs.openSheetPicker(payload.name, workbook.sheets);
+          sheetIdx = await this.dialogs.openSheetPicker(name, workbook.sheets);
           if (sheetIdx < 0) return false;
         }
         const sheet = workbook.sheets[sheetIdx];
@@ -185,11 +232,18 @@ export class SessionController {
         const companions = (linksSheet || itemsSheet)
           ? { linksRows: linksSheet?.rows || null, itemsRows: itemsSheet?.rows || null }
           : null;
-        return await this._importGrid(sheet.rows, payload.name, { sheet: sheet.name, version, companions });
+        return await this._importGrid(sheet.rows, name, { sheet: sheet.name, version, companions });
       }
-      return await this._importGrid(parseDelimited(payload.text), payload.name, { version });
+
+      if (!payload.text || !payload.text.trim()) {
+        throw new Error('This file is empty.');
+      }
+      if (payload.text.includes('\u0000')) {
+        throw new Error('This file appears to contain binary data rather than a plain-text table.');
+      }
+      return await this._importGrid(parseDelimited(payload.text), name, { version });
     } catch (err) {
-      this.onWhisper(`Could not open ${payload.name}: ${err.message}`, { isError: true });
+      await this._reportIncompatibleFile(failTitle, err.message);
       return false;
     }
   }
@@ -210,6 +264,10 @@ export class SessionController {
 
   async handleDroppedFile(file, handle = null) {
     if (!file && !handle) return;
+    if (handle?.kind === 'directory') {
+      await this.reportDroppedDirectory();
+      return;
+    }
     try {
       const targetFile = file || await handle.getFile();
       const payload = await readPickedFilePayload(targetFile);
@@ -218,7 +276,8 @@ export class SessionController {
       }
       await this.importFilePayload(payload);
     } catch (err) {
-      this.onWhisper(`Import failed: ${err.message}`, { isError: true });
+      const name = file?.name || handle?.name || 'this file';
+      await this._reportIncompatibleFile(`Can’t open “${name}”`, err.message);
     }
   }
 

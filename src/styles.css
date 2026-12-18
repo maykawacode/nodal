@@ -1438,20 +1438,21 @@ body.is-resizing-drawer * {
   z-index: 75;
 }
 .confirm-card {
-  width: 320px;
+  width: 360px;
   max-width: calc(100vw - 32px);
-  padding: 14px 16px;
+  padding: 16px 18px;
 }
 .confirm-title {
-  margin: 0 0 6px 0;
+  margin: 0 0 8px 0;
   font-size: 13px;
   font-weight: 600;
 }
 .confirm-message {
-  margin: 0 0 12px 0;
+  margin: 0 0 14px 0;
   font-size: 11px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--fg-muted);
+  white-space: pre-line;
 }
 .confirm-footer { justify-content: flex-end; }
 

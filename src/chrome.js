@@ -9,6 +9,7 @@ import {
   detectInPlaceSaving,
   displayFileStem,
   startDroppedFileHandleCapture,
+  isDroppedDirectory,
 } from './file-io.js';
 import {
   buildPrintCanvas,
@@ -818,6 +819,7 @@ export class ChromeController {
 
     window.addEventListener('dragenter', ev => {
       if (!dataTransferHasFiles(ev.dataTransfer)) return;
+      if (this.dialogs.hasOpenModal() || !e.aboutOverlay?.classList.contains('hidden')) return;
       ev.preventDefault();
       this._dragDepth++;
       e.dropOverlay.classList.remove('hidden');
@@ -836,9 +838,15 @@ export class ChromeController {
       ev.preventDefault();
       this._dragDepth = 0;
       e.dropOverlay.classList.add('hidden');
-      // Initiate handle capture synchronously before any await (Chrome clears DataTransfer after yield)
-      const handlePromise = startDroppedFileHandleCapture(ev.dataTransfer);
+      if (this.dialogs.hasOpenModal() || !e.aboutOverlay?.classList.contains('hidden')) return;
+      // Inspect directory & handle synchronously before any await (browsers clear DataTransfer after yield)
+      const droppedDir = isDroppedDirectory(ev.dataTransfer);
+      const handlePromise = droppedDir ? null : startDroppedFileHandleCapture(ev.dataTransfer);
       const fallbackFile = ev.dataTransfer?.files?.[0] || null;
+      if (droppedDir) {
+        await this.session.reportDroppedDirectory();
+        return;
+      }
       const handle = handlePromise ? await handlePromise : null;
       let file = fallbackFile;
       if (!file && handle) {

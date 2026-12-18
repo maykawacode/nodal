@@ -53,6 +53,7 @@ import {
   isUntitledFileName,
   classifyLocalFileKind,
   startDroppedFileHandleCapture,
+  isDroppedDirectory,
 } from '../src/file-io.js';
 import {
   parseXlsxWorkbook,
@@ -2581,4 +2582,65 @@ test('SVG export places all gradients inside <defs> without paint-order, and 600
   const fallback = buildPrintCanvas(doc, physics, { targetLongEdgePx: 6000 });
   assert.ok(fallback);
   assert.equal(Math.max(fallback.width, fallback.height), 3000, 'falls back to 300 DPI cleanly when 600 DPI allocation fails');
+});
+
+test('errant dropped files (images, zip, folders, oversized, binary txt, malformed csv) are trapped with a clear format guide', async () => {
+  // 1. Strict file-kind classification
+  assert.equal(classifyLocalFileKind('photo.png'), 'unsupported');
+  assert.equal(classifyLocalFileKind('report.pdf'), 'unsupported');
+  assert.equal(classifyLocalFileKind('notes.docx'), 'unsupported');
+  assert.equal(classifyLocalFileKind('bundle.zip'), 'zip');
+  assert.equal(classifyLocalFileKind('old.xls'), 'xls');
+  assert.equal(classifyLocalFileKind('data.tsv'), 'matrix');
+  assert.equal(classifyLocalFileKind('data.txt'), 'matrix');
+  assert.equal(isDroppedDirectory({ items: [{ kind: 'file', webkitGetAsEntry: () => ({ isDirectory: true }) }] }), true);
+  assert.equal(isDroppedDirectory({ items: [{ kind: 'file', webkitGetAsEntry: () => ({ isDirectory: false }) }] }), false);
+
+  // 2. Active study remains untouched and openNotice receives a plain compatible-formats guide
+  const store = new WorkspaceStore(new VerletEngine());
+  store.loadDocument(createBlankDocument('Keep Me', ['Alpha', 'Beta']), 'Keep Me.nodal', { warmStart: false, isDirty: false });
+  const notices = [];
+  const session = new SessionController(store, {
+    openConfirm: async () => 'ok',
+    openNotice: async opts => { notices.push(opts); return 'ok'; },
+  });
+
+  // Unsupported file (.png) must NOT call file.text()
+  let readCalled = false;
+  await session.handleDroppedFile({
+    name: 'photo.png',
+    size: 1024,
+    text: async () => { readCalled = true; return ''; },
+  });
+  assert.equal(readCalled, false, 'unsupported binary file is never read into memory');
+  assert.match(notices.at(-1).title, /photo\.png/);
+  assert.match(notices.at(-1).message, /Compatible formats:/);
+
+  // ZIP file hints to unzip first
+  await session.handleDroppedFile({ name: 'Study-csv.zip', size: 2048, text: async () => { readCalled = true; return ''; } });
+  assert.equal(readCalled, false);
+  assert.match(notices.at(-1).message, /Unzip/i);
+  assert.match(notices.at(-1).message, /Compatible formats:/);
+
+  // Oversized file (>25 MB) rejected without reading
+  await session.handleDroppedFile({ name: 'huge.csv', size: 30 * 1024 * 1024, text: async () => { readCalled = true; return ''; } });
+  assert.equal(readCalled, false);
+  assert.match(notices.at(-1).message, /25 MB/i);
+
+  // Dropped directory handle
+  await session.handleDroppedFile(null, { kind: 'directory', name: 'My Folder' });
+  assert.match(notices.at(-1).title, /folder/i);
+  assert.match(notices.at(-1).message, /Compatible formats:/);
+
+  // Binary content masquerading as .txt
+  await session.handleDroppedFile({ name: 'weird.txt', size: 12, text: async () => 'PNG\u0000binary' });
+  assert.match(notices.at(-1).message, /binary data/i);
+
+  // Plain prose .txt (not a valid matrix or edge list)
+  await session.handleDroppedFile({ name: 'essay.txt', size: 42, text: async () => 'Just a random paragraph of notes.' });
+  assert.match(notices.at(-1).message, /Compatible formats:/);
+
+  // Active document remained completely untouched
+  assert.equal(store.fileName, 'Keep Me.nodal');
+  assert.equal(store.doc.nodes.length, 2);
 });

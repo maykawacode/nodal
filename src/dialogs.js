@@ -80,7 +80,8 @@ export class StudioDialogs {
   }
 
   /**
-   * Open a 2-button or 3-button studio dialog.
+   * Open a 1-, 2-, or 3-button studio dialog.
+   * Pass cancelLabel: null for a single-button notice dialog.
    * Resolves to 'ok', 'alt', or 'cancel'.
    */
   openConfirm({ title, message, okLabel = 'Continue', altLabel = null, cancelLabel = 'Cancel' }) {
@@ -89,7 +90,12 @@ export class StudioDialogs {
     this._confirmPrevFocus = document.activeElement;
     e.confirmTitle.textContent = title;
     e.confirmMessage.textContent = message;
-    e.confirmCancel.textContent = cancelLabel;
+    if (cancelLabel) {
+      e.confirmCancel.textContent = cancelLabel;
+      e.confirmCancel.classList.remove('hidden');
+    } else {
+      e.confirmCancel.classList.add('hidden');
+    }
     e.confirmOk.textContent = okLabel;
     if (altLabel) {
       e.confirmAlt.textContent = altLabel;
@@ -103,6 +109,13 @@ export class StudioDialogs {
     return new Promise(resolve => {
       this._confirmResolver = resolve;
     });
+  }
+
+  /**
+   * Open a simple 1-button informational notice modal.
+   */
+  openNotice({ title, message, okLabel = 'OK' }) {
+    return this.openConfirm({ title, message, okLabel, altLabel: null, cancelLabel: null });
   }
 
   _resolveConfirm(choice) {
