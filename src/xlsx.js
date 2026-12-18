@@ -591,8 +591,8 @@ function buildMatrixSheetXml(doc) {
   lines.push('  </cols>');
   lines.push('  <sheetData>');
 
-  // Row 1: Title + Column Item Labels
-  const headerCells = [makeInlineStringCell('A1', doc.title || 'relationship', 1)];
+  // Row 1: Subtitle (if any) + Column Item Labels
+  const headerCells = [makeInlineStringCell('A1', doc.title || '', 1)];
   for (let j = 0; j < n; j++) {
     headerCells.push(makeInlineStringCell(`${colIndexToLetters(j + 1)}1`, doc.nodes[j].label, 1));
   }

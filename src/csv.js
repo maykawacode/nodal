@@ -659,6 +659,17 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
  * Returns:
  *   { title, labels, rawMatrix, isAsymmetric, maxAsymmetry, format, trimmedRows, scale }
  */
+const GENERIC_CORNER_TITLE_RE = /^(item|items|name|names|from|node|nodes|id|label|labels|relationship|relationships|rel|score|scores|weight|weights|matrix|from\s*\/\s*to)$/i;
+
+/**
+ * Strip generic spreadsheet corner headers (e.g. "Items", "Name", "From", "Relationship")
+ * so only meaningful descriptions become the graph subtitle.
+ */
+export function cleanMatrixTitle(raw) {
+  const t = String(raw ?? '').trim();
+  return !t || GENERIC_CORNER_TITLE_RE.test(t) ? '' : t;
+}
+
 export function buildMatrixFromGrid(rows, { normalize = false } = {}) {
   if (!Array.isArray(rows) || rows.length < 2) {
     throw new Error('Table needs a header row and at least 2 element rows (or an edge list).');
@@ -673,7 +684,7 @@ export function buildMatrixFromGrid(rows, { normalize = false } = {}) {
   }
 
   const header = rows[0] || [];
-  const title = String(header[0] ?? '').trim();
+  const title = cleanMatrixTitle(header[0]);
 
   // Count non-empty header columns to detect trailing summary/note rows safely
   let headerColCount = 0;
@@ -838,7 +849,7 @@ export function serializeMatrixToCsv(title, labels, edges) {
   }
 
   const lines = [];
-  lines.push([csvEscape(title || 'relationship'), ...labels.map(csvEscape)].join(','));
+  lines.push([csvEscape(title || ''), ...labels.map(csvEscape)].join(','));
   for (let i = 0; i < n; i++) {
     const row = [csvEscape(labels[i])];
     for (let j = 0; j < n; j++) {

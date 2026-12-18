@@ -70,6 +70,7 @@ export class ChromeController {
 
     this._whisperTimer = null;
     this._whisperKey = null;
+    this._editingSubtitle = false;
     this._dragDepth = 0;
 
     this.els = {
@@ -173,6 +174,7 @@ export class ChromeController {
       if (this.edgePopover.isOpen()) this.edgePopover.close();
     }, true);
     this._bindToolbar();
+    this._bindInlineSubtitleEdit();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
     this._bindPrintEvents();
@@ -376,6 +378,8 @@ export class ChromeController {
     if (!doc) {
       e.infoFilename.classList.add('hidden');
       e.infoText.textContent = 'No study open — start a new map or open a file';
+      e.infoText.classList.remove('is-editable', 'is-placeholder');
+      e.infoText.removeAttribute('title');
       document.title = APP_CONFIG.name;
       return;
     }
@@ -385,7 +389,13 @@ export class ChromeController {
 
     e.infoFilename.textContent = stem;
     e.infoFilename.classList.remove('hidden');
-    e.infoText.textContent = doc.title ? `—  ${doc.title}` : '';
+    if (!this._editingSubtitle) {
+      const hasSub = Boolean(doc.title);
+      e.infoText.textContent = hasSub ? `—  ${doc.title}` : '—  Add subtitle…';
+      e.infoText.classList.add('is-editable');
+      e.infoText.classList.toggle('is-placeholder', !hasSub);
+      e.infoText.title = hasSub ? 'Click to edit subtitle' : 'Click to add a subtitle';
+    }
   }
 
   _syncDocChrome() {
@@ -575,6 +585,54 @@ export class ChromeController {
     } else {
       this.store.setUI({ scoresOpen: !this.store.ui.scoresOpen });
     }
+  }
+
+  _bindInlineSubtitleEdit() {
+    this.els.infoText.addEventListener('click', () => {
+      if (!this.store.doc || this._editingSubtitle) return;
+      this._startInlineSubtitleEdit();
+    });
+  }
+
+  _startInlineSubtitleEdit() {
+    if (!this.store.doc || this._editingSubtitle) return;
+    this._editingSubtitle = true;
+
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 140;
+    inp.className = 'info-subtitle-input';
+    inp.placeholder = 'Add subtitle…';
+    inp.value = this.store.doc.title || '';
+    inp.setAttribute('aria-label', 'Graph subtitle');
+
+    this.els.infoText.replaceWith(inp);
+    inp.focus();
+    inp.select();
+
+    let done = false;
+    const finish = commit => {
+      if (done) return;
+      done = true;
+      this._editingSubtitle = false;
+      const typed = inp.value;
+      inp.replaceWith(this.els.infoText);
+      if (commit) this.store.setDocumentTitle(typed);
+      this._updateTopInfoText();
+    };
+
+    inp.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(true);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(false);
+      }
+    });
+    inp.addEventListener('blur', () => finish(true));
   }
 
   _openAbout() {

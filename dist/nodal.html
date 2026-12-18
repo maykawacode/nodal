@@ -287,6 +287,36 @@ button, input, select, textarea {
   text-overflow: ellipsis;
   color: var(--fg-muted);
 }
+.info-text.is-editable {
+  cursor: text;
+  padding: 1px 5px;
+  margin-left: -3px;
+  border-radius: 3px;
+}
+.info-text.is-editable:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.info-text.is-placeholder {
+  opacity: 0.5;
+}
+.info-text.is-placeholder:hover {
+  opacity: 0.9;
+}
+.info-subtitle-input {
+  width: 260px;
+  max-width: min(360px, 42vw);
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--bg-input);
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+  user-select: text;
+  flex-shrink: 1;
+}
 
 .top-actions {
   display: flex;
@@ -3538,6 +3568,17 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
  * Returns:
  *   { title, labels, rawMatrix, isAsymmetric, maxAsymmetry, format, trimmedRows, scale }
  */
+const GENERIC_CORNER_TITLE_RE = /^(item|items|name|names|from|node|nodes|id|label|labels|relationship|relationships|rel|score|scores|weight|weights|matrix|from\s*\/\s*to)$/i;
+
+/**
+ * Strip generic spreadsheet corner headers (e.g. "Items", "Name", "From", "Relationship")
+ * so only meaningful descriptions become the graph subtitle.
+ */
+function cleanMatrixTitle(raw) {
+  const t = String(raw ?? '').trim();
+  return !t || GENERIC_CORNER_TITLE_RE.test(t) ? '' : t;
+}
+
 function buildMatrixFromGrid(rows, { normalize = false } = {}) {
   if (!Array.isArray(rows) || rows.length < 2) {
     throw new Error('Table needs a header row and at least 2 element rows (or an edge list).');
@@ -3552,7 +3593,7 @@ function buildMatrixFromGrid(rows, { normalize = false } = {}) {
   }
 
   const header = rows[0] || [];
-  const title = String(header[0] ?? '').trim();
+  const title = cleanMatrixTitle(header[0]);
 
   // Count non-empty header columns to detect trailing summary/note rows safely
   let headerColCount = 0;
@@ -3717,7 +3758,7 @@ function serializeMatrixToCsv(title, labels, edges) {
   }
 
   const lines = [];
-  lines.push([csvEscape(title || 'relationship'), ...labels.map(csvEscape)].join(','));
+  lines.push([csvEscape(title || ''), ...labels.map(csvEscape)].join(','));
   for (let i = 0; i < n; i++) {
     const row = [csvEscape(labels[i])];
     for (let j = 0; j < n; j++) {
@@ -4408,8 +4449,8 @@ function buildMatrixSheetXml(doc) {
   lines.push('  </cols>');
   lines.push('  <sheetData>');
 
-  // Row 1: Title + Column Item Labels
-  const headerCells = [makeInlineStringCell('A1', doc.title || 'relationship', 1)];
+  // Row 1: Subtitle (if any) + Column Item Labels
+  const headerCells = [makeInlineStringCell('A1', doc.title || '', 1)];
   for (let j = 0; j < n; j++) {
     headerCells.push(makeInlineStringCell(`${colIndexToLetters(j + 1)}1`, doc.nodes[j].label, 1));
   }
@@ -7158,6 +7199,17 @@ class WorkspaceStore {
     this.dirty = editedMidSave;
     this._emit('status');
     return { applied: true, stillDirty: editedMidSave };
+  }
+
+  setDocumentTitle(nextTitle) {
+    if (!this.doc) return false;
+    const cleaned = String(nextTitle ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    if (cleaned === (this.doc.title || '')) return false;
+    this.doc.title = cleaned;
+    this._recordHistory();
+    this._syncDirtyAgainstSaved();
+    this._emit('status', { action: 'title' });
+    return true;
   }
 
   _editEdge(i, j, apply, key = null) {
@@ -13402,6 +13454,7 @@ class ChromeController {
 
     this._whisperTimer = null;
     this._whisperKey = null;
+    this._editingSubtitle = false;
     this._dragDepth = 0;
 
     this.els = {
@@ -13505,6 +13558,7 @@ class ChromeController {
       if (this.edgePopover.isOpen()) this.edgePopover.close();
     }, true);
     this._bindToolbar();
+    this._bindInlineSubtitleEdit();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
     this._bindPrintEvents();
@@ -13708,6 +13762,8 @@ class ChromeController {
     if (!doc) {
       e.infoFilename.classList.add('hidden');
       e.infoText.textContent = 'No study open — start a new map or open a file';
+      e.infoText.classList.remove('is-editable', 'is-placeholder');
+      e.infoText.removeAttribute('title');
       document.title = APP_CONFIG.name;
       return;
     }
@@ -13717,7 +13773,13 @@ class ChromeController {
 
     e.infoFilename.textContent = stem;
     e.infoFilename.classList.remove('hidden');
-    e.infoText.textContent = doc.title ? `—  ${doc.title}` : '';
+    if (!this._editingSubtitle) {
+      const hasSub = Boolean(doc.title);
+      e.infoText.textContent = hasSub ? `—  ${doc.title}` : '—  Add subtitle…';
+      e.infoText.classList.add('is-editable');
+      e.infoText.classList.toggle('is-placeholder', !hasSub);
+      e.infoText.title = hasSub ? 'Click to edit subtitle' : 'Click to add a subtitle';
+    }
   }
 
   _syncDocChrome() {
@@ -13907,6 +13969,54 @@ class ChromeController {
     } else {
       this.store.setUI({ scoresOpen: !this.store.ui.scoresOpen });
     }
+  }
+
+  _bindInlineSubtitleEdit() {
+    this.els.infoText.addEventListener('click', () => {
+      if (!this.store.doc || this._editingSubtitle) return;
+      this._startInlineSubtitleEdit();
+    });
+  }
+
+  _startInlineSubtitleEdit() {
+    if (!this.store.doc || this._editingSubtitle) return;
+    this._editingSubtitle = true;
+
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 140;
+    inp.className = 'info-subtitle-input';
+    inp.placeholder = 'Add subtitle…';
+    inp.value = this.store.doc.title || '';
+    inp.setAttribute('aria-label', 'Graph subtitle');
+
+    this.els.infoText.replaceWith(inp);
+    inp.focus();
+    inp.select();
+
+    let done = false;
+    const finish = commit => {
+      if (done) return;
+      done = true;
+      this._editingSubtitle = false;
+      const typed = inp.value;
+      inp.replaceWith(this.els.infoText);
+      if (commit) this.store.setDocumentTitle(typed);
+      this._updateTopInfoText();
+    };
+
+    inp.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(true);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(false);
+      }
+    });
+    inp.addEventListener('blur', () => finish(true));
   }
 
   _openAbout() {

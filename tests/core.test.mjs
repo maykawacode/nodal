@@ -23,7 +23,7 @@ import {
   LABEL_ZOOM_CONFIG,
   computeLabelFontPx,
 } from '../src/visuals.js';
-import { parseMatrixText, serializeMatrixToCsv, serializeEdgeListToCsv, serializeItemsToCsv, isEdgeListGrid } from '../src/csv.js';
+import { parseMatrixText, cleanMatrixTitle, serializeMatrixToCsv, serializeEdgeListToCsv, serializeItemsToCsv, isEdgeListGrid } from '../src/csv.js';
 import { normalizeViewState, computeVisibleMask, buildInspectorModel, computeEdgeHistogram } from '../src/graph.js';
 import { serializeDocument, deserializeDocument } from '../src/project-codec.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
@@ -2643,4 +2643,38 @@ test('errant dropped files (images, zip, folders, oversized, binary txt, malform
   // Active document remained completely untouched
   assert.equal(store.fileName, 'Keep Me.nodal');
   assert.equal(store.doc.nodes.length, 2);
+});
+
+test('generic matrix corner words are ignored as subtitles while custom subtitles edit, undo, and round-trip cleanly', () => {
+  // 1. Generic corner headers collapse to empty subtitle; meaningful prompts survive
+  for (const word of ['Items', 'item', 'Name', 'From', 'Relationship', 'rel', 'Score', 'From/To']) {
+    assert.equal(cleanMatrixTitle(word), '', `"${word}" should not become a subtitle`);
+  }
+  assert.equal(cleanMatrixTitle('How ingredients pair'), 'How ingredients pair');
+
+  const genericCsv = 'Relationship,Alpha,Beta\nAlpha,1,0.5\nBeta,0.5,1';
+  const docGeneric = createDocumentFromMatrixText(genericCsv, 'Test.csv');
+  assert.equal(docGeneric.title, '');
+  assert.match(serializeMatrixToCsv(docGeneric.title, ['Alpha', 'Beta'], docGeneric.edges), /^,Alpha,Beta\n/);
+
+  // 2. setDocumentTitle updates subtitle, marks dirty, supports undo/redo, and persists in .nodal v2
+  const store = new WorkspaceStore(new VerletEngine());
+  store.loadDocument(docGeneric, 'Test.nodal', { warmStart: false, isDirty: false });
+  assert.equal(store.dirty, false);
+
+  assert.equal(store.setDocumentTitle('  Flavor   pairings  '), true);
+  assert.equal(store.doc.title, 'Flavor pairings');
+  assert.equal(store.dirty, true);
+
+  const savedJson = store.serializeCurrent();
+  const reopened = deserializeDocument(savedJson, 'Test.nodal');
+  assert.equal(reopened.title, 'Flavor pairings');
+
+  assert.equal(store.undo(), true);
+  assert.equal(store.doc.title, '');
+  assert.equal(store.dirty, false, 'undoing subtitle edit back to clean state clears dirty');
+
+  assert.equal(store.redo(), true);
+  assert.equal(store.doc.title, 'Flavor pairings');
+  assert.equal(store.dirty, true);
 });

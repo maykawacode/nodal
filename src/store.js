@@ -331,6 +331,17 @@ export class WorkspaceStore {
     return { applied: true, stillDirty: editedMidSave };
   }
 
+  setDocumentTitle(nextTitle) {
+    if (!this.doc) return false;
+    const cleaned = String(nextTitle ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    if (cleaned === (this.doc.title || '')) return false;
+    this.doc.title = cleaned;
+    this._recordHistory();
+    this._syncDirtyAgainstSaved();
+    this._emit('status', { action: 'title' });
+    return true;
+  }
+
   _editEdge(i, j, apply, key = null) {
     const edge = this.doc && getEdgePair(this.doc, i, j);
     if (!edge) return null;
