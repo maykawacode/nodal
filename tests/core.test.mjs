@@ -52,6 +52,7 @@ import {
   displayFileStem,
   isUntitledFileName,
   classifyLocalFileKind,
+  startDroppedFileHandleCapture,
 } from '../src/file-io.js';
 import {
   parseXlsxWorkbook,
@@ -882,7 +883,7 @@ test('file-io helpers sanitize filenames, classify formats, and enforce .nodal n
   assert.equal(classifyLocalFileKind('Table.csv'), 'matrix');
 });
 
-test('WorkspaceStore guards mid-save edits, document replacement, and side-effect-free filename retargeting', () => {
+test('WorkspaceStore guards mid-save edits and document replacement', () => {
   const physics = new VerletEngine();
   const store = new WorkspaceStore(physics);
   const blank = createBlankDocument('Test', ['A', 'B', 'C']);
@@ -926,15 +927,6 @@ test('WorkspaceStore guards mid-save edits, document replacement, and side-effec
   });
   assert.equal(staleRes.applied, false);
   assert.equal(store.fileName, 'Fresh.nodal');
-
-  // 5. retargetFileName updates active filename without marking dirty or pushing undo history
-  assert.equal(store.dirty, false);
-  assert.equal(store.history.canUndo(), false);
-  assert.equal(store.retargetFileName('Renamed.nodal'), true);
-  assert.equal(store.fileName, 'Renamed.nodal');
-  assert.equal(store.doc.sourceFileName, 'Renamed.nodal');
-  assert.equal(store.dirty, false);
-  assert.equal(store.history.canUndo(), false);
 });
 
 test('parses real Project Demo/Shop.xlsx cleanly and matches bundled Shop dataset', async (t) => {
@@ -2320,4 +2312,184 @@ test('semicolon CSVs, negative-score clamp notices, and PNG toBlob null errors a
   };
   t.after(() => { globalThis.document = origDoc; });
   await assert.rejects(() => exportPng({ width: 100, height: 100 }, 'test.nodal', false), /could not encode PNG/i);
+});
+
+test('Tier 1 desktop save: drop handles, external conflict checks, folder memory, and clean undo/redo', async t => {
+  // 1. Undo/redo & reversed view toggles clear dirty when returning to saved snapshot
+  const store = new WorkspaceStore(new VerletEngine());
+  const doc = createBlankDocument('Clean Test', ['Alpha', 'Beta', 'Gamma']);
+  store.loadDocument(doc, 'Clean.nodal', { warmStart: false, isDirty: false });
+  assert.equal(store.dirty, false);
+
+  store.renameItem(0, 'Alpha Prime', { commit: true });
+  assert.equal(store.dirty, true);
+  assert.equal(store.undo(), true);
+  assert.equal(store.dirty, false, 'undo back to loaded clean state clears dirty');
+  assert.equal(store.redo(), true);
+  assert.equal(store.dirty, true, 'redo back to edited state marks dirty again');
+
+  // View toggle + structural undo must stay dirty until view toggle is also reversed
+  const snap = store.captureSaveSnapshot('Clean.nodal');
+  store.markSaved('Clean.nodal', {
+    expectedGeneration: snap.generation,
+    expectedVersion: snap.editVersion,
+    savedCanonicalJson: snap.canonicalJson,
+  });
+  assert.equal(store.dirty, false);
+
+  store.setView({ twilight: true });
+  assert.equal(store.dirty, true);
+  store.setItemColor(1, '#E07A38');
+  store.undo();
+  assert.equal(store.dirty, true, 'stays dirty while twilight view toggle still differs from saved state');
+  store.setView({ twilight: false });
+  assert.equal(store.dirty, false, 'reversing view toggle back to saved state clears dirty');
+
+  // Undo before saved checkpoint -> dirty, redo back to saved checkpoint -> clean
+  store.undo();
+  assert.equal(store.dirty, true);
+  store.redo();
+  assert.equal(store.dirty, false);
+
+  // Unsaved CSV import stays dirty even after undo
+  const csvDoc = createDocumentFromMatrixText('item,A,B\nA,0,0.5\nB,0.5,0', 'raw.csv');
+  store.loadDocument(csvDoc, 'raw.csv', { warmStart: false, isDirty: true });
+  store.renameItem(0, 'A2', { commit: true });
+  store.undo();
+  assert.equal(store.dirty, true, 'unsaved import never clears dirty on undo');
+
+  // 2. Drop handles, folder memory (id/startIn), external modification & missing-file conflict checks
+  const writes = [];
+  const savePickerCalls = [];
+  const openPickerCalls = [];
+  const confirmCalls = [];
+  const handleEvents = [];
+
+  const makeMockHandle = (name, initialJson, initialMeta = { lastModified: 1000, size: 200 }) => {
+    const state = { content: initialJson, lastModified: initialMeta.lastModified, size: initialMeta.size, missing: false };
+    const h = {
+      kind: 'file',
+      name,
+      state,
+      getFile: async () => {
+        if (state.missing) {
+          const err = new Error('Not found');
+          err.name = 'NotFoundError';
+          throw err;
+        }
+        return {
+          name,
+          lastModified: state.lastModified,
+          size: state.size,
+          text: async () => state.content,
+        };
+      },
+      createWritable: async () => ({
+        write: async text => {
+          state.content = text;
+          writes.push([name, JSON.parse(text).meta?.title]);
+        },
+        close: async () => {
+          state.lastModified += 100;
+          state.size = state.content.length;
+        },
+      }),
+    };
+    return h;
+  };
+
+  const droppedHandle = makeMockHandle('Dropped.nodal', serializeDocument(createBlankDocument('Dropped Study')));
+  const saveAsHandle = makeMockHandle('Copy.nodal', serializeDocument(createBlankDocument('Copy')));
+  const csvHandle = makeMockHandle('Table.csv', 'item,A,B\nA,0,0.5\nB,0.5,0');
+
+  let confirmReply = 'ok';
+  globalThis.window = {
+    isSecureContext: true,
+    showOpenFilePicker: async opts => {
+      openPickerCalls.push(opts);
+      return [droppedHandle];
+    },
+    showSaveFilePicker: async opts => {
+      savePickerCalls.push(opts);
+      return saveAsHandle;
+    },
+  };
+  globalThis.window.self = globalThis.window;
+  globalThis.window.top = globalThis.window;
+  t.after(() => { delete globalThis.window; });
+
+  // startDroppedFileHandleCapture grabs file handles synchronously and ignores directories
+  const dirCap = await startDroppedFileHandleCapture({
+    items: [{ kind: 'file', getAsFileSystemHandle: async () => ({ kind: 'directory', name: 'Folder' }) }],
+  });
+  assert.equal(dirCap, null);
+  const fileCap = await startDroppedFileHandleCapture({
+    items: [{ kind: 'file', getAsFileSystemHandle: async () => droppedHandle }],
+  });
+  assert.equal(fileCap, droppedHandle);
+
+  const s2 = new WorkspaceStore(new VerletEngine());
+  const session = new SessionController(
+    s2,
+    {
+      openConfirm: async opts => {
+        confirmCalls.push(opts.title);
+        return confirmReply;
+      },
+    },
+    { onHandleChange: linked => handleEvents.push(linked) }
+  );
+
+  // Drop a .nodal file WITH handle -> binds in-place link so Save overwrites directly
+  await session.handleDroppedFile(await droppedHandle.getFile(), droppedHandle);
+  assert.equal(session.hasLinkedFile(), true);
+  assert.equal(await session.handleSave(), true);
+  assert.equal(savePickerCalls.length, 0);
+  assert.deepEqual(writes, [['Dropped.nodal', 'Dropped Study']]);
+
+  // Save As passes picker id and startIn pointing to active file handle
+  assert.equal(await session.handleSave({ forceSaveAs: true }), true);
+  assert.equal(savePickerCalls.length, 1);
+  assert.equal(savePickerCalls[0].id, 'nodal-project');
+  assert.equal(savePickerCalls[0].startIn, droppedHandle);
+
+  // Re-open Dropped.nodal via Open picker -> passes id: 'nodal-project'
+  await session.handleOpenFile();
+  assert.equal(openPickerCalls[0].id, 'nodal-project');
+  assert.equal(session.hasLinkedFile(), true);
+
+  // External modification detected -> Cancel aborts without writing
+  s2.renameItem(0, 'Edited', { commit: true });
+  droppedHandle.state.lastModified += 5000;
+  confirmReply = 'cancel';
+  const writesBeforeConflict = writes.length;
+  assert.equal(await session.handleSave(), false);
+  assert.equal(confirmCalls.at(-1), 'File changed on disk');
+  assert.equal(writes.length, writesBeforeConflict);
+  assert.equal(s2.dirty, true);
+
+  // External modification -> Overwrite ('alt') writes and refreshes tracked metadata so next save has no false conflict
+  confirmReply = 'alt';
+  assert.equal(await session.handleSave(), true);
+  assert.equal(writes.length, writesBeforeConflict + 1);
+  assert.equal(s2.dirty, false);
+
+  const confirmsBeforeCleanSave = confirmCalls.length;
+  assert.equal(await session.handleSave(), true);
+  assert.equal(confirmCalls.length, confirmsBeforeCleanSave, 'refreshed metadata prevents false conflict on next save');
+
+  // Moved/deleted file (NotFoundError) -> prompts and routes to Save As without stale startIn
+  droppedHandle.state.missing = true;
+  confirmReply = 'ok';
+  const savePickersBeforeMissing = savePickerCalls.length;
+  assert.equal(await session.handleSave(), true);
+  assert.equal(confirmCalls.at(-1), 'File moved or deleted');
+  assert.equal(savePickerCalls.length, savePickersBeforeMissing + 1);
+  assert.equal(savePickerCalls.at(-1).startIn, undefined);
+
+  // Dropping a CSV with a handle detaches the linked project handle and notifies chrome
+  assert.equal(session.hasLinkedFile(), true);
+  await session.handleDroppedFile(await csvHandle.getFile(), csvHandle);
+  assert.equal(session.hasLinkedFile(), false);
+  assert.ok(handleEvents.includes(true) && handleEvents.includes(false));
 });

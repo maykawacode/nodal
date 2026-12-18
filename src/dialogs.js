@@ -15,16 +15,6 @@ const NAME_DIALOG_COPY = {
     message: 'Enter a new file name. Your browser will save a copy to your Downloads folder.',
     okLabel: 'Save As',
   },
-  'rename-in-place': {
-    title: 'Rename file',
-    message: 'Choose a new name — your system Save dialog will open to save the renamed file.',
-    okLabel: 'Continue',
-  },
-  'rename-download': {
-    title: 'Rename file',
-    message: 'Sets the file name used when saving this network.',
-    okLabel: 'Rename',
-  },
 };
 
 export class StudioDialogs {

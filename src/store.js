@@ -41,6 +41,7 @@ export class WorkspaceStore {
     this._preview = null;
     this.fileName = '';
     this.dirty = false;
+    this._savedSnapshot = null;
     this.query = '';
     this.docGeneration = 0;
     this.editVersion = 0;
@@ -160,11 +161,16 @@ export class WorkspaceStore {
     }
   }
 
+  _canonicalSnapshot() {
+    if (!this.doc) return null;
+    this.physics.syncToNodes(this.doc.nodes);
+    return serializeDocument(this.doc, { pretty: false, includeTimestamp: false });
+  }
+
   _recordHistory(coalesceKey = null) {
     if (!this.doc) return;
-    this.physics.syncToNodes(this.doc.nodes);
     const entry = {
-      json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
+      json: this._canonicalSnapshot(),
       settled: this.physics.isSleeping(),
     };
     this.history.push(entry, { coalesceKey });
@@ -181,6 +187,26 @@ export class WorkspaceStore {
   }
 
   /**
+   * Reconcile dirty state against the last clean/saved snapshot.
+   * Allows Undo/Redo or reversed view toggles to clear `unsaved` when returning
+   * to the exact saved state, while staying dirty for unsaved imports or unlinked renames.
+   */
+  _syncDirtyAgainstSaved() {
+    if (!this.doc) return;
+    if (this._savedSnapshot === null) {
+      this._markDirty();
+      return;
+    }
+    const nextDirty = this._canonicalSnapshot() !== this._savedSnapshot;
+    const changed = this.dirty !== nextDirty;
+    this.dirty = nextDirty;
+    this.editVersion++;
+    if (changed) {
+      this._emit('status');
+    }
+  }
+
+  /**
    * Called when physics transitions from awake -> sleeping so the tip history entry
    * captures the final settled coordinates without creating a new undo step.
    */
@@ -189,11 +215,11 @@ export class WorkspaceStore {
     const cur = this.history.current();
     const atTip = this.history.cursor === this.history.entries.length - 1;
     if (cur && atTip && !cur.settled) {
-      this.physics.syncToNodes(this.doc.nodes);
-      this.history.updateCurrent({
-        json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
-        settled: true,
-      });
+      const json = this._canonicalSnapshot();
+      this.history.updateCurrent({ json, settled: true });
+      if (!this.dirty && this._savedSnapshot !== null) {
+        this._savedSnapshot = json;
+      }
     }
   }
 
@@ -231,7 +257,7 @@ export class WorkspaceStore {
    * - Saved layouts (hadPositions && !warmStart) load with initialAlpha = 0 so they never drift.
    * - Fresh imports (!hadPositions && warmStart) pre-settle, recenter, and call fitFn.
    */
-  loadDocument(nextDoc, fileName, { warmStart = true, isDirty = false, fitFn = null } = {}) {
+  loadDocument(nextDoc, fileName, { warmStart = true, isDirty = false, fitFn = null, restoring = false } = {}) {
     this.docGeneration++;
     this.editVersion++;
     this.doc = nextDoc;
@@ -259,12 +285,13 @@ export class WorkspaceStore {
 
     this.dirty = Boolean(isDirty);
     this._recomputeDerived({ pruneRuntime: false });
-    this.physics.syncToNodes(this.doc.nodes);
+    const initialJson = this._canonicalSnapshot();
+    this._savedSnapshot = this.dirty ? null : initialJson;
     this.history.reset({
-      json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
+      json: initialJson,
       settled: this.physics.isSleeping(),
     });
-    this._emit('load', { autoFit: !hadPositions && warmStart });
+    this._emit('load', { autoFit: !hadPositions && warmStart, restoring: Boolean(restoring) });
   }
 
   /**
@@ -274,8 +301,10 @@ export class WorkspaceStore {
   captureSaveSnapshot(overrideFileName = null) {
     if (!this.doc) return null;
     const json = this.serializeCurrent();
+    const canonicalJson = serializeDocument(this.doc, { pretty: false, includeTimestamp: false });
     return {
       json,
+      canonicalJson,
       generation: this.docGeneration,
       editVersion: this.editVersion,
       fileName: overrideFileName || this.fileName,
@@ -286,7 +315,7 @@ export class WorkspaceStore {
    * Commit a completed save. Guards against document replacement (generation mismatch)
    * and mid-save edits (editVersion mismatch, keeping dirty=true honestly).
    */
-  markSaved(newFileName = null, { expectedGeneration = null, expectedVersion = null } = {}) {
+  markSaved(newFileName = null, { expectedGeneration = null, expectedVersion = null, savedCanonicalJson = null } = {}) {
     if (!this.doc) return { applied: false, stillDirty: false };
     if (expectedGeneration !== null && expectedGeneration !== this.docGeneration) {
       return { applied: false, stillDirty: this.dirty };
@@ -296,22 +325,10 @@ export class WorkspaceStore {
       this.doc.sourceFileName = newFileName;
     }
     const editedMidSave = expectedVersion !== null && expectedVersion !== this.editVersion;
+    this._savedSnapshot = savedCanonicalJson ?? (editedMidSave ? null : this._canonicalSnapshot());
     this.dirty = editedMidSave;
     this._emit('status');
     return { applied: true, stillDirty: editedMidSave };
-  }
-
-  /**
-   * Update the active file name without marking the document unsaved or adding
-   * an undo step (matches Chora's documentName.retarget semantics).
-   */
-  retargetFileName(newFileName) {
-    if (!this.doc || !newFileName) return false;
-    if (this.fileName === newFileName && this.doc.sourceFileName === newFileName) return false;
-    this.fileName = newFileName;
-    this.doc.sourceFileName = newFileName;
-    this._emit('status');
-    return true;
   }
 
   _editEdge(i, j, apply, key = null) {
@@ -595,7 +612,7 @@ export class WorkspaceStore {
     const filterChanged = !pureCanvas && Object.keys(this.doc.view.filters).some(k => this.doc.view.filters[k] !== prev.filters[k]);
     const changed = filterChanged || Object.keys(this.doc.view).some(k => k !== 'filters' && this.doc.view[k] !== prev[k]);
     if (!changed) return;
-    if (markDirty) this._markDirty();
+    if (markDirty) this._syncDirtyAgainstSaved();
     this._emit('view', { ...patch, pureCanvas });
   }
 
@@ -638,7 +655,7 @@ export class WorkspaceStore {
       return;
     }
     this._recomputeDerived({ pruneRuntime: false });
-    if (markDirty) this._markDirty();
+    if (markDirty) this._syncDirtyAgainstSaved();
     this._emit('view', { edgeLower: this.doc.view.edgeLower, edgeUpper: this.doc.view.edgeUpper });
   }
 
@@ -709,7 +726,7 @@ export class WorkspaceStore {
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha });
     this._syncPhysicsLocks();
     this._recomputeDerived();
-    this._markDirty();
+    this._syncDirtyAgainstSaved();
     this._emit('structure', { action: direction });
     return true;
   }

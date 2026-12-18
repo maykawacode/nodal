@@ -15,29 +15,25 @@
     <div class="top-info">
       <span class="app-brand">NODAL</span>
       <span class="sep"></span>
-      <span id="info-filename" class="info-filename hidden" title="Double-click to rename"></span>
+      <span id="info-filename" class="info-filename hidden"></span>
       <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
       <span id="dirty-dot" class="dirty-flag hidden" title="Unsaved changes">unsaved</span>
     </div>
 
     <div class="top-actions">
       <div class="dropdown">
-        <button id="btn-file" class="btn" aria-haspopup="menu" aria-expanded="false" title="New, Open, Save, Save As, Rename">File ▾</button>
+        <button id="btn-file" class="btn" aria-haspopup="menu" aria-expanded="false" title="New, Open, Save, Save As">File ▾</button>
         <div id="file-menu" class="dropdown-menu surface-card hidden" role="menu" aria-label="File">
           <button id="file-new" role="menuitem"><span>New</span></button>
           <button id="file-open" role="menuitem"><span>Open…</span><span class="menu-key" data-key="O">⌘O</span></button>
           <div class="menu-sep" role="separator"></div>
           <button id="file-save" role="menuitem" disabled><span id="file-save-label">Save</span><span class="menu-key" data-key="S">⌘S</span></button>
           <button id="file-save-as" role="menuitem" disabled><span>Save As…</span><span class="menu-key" data-key="Shift+S">⌘⇧S</span></button>
-          <button id="file-rename" role="menuitem" disabled><span>Rename…</span></button>
-          <button id="file-download-copy" role="menuitem" disabled><span>Download a Copy</span></button>
           <div class="menu-sep" role="separator"></div>
           <div id="file-examples-sub" class="menu-sub">
             <button id="file-examples" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span>Example files</span><span class="menu-key">◂</span></button>
             <div id="file-examples-menu" class="dropdown-menu surface-card menu-sub-panel hidden" role="menu" aria-label="Example files">
               <button id="file-ex-kitchen-dir" role="menuitem"><span>Kitchen Staples (Directed)</span><span class="menu-key">30</span></button>
-              <button id="file-ex-directed" role="menuitem"><span>Product Studio</span><span class="menu-key">12</span></button>
-              <button id="file-ex-starter" role="menuitem"><span>Kitchen Staples</span><span class="menu-key">30</span></button>
               <button id="file-ex-sample" role="menuitem"><span>Shop</span><span class="menu-key">32</span></button>
             </div>
           </div>
@@ -53,8 +49,6 @@
           <button id="exp-svg" role="menuitem"><span>Export SVG (Vector)</span></button>
           <button id="exp-png" role="menuitem"><span>Export PNG Image</span></button>
           <button id="exp-pdf" role="menuitem"><span>Print / Save PDF</span></button>
-          <div class="menu-sep" role="separator"></div>
-          <button id="exp-template" role="menuitem"><span>Blank CSV Template</span></button>
         </div>
       </div>
       <span class="sep"></span>
@@ -226,7 +220,6 @@
       </div>
       <div class="welcome-links">
         <button id="btn-load-starter" class="btn-link" type="button">Try Kitchen Staples (30)</button>
-        <button id="btn-welcome-template" class="btn-link" type="button">Blank CSV Template</button>
       </div>
       <p class="welcome-hint">Drop .nodal, .xlsx, .csv, or .tsv · Paste from spreadsheet<br />Runs 100% locally — your data stays on your device</p>
     </div>

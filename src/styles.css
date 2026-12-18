@@ -258,31 +258,10 @@ button, input, select, textarea {
 .info-filename {
   font-weight: 600;
   color: var(--fg);
-  cursor: text;
-  padding: 1px 4px;
-  margin-left: -4px;
-  border-radius: 3px;
   flex-shrink: 0;
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.info-filename:hover { background: var(--hover); }
-
-.info-filename-input {
-  width: 190px;
-  max-width: 260px;
-  height: 22px;
-  padding: 0 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--bg-input);
-  color: var(--fg);
-  font: inherit;
-  font-weight: 600;
-  outline: none;
-  user-select: text;
-  flex-shrink: 0;
 }
 
 .info-text {

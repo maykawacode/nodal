@@ -266,31 +266,10 @@ button, input, select, textarea {
 .info-filename {
   font-weight: 600;
   color: var(--fg);
-  cursor: text;
-  padding: 1px 4px;
-  margin-left: -4px;
-  border-radius: 3px;
   flex-shrink: 0;
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.info-filename:hover { background: var(--hover); }
-
-.info-filename-input {
-  width: 190px;
-  max-width: 260px;
-  height: 22px;
-  padding: 0 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--bg-input);
-  color: var(--fg);
-  font: inherit;
-  font-weight: 600;
-  outline: none;
-  user-select: text;
-  flex-shrink: 0;
 }
 
 .info-text {
@@ -1589,29 +1568,25 @@ body.is-resizing-drawer * {
     <div class="top-info">
       <span class="app-brand">NODAL</span>
       <span class="sep"></span>
-      <span id="info-filename" class="info-filename hidden" title="Double-click to rename"></span>
+      <span id="info-filename" class="info-filename hidden"></span>
       <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
       <span id="dirty-dot" class="dirty-flag hidden" title="Unsaved changes">unsaved</span>
     </div>
 
     <div class="top-actions">
       <div class="dropdown">
-        <button id="btn-file" class="btn" aria-haspopup="menu" aria-expanded="false" title="New, Open, Save, Save As, Rename">File ▾</button>
+        <button id="btn-file" class="btn" aria-haspopup="menu" aria-expanded="false" title="New, Open, Save, Save As">File ▾</button>
         <div id="file-menu" class="dropdown-menu surface-card hidden" role="menu" aria-label="File">
           <button id="file-new" role="menuitem"><span>New</span></button>
           <button id="file-open" role="menuitem"><span>Open…</span><span class="menu-key" data-key="O">⌘O</span></button>
           <div class="menu-sep" role="separator"></div>
           <button id="file-save" role="menuitem" disabled><span id="file-save-label">Save</span><span class="menu-key" data-key="S">⌘S</span></button>
           <button id="file-save-as" role="menuitem" disabled><span>Save As…</span><span class="menu-key" data-key="Shift+S">⌘⇧S</span></button>
-          <button id="file-rename" role="menuitem" disabled><span>Rename…</span></button>
-          <button id="file-download-copy" role="menuitem" disabled><span>Download a Copy</span></button>
           <div class="menu-sep" role="separator"></div>
           <div id="file-examples-sub" class="menu-sub">
             <button id="file-examples" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span>Example files</span><span class="menu-key">◂</span></button>
             <div id="file-examples-menu" class="dropdown-menu surface-card menu-sub-panel hidden" role="menu" aria-label="Example files">
               <button id="file-ex-kitchen-dir" role="menuitem"><span>Kitchen Staples (Directed)</span><span class="menu-key">30</span></button>
-              <button id="file-ex-directed" role="menuitem"><span>Product Studio</span><span class="menu-key">12</span></button>
-              <button id="file-ex-starter" role="menuitem"><span>Kitchen Staples</span><span class="menu-key">30</span></button>
               <button id="file-ex-sample" role="menuitem"><span>Shop</span><span class="menu-key">32</span></button>
             </div>
           </div>
@@ -1627,8 +1602,6 @@ body.is-resizing-drawer * {
           <button id="exp-svg" role="menuitem"><span>Export SVG (Vector)</span></button>
           <button id="exp-png" role="menuitem"><span>Export PNG Image</span></button>
           <button id="exp-pdf" role="menuitem"><span>Print / Save PDF</span></button>
-          <div class="menu-sep" role="separator"></div>
-          <button id="exp-template" role="menuitem"><span>Blank CSV Template</span></button>
         </div>
       </div>
       <span class="sep"></span>
@@ -1800,7 +1773,6 @@ body.is-resizing-drawer * {
       </div>
       <div class="welcome-links">
         <button id="btn-load-starter" class="btn-link" type="button">Try Kitchen Staples (30)</button>
-        <button id="btn-welcome-template" class="btn-link" type="button">Blank CSV Template</button>
       </div>
       <p class="welcome-hint">Drop .nodal, .xlsx, .csv, or .tsv · Paste from spreadsheet<br />Runs 100% locally — your data stays on your device</p>
     </div>
@@ -6790,6 +6762,7 @@ class WorkspaceStore {
     this._preview = null;
     this.fileName = '';
     this.dirty = false;
+    this._savedSnapshot = null;
     this.query = '';
     this.docGeneration = 0;
     this.editVersion = 0;
@@ -6909,11 +6882,16 @@ class WorkspaceStore {
     }
   }
 
+  _canonicalSnapshot() {
+    if (!this.doc) return null;
+    this.physics.syncToNodes(this.doc.nodes);
+    return serializeDocument(this.doc, { pretty: false, includeTimestamp: false });
+  }
+
   _recordHistory(coalesceKey = null) {
     if (!this.doc) return;
-    this.physics.syncToNodes(this.doc.nodes);
     const entry = {
-      json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
+      json: this._canonicalSnapshot(),
       settled: this.physics.isSleeping(),
     };
     this.history.push(entry, { coalesceKey });
@@ -6930,6 +6908,26 @@ class WorkspaceStore {
   }
 
   /**
+   * Reconcile dirty state against the last clean/saved snapshot.
+   * Allows Undo/Redo or reversed view toggles to clear `unsaved` when returning
+   * to the exact saved state, while staying dirty for unsaved imports or unlinked renames.
+   */
+  _syncDirtyAgainstSaved() {
+    if (!this.doc) return;
+    if (this._savedSnapshot === null) {
+      this._markDirty();
+      return;
+    }
+    const nextDirty = this._canonicalSnapshot() !== this._savedSnapshot;
+    const changed = this.dirty !== nextDirty;
+    this.dirty = nextDirty;
+    this.editVersion++;
+    if (changed) {
+      this._emit('status');
+    }
+  }
+
+  /**
    * Called when physics transitions from awake -> sleeping so the tip history entry
    * captures the final settled coordinates without creating a new undo step.
    */
@@ -6938,11 +6936,11 @@ class WorkspaceStore {
     const cur = this.history.current();
     const atTip = this.history.cursor === this.history.entries.length - 1;
     if (cur && atTip && !cur.settled) {
-      this.physics.syncToNodes(this.doc.nodes);
-      this.history.updateCurrent({
-        json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
-        settled: true,
-      });
+      const json = this._canonicalSnapshot();
+      this.history.updateCurrent({ json, settled: true });
+      if (!this.dirty && this._savedSnapshot !== null) {
+        this._savedSnapshot = json;
+      }
     }
   }
 
@@ -6980,7 +6978,7 @@ class WorkspaceStore {
    * - Saved layouts (hadPositions && !warmStart) load with initialAlpha = 0 so they never drift.
    * - Fresh imports (!hadPositions && warmStart) pre-settle, recenter, and call fitFn.
    */
-  loadDocument(nextDoc, fileName, { warmStart = true, isDirty = false, fitFn = null } = {}) {
+  loadDocument(nextDoc, fileName, { warmStart = true, isDirty = false, fitFn = null, restoring = false } = {}) {
     this.docGeneration++;
     this.editVersion++;
     this.doc = nextDoc;
@@ -7008,12 +7006,13 @@ class WorkspaceStore {
 
     this.dirty = Boolean(isDirty);
     this._recomputeDerived({ pruneRuntime: false });
-    this.physics.syncToNodes(this.doc.nodes);
+    const initialJson = this._canonicalSnapshot();
+    this._savedSnapshot = this.dirty ? null : initialJson;
     this.history.reset({
-      json: serializeDocument(this.doc, { pretty: false, includeTimestamp: false }),
+      json: initialJson,
       settled: this.physics.isSleeping(),
     });
-    this._emit('load', { autoFit: !hadPositions && warmStart });
+    this._emit('load', { autoFit: !hadPositions && warmStart, restoring: Boolean(restoring) });
   }
 
   /**
@@ -7023,8 +7022,10 @@ class WorkspaceStore {
   captureSaveSnapshot(overrideFileName = null) {
     if (!this.doc) return null;
     const json = this.serializeCurrent();
+    const canonicalJson = serializeDocument(this.doc, { pretty: false, includeTimestamp: false });
     return {
       json,
+      canonicalJson,
       generation: this.docGeneration,
       editVersion: this.editVersion,
       fileName: overrideFileName || this.fileName,
@@ -7035,7 +7036,7 @@ class WorkspaceStore {
    * Commit a completed save. Guards against document replacement (generation mismatch)
    * and mid-save edits (editVersion mismatch, keeping dirty=true honestly).
    */
-  markSaved(newFileName = null, { expectedGeneration = null, expectedVersion = null } = {}) {
+  markSaved(newFileName = null, { expectedGeneration = null, expectedVersion = null, savedCanonicalJson = null } = {}) {
     if (!this.doc) return { applied: false, stillDirty: false };
     if (expectedGeneration !== null && expectedGeneration !== this.docGeneration) {
       return { applied: false, stillDirty: this.dirty };
@@ -7045,22 +7046,10 @@ class WorkspaceStore {
       this.doc.sourceFileName = newFileName;
     }
     const editedMidSave = expectedVersion !== null && expectedVersion !== this.editVersion;
+    this._savedSnapshot = savedCanonicalJson ?? (editedMidSave ? null : this._canonicalSnapshot());
     this.dirty = editedMidSave;
     this._emit('status');
     return { applied: true, stillDirty: editedMidSave };
-  }
-
-  /**
-   * Update the active file name without marking the document unsaved or adding
-   * an undo step (matches Chora's documentName.retarget semantics).
-   */
-  retargetFileName(newFileName) {
-    if (!this.doc || !newFileName) return false;
-    if (this.fileName === newFileName && this.doc.sourceFileName === newFileName) return false;
-    this.fileName = newFileName;
-    this.doc.sourceFileName = newFileName;
-    this._emit('status');
-    return true;
   }
 
   _editEdge(i, j, apply, key = null) {
@@ -7344,7 +7333,7 @@ class WorkspaceStore {
     const filterChanged = !pureCanvas && Object.keys(this.doc.view.filters).some(k => this.doc.view.filters[k] !== prev.filters[k]);
     const changed = filterChanged || Object.keys(this.doc.view).some(k => k !== 'filters' && this.doc.view[k] !== prev[k]);
     if (!changed) return;
-    if (markDirty) this._markDirty();
+    if (markDirty) this._syncDirtyAgainstSaved();
     this._emit('view', { ...patch, pureCanvas });
   }
 
@@ -7387,7 +7376,7 @@ class WorkspaceStore {
       return;
     }
     this._recomputeDerived({ pruneRuntime: false });
-    if (markDirty) this._markDirty();
+    if (markDirty) this._syncDirtyAgainstSaved();
     this._emit('view', { edgeLower: this.doc.view.edgeLower, edgeUpper: this.doc.view.edgeUpper });
   }
 
@@ -7458,7 +7447,7 @@ class WorkspaceStore {
     this.physics.load(this.doc.nodes, this.doc.edges, { initialAlpha });
     this._syncPhysicsLocks();
     this._recomputeDerived();
-    this._markDirty();
+    this._syncDirtyAgainstSaved();
     this._emit('structure', { action: direction });
     return true;
   }
@@ -7475,7 +7464,8 @@ class WorkspaceStore {
 }
 
 // === file-io.js ===
-// Chora-inspired honest local-file I/O + 12-hour sessionStorage reload recovery.
+// Chora-inspired honest local-file I/O, per-tab IndexedDB handle persistence
+// across reloads, external-edit conflict checks, and 12-hour sessionStorage recovery.
 //
 // Architectural choices:
 // - Feature-detect File System Access API (never sniff browser names) AND require
@@ -7483,17 +7473,22 @@ class WorkspaceStore {
 // - Separate pure filename sanitization/detection from browser I/O so naming rules
 //   are unit-testable headlessly in Node.
 // - Never silently swallow picker or permission errors into a surprise download:
-//   surface clear, actionable errors pointing to File > Download a Copy.
-// - Keep file handles memory-only; never serialize handles to storage.
+//   surface clear, actionable errors pointing to File > Save As… or Export.
+// - Persist FileSystemFileHandles only in IndexedDB keyed by a per-tab sessionStorage ID
+//   so reloads preserve in-place saving without cross-contaminating other open tabs.
 
 const RECOVERY_KEY = `${APP_CONFIG.storageKeyPrefix}:recovery:v1`;
+const TAB_ID_KEY = `${APP_CONFIG.storageKeyPrefix}:tabId:v1`;
+const HANDLE_DB_NAME = `${APP_CONFIG.storageKeyPrefix}:handles:v1`;
+const HANDLE_STORE = 'tabHandles';
+const PROJECT_PICKER_ID = 'nodal-project';
 const RECOVERY_TTL_MS = 12 * 60 * 60 * 1000;
 const KNOWN_FILE_EXT_RE = /\.(nodal\.json|netexp\.json|nodal|json|csv|tsv|xlsx|xls|txt)$/i;
 // Control characters and OS-reserved path characters are intentionally stripped.
 // eslint-disable-next-line no-control-regex
 const UNSAFE_FILENAME_RE = /[/\\:*?"<>|\u0000-\u001f]/g;
 const MAX_FILENAME_STEM = 120;
-const COPY_HINT = 'Use File › Download a Copy to keep your work.';
+const COPY_HINT = 'Try File › Save As… or Export to keep your work.';
 
 // --- Pure Filename Helpers (Zero DOM, Unit-Testable) ---
 
@@ -7577,17 +7572,46 @@ function formatPickerError(err, action) {
   return new Error(`${err instanceof Error ? err.message : String(err)} ${COPY_HINT}`);
 }
 
+function extractFileMeta(file) {
+  return {
+    lastModified: Number.isFinite(file?.lastModified) ? file.lastModified : null,
+    size: Number.isFinite(file?.size) ? file.size : null,
+  };
+}
+
 async function readPickedFilePayload(file) {
   const kind = classifyLocalFileKind(file.name);
+  const meta = extractFileMeta(file);
   if (kind === 'xlsx') {
     const buffer = await file.arrayBuffer();
-    return { name: file.name, kind, buffer };
+    return { name: file.name, kind, buffer, ...meta };
   }
   if (kind === 'xls') {
-    return { name: file.name, kind };
+    return { name: file.name, kind, ...meta };
   }
   const text = await file.text();
-  return { name: file.name, kind, text };
+  return { name: file.name, kind, text, ...meta };
+}
+
+/**
+ * Synchronously initiate handle extraction from a drop event's DataTransfer.
+ * MUST be called in the same tick as the drop event before any await, because
+ * browsers clear DataTransferItemList once the event handler yields.
+ */
+function startDroppedFileHandleCapture(dataTransfer) {
+  if (!detectInPlaceSaving() || !dataTransfer?.items?.length) return null;
+  for (const item of dataTransfer.items) {
+    if (item.kind === 'file' && typeof item.getAsFileSystemHandle === 'function') {
+      try {
+        return Promise.resolve(item.getAsFileSystemHandle())
+          .then(handle => (handle && handle.kind === 'file' ? handle : null))
+          .catch(() => null);
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -7601,6 +7625,7 @@ async function openLocalFile() {
     let handle;
     try {
       [handle] = await window.showOpenFilePicker({
+        id: PROJECT_PICKER_ID,
         multiple: false,
         types: [
           {
@@ -7659,53 +7684,146 @@ function downloadBlob(filename, content, mimeType = 'application/octet-stream') 
 
 /**
  * Open the native OS Save File dialog (secure contexts with File System Access API).
- * Returns the chosen writable handle, or null if the user cancelled.
+ * Remembers the user's project folder via `id` and, for Save As, opens in `startInHandle`'s
+ * directory when available. Returns the chosen writable handle, or null if cancelled.
  */
-async function chooseSaveTarget(suggestedName) {
+async function chooseSaveTarget(suggestedName, startInHandle = null) {
+  const baseOpts = {
+    id: PROJECT_PICKER_ID,
+    suggestedName,
+    types: [
+      {
+        description: APP_CONFIG.fileDescription,
+        accept: { 'application/json': [APP_CONFIG.fileExtension] },
+      },
+    ],
+  };
   try {
-    return await window.showSaveFilePicker({
-      suggestedName,
-      types: [
-        {
-          description: APP_CONFIG.fileDescription,
-          accept: { 'application/json': [APP_CONFIG.fileExtension] },
-        },
-      ],
-    });
+    return await window.showSaveFilePicker(
+      startInHandle ? { ...baseOpts, startIn: startInHandle } : baseOpts
+    );
   } catch (err) {
     if (isAbortError(err)) return null;
+    if (startInHandle) {
+      // Stale/deleted startIn handles can fail in some Chromium versions; retry with folder ID only.
+      try {
+        return await window.showSaveFilePicker(baseOpts);
+      } catch (retryErr) {
+        if (isAbortError(retryErr)) return null;
+        throw formatPickerError(retryErr, 'choose where to save');
+      }
+    }
     throw formatPickerError(err, 'choose where to save');
   }
+}
+
+async function ensureWritePermission(handle) {
+  if (handle.queryPermission && (await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+    if ((await handle.requestPermission?.({ mode: 'readwrite' })) !== 'granted') {
+      throw new DOMException('Permission to save this file was not granted.', 'NotAllowedError');
+    }
+  }
+}
+
+function formatWriteError(err, handleName) {
+  const denied = err instanceof DOMException && err.name === 'NotAllowedError';
+  return new Error(
+    denied
+      ? `${APP_CONFIG.name} was not given permission to save ${handleName}. ${COPY_HINT}`
+      : `${err instanceof Error ? err.message : String(err)} ${COPY_HINT}`
+  );
+}
+
+/**
+ * Inspect whether an existing linked file was moved/deleted or modified externally on disk
+ * since Nodal last opened or saved it.
+ */
+async function inspectHandleConflict(handle, expectedMeta) {
+  if (typeof handle?.getFile !== 'function') return { kind: 'ok' };
+  let diskFile;
+  try {
+    diskFile = await handle.getFile();
+  } catch (err) {
+    if (err?.name === 'NotFoundError') return { kind: 'missing' };
+    throw err;
+  }
+  if (!expectedMeta || (expectedMeta.lastModified === null && expectedMeta.size === null)) {
+    return { kind: 'ok' };
+  }
+  const disk = extractFileMeta(diskFile);
+  const modifiedTimeChanged =
+    expectedMeta.lastModified !== null &&
+    disk.lastModified !== null &&
+    disk.lastModified !== expectedMeta.lastModified;
+  const sizeChanged =
+    expectedMeta.size !== null &&
+    disk.size !== null &&
+    disk.size !== expectedMeta.size;
+  if (modifiedTimeChanged || sizeChanged) {
+    return { kind: 'modified', diskLastModified: disk.lastModified };
+  }
+  return { kind: 'ok' };
+}
+
+async function readHandleMetaBestEffort(handle) {
+  try {
+    if (typeof handle?.getFile === 'function') {
+      return extractFileMeta(await handle.getFile());
+    }
+  } catch {
+    // Some minimal test stubs or restricted handles omit post-write getFile()
+  }
+  return { lastModified: null, size: null };
 }
 
 /**
  * Write UTF-8 text to a writable file handle and resolve ONLY after writable.close()
  * commits the data to disk. Any failure rejects so the caller never marks the doc saved.
  */
-async function writeToHandle(handle, jsonText) {
+async function writeToHandle(handle, jsonText, { permissionChecked = false } = {}) {
   try {
-    if (handle.queryPermission && (await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
-      if ((await handle.requestPermission?.({ mode: 'readwrite' })) !== 'granted') {
-        throw new DOMException('Permission to save this file was not granted.', 'NotAllowedError');
-      }
-    }
+    if (!permissionChecked) await ensureWritePermission(handle);
     const writable = await handle.createWritable();
     await writable.write(jsonText);
     await writable.close();
   } catch (err) {
     if (isAbortError(err)) throw err;
-    const denied = err instanceof DOMException && err.name === 'NotAllowedError';
-    throw new Error(
-      denied
-        ? `${APP_CONFIG.name} was not given permission to save ${handle.name}. ${COPY_HINT}`
-        : `${err instanceof Error ? err.message : String(err)} ${COPY_HINT}`
-    );
+    throw formatWriteError(err, handle.name);
   }
 }
 
-async function saveProjectInPlace(getPayload, suggestedName, handle = null) {
+async function saveProjectInPlace(
+  getPayload,
+  suggestedName,
+  { handle = null, expectedMeta = null, startIn = null, onConflict = null } = {}
+) {
+  let permissionChecked = false;
+  let pickerStartIn = startIn;
+
+  if (handle) {
+    try {
+      await ensureWritePermission(handle);
+      permissionChecked = true;
+      if (typeof onConflict === 'function') {
+        const conflict = await inspectHandleConflict(handle, expectedMeta);
+        if (conflict.kind !== 'ok') {
+          const choice = await onConflict(conflict, handle.name);
+          if (choice === 'cancel') return { mode: 'cancelled' };
+          if (choice === 'save-as') {
+            pickerStartIn = conflict.kind === 'missing' ? null : handle;
+            handle = null;
+            permissionChecked = false;
+          }
+        }
+      }
+    } catch (err) {
+      if (isAbortError(err)) return { mode: 'cancelled', fileName: handle.name, payload: null };
+      throw formatWriteError(err, handle.name);
+    }
+  }
+
   if (!handle) {
-    handle = await chooseSaveTarget(suggestProjectFilename(suggestedName));
+    handle = await chooseSaveTarget(suggestProjectFilename(suggestedName), pickerStartIn);
     if (!handle) return { mode: 'cancelled' };
   }
 
@@ -7715,13 +7833,14 @@ async function saveProjectInPlace(getPayload, suggestedName, handle = null) {
   }
 
   try {
-    await writeToHandle(handle, payload.json);
+    await writeToHandle(handle, payload.json, { permissionChecked });
   } catch (err) {
     if (isAbortError(err)) return { mode: 'cancelled', fileName: handle.name, payload: null };
     throw err;
   }
 
-  return { mode: 'saved', fileName: handle.name, payload, handle };
+  const meta = await readHandleMetaBestEffort(handle);
+  return { mode: 'saved', fileName: handle.name, payload, handle, meta };
 }
 
 /**
@@ -7763,6 +7882,121 @@ function readRecoverySnapshot() {
   } catch {
     return null;
   }
+}
+
+// --- Per-Tab IndexedDB File Handle Persistence (Survives Reloads Safely) ---
+
+function getTabId() {
+  try {
+    let id = window.sessionStorage.getItem(TAB_ID_KEY);
+    if (!id) {
+      id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem(TAB_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+function openHandleDb() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    try {
+      const req = indexedDB.open(HANDLE_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(HANDLE_STORE)) {
+          db.createObjectStore(HANDLE_STORE, { keyPath: 'tabId' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function runHandleStoreTx(mode, work) {
+  return openHandleDb().then(db => {
+    if (!db) return null;
+    return new Promise(resolve => {
+      let result = null;
+      try {
+        const tx = db.transaction(HANDLE_STORE, mode);
+        const store = tx.objectStore(HANDLE_STORE);
+        const req = work(store);
+        if (req && typeof req === 'object' && 'onsuccess' in req) {
+          req.onsuccess = () => { result = req.result ?? null; };
+        }
+        tx.oncomplete = () => { db.close(); resolve(result); };
+        tx.onerror = () => { db.close(); resolve(null); };
+        tx.onabort = () => { db.close(); resolve(null); };
+      } catch {
+        try { db.close(); } catch { /* ignore */ }
+        resolve(null);
+      }
+    });
+  });
+}
+
+function pruneExpiredHandles(store, now) {
+  const cursorReq = store.openCursor();
+  cursorReq.onsuccess = () => {
+    const cursor = cursorReq.result;
+    if (!cursor) return;
+    const rec = cursor.value;
+    if (!rec || !rec.ts || now - rec.ts > RECOVERY_TTL_MS) {
+      cursor.delete();
+    }
+    cursor.continue();
+  };
+}
+
+async function persistTabFileLink(link) {
+  if (!detectInPlaceSaving() || !link?.handle) return false;
+  const tabId = getTabId();
+  if (!tabId) return false;
+  const now = Date.now();
+  await runHandleStoreTx('readwrite', store => {
+    store.put({
+      tabId,
+      handle: link.handle,
+      name: link.handle.name,
+      lastModified: link.lastModified ?? null,
+      size: link.size ?? null,
+      ts: now,
+    });
+    pruneExpiredHandles(store, now);
+  });
+  return true;
+}
+
+async function readPersistedTabFileLink(expectedName = null) {
+  if (!detectInPlaceSaving()) return null;
+  const tabId = getTabId();
+  if (!tabId) return null;
+  const rec = await runHandleStoreTx('readonly', store => store.get(tabId));
+  if (!rec || !rec.handle || !rec.ts || Date.now() - rec.ts > RECOVERY_TTL_MS) {
+    if (rec) await clearPersistedTabFileLink();
+    return null;
+  }
+  if (expectedName && rec.name !== expectedName) return null;
+  return {
+    handle: rec.handle,
+    lastModified: rec.lastModified ?? null,
+    size: rec.size ?? null,
+  };
+}
+
+async function clearPersistedTabFileLink() {
+  const tabId = getTabId();
+  if (!tabId) return;
+  await runHandleStoreTx('readwrite', store => {
+    store.delete(tabId);
+  });
 }
 
 // === edge-painter.js ===
@@ -9059,10 +9293,6 @@ async function exportXlsx(doc, baseName) {
     bytes,
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   );
-}
-
-function exportBlankTemplateCsv() {
-  downloadBlob('nodal-template.csv', BLANK_TEMPLATE_CSV, 'text/csv;charset=utf-8');
 }
 
 // === sound.js ===
@@ -11510,16 +11740,6 @@ const NAME_DIALOG_COPY = {
     message: 'Enter a new file name. Your browser will save a copy to your Downloads folder.',
     okLabel: 'Save As',
   },
-  'rename-in-place': {
-    title: 'Rename file',
-    message: 'Choose a new name — your system Save dialog will open to save the renamed file.',
-    okLabel: 'Continue',
-  },
-  'rename-download': {
-    title: 'Rename file',
-    message: 'Sets the file name used when saving this network.',
-    okLabel: 'Rename',
-  },
 };
 
 class StudioDialogs {
@@ -11783,17 +12003,53 @@ function formatRawNumber(v) {
 }
 
 class SessionController {
-  constructor(store, dialogs, { fitForWarmStart, onWhisper, onAfterNew } = {}) {
+  constructor(store, dialogs, { fitForWarmStart, onWhisper, onAfterNew, onHandleChange } = {}) {
     this.store = store;
     this.dialogs = dialogs;
     this.fitForWarmStart = fitForWarmStart || (() => null);
     this.onWhisper = onWhisper || (() => {});
     this.onAfterNew = onAfterNew || (() => {});
+    this.onHandleChange = onHandleChange || (() => {});
     this._saveInFlight = null;
-    this._handle = null;
+    this._fileLink = null;
     store.subscribe(ev => {
-      if (ev.type === 'load') this._handle = null;
+      if (ev.type === 'load') {
+        this._setFileLink(null, { persist: !ev.detail?.restoring });
+      }
     });
+  }
+
+  hasLinkedFile() {
+    return Boolean(this._fileLink?.handle);
+  }
+
+  _setFileLink(link, { persist = true } = {}) {
+    const next = link?.handle
+      ? {
+          handle: link.handle,
+          lastModified: Number.isFinite(link.lastModified) ? link.lastModified : null,
+          size: Number.isFinite(link.size) ? link.size : null,
+        }
+      : null;
+    const linkedChanged = Boolean(this._fileLink?.handle) !== Boolean(next?.handle);
+    this._fileLink = next;
+    if (persist && detectInPlaceSaving()) {
+      if (next) persistTabFileLink(next);
+      else clearPersistedTabFileLink();
+    }
+    if (linkedChanged) {
+      this.onHandleChange(Boolean(next));
+    }
+  }
+
+  async restorePersistedHandle(expectedFileName) {
+    const gen = this.store.docGeneration;
+    const link = await readPersistedTabFileLink(expectedFileName);
+    if (!link || !this.store.doc || this.store.docGeneration !== gen || this._fileLink) {
+      return false;
+    }
+    this._setFileLink(link, { persist: false });
+    return true;
   }
 
   async confirmUnsavedChanges(nextActionDesc = 'open another file') {
@@ -11875,7 +12131,13 @@ class SessionController {
         const loaded = deserializeDocument(payload.text, payload.name);
         if (version !== this.store.editVersion && !await this.confirmUnsavedChanges(`open "${payload.name}"`)) return false;
         this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
-        this._handle = payload.handle ?? null;
+        if (payload.handle) {
+          this._setFileLink({
+            handle: payload.handle,
+            lastModified: payload.lastModified ?? null,
+            size: payload.size ?? null,
+          });
+        }
         this.onWhisper(`Opened ${payload.name}`);
         return true;
       }
@@ -11916,10 +12178,15 @@ class SessionController {
     await this.importFilePayload(picked, version);
   }
 
-  async handleDroppedFile(file) {
-    if (!file) return;
+  async handleDroppedFile(file, handle = null) {
+    if (!file && !handle) return;
     try {
-      await this.importFilePayload(await readPickedFilePayload(file));
+      const targetFile = file || await handle.getFile();
+      const payload = await readPickedFilePayload(targetFile);
+      if (payload.kind === 'project' && handle && handle.kind !== 'directory') {
+        payload.handle = handle;
+      }
+      await this.importFilePayload(payload);
     } catch (err) {
       this.onWhisper(`Import failed: ${err.message}`, { isError: true });
     }
@@ -11952,10 +12219,33 @@ class SessionController {
     }
   }
 
+  async _resolveSaveConflict(conflict, fileName) {
+    if (conflict.kind === 'missing') {
+      const choice = await this.dialogs.openConfirm({
+        title: 'File moved or deleted',
+        message: `"${fileName}" is no longer at its original location. Save a new copy?`,
+        okLabel: 'Save As…',
+        cancelLabel: 'Cancel',
+      });
+      return choice === 'ok' ? 'save-as' : 'cancel';
+    }
+    const choice = await this.dialogs.openConfirm({
+      title: 'File changed on disk',
+      message: `"${fileName}" was modified outside Nodal since you last opened or saved it. Save a separate copy or overwrite it?`,
+      okLabel: 'Save As…',
+      altLabel: 'Overwrite',
+      cancelLabel: 'Cancel',
+    });
+    if (choice === 'ok') return 'save-as';
+    if (choice === 'alt') return 'overwrite';
+    return 'cancel';
+  }
+
   async _runSave(forceSaveAs, suggestedName) {
     const startingGen = this.store.docGeneration;
 
     if (detectInPlaceSaving()) {
+      const activeLink = this._fileLink;
       try {
         const res = await saveProjectInPlace(
           chosenFileName => {
@@ -11963,19 +12253,29 @@ class SessionController {
             return this.store.captureSaveSnapshot(chosenFileName);
           },
           suggestedName,
-          forceSaveAs ? null : this._handle
+          {
+            handle: forceSaveAs ? null : (activeLink?.handle ?? null),
+            expectedMeta: forceSaveAs ? null : activeLink,
+            startIn: forceSaveAs ? (activeLink?.handle ?? null) : null,
+            onConflict: (conflict, name) => this._resolveSaveConflict(conflict, name),
+          }
         );
         if (res.mode !== 'saved' || !res.payload) return false;
 
         const commit = this.store.markSaved(res.fileName, {
           expectedGeneration: res.payload.generation,
           expectedVersion: res.payload.editVersion,
+          savedCanonicalJson: res.payload.canonicalJson,
         });
         if (!commit.applied) {
           this.onWhisper('Document changed before save completed — please save again.', { isError: true });
           return false;
         }
-        this._handle = res.handle;
+        this._setFileLink({
+          handle: res.handle,
+          lastModified: res.meta?.lastModified ?? null,
+          size: res.meta?.size ?? null,
+        });
         if (commit.stillDirty) {
           this.onWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
           return false;
@@ -12006,54 +12306,10 @@ class SessionController {
     this.store.markSaved(targetName, {
       expectedGeneration: snap.generation,
       expectedVersion: snap.editVersion,
+      savedCanonicalJson: snap.canonicalJson,
     });
     this.onWhisper(`Download started — ${targetName}`);
     return true;
-  }
-
-  handleDownloadCopy() {
-    if (!this.store.doc) return;
-    const name = suggestProjectFilename(this.store.fileName);
-    downloadProjectFile(this.store.serializeCurrent(), name);
-    this.onWhisper(`Download started — ${name}`);
-  }
-
-  /**
-   * Apply a filename change.
-   * When fromGesture === false (e.g. inline top-bar blur), never invoke showSaveFilePicker()
-   * because Chromium rejects file pickers outside a transient user activation gesture.
-   */
-  async applyRename(nextFileName, { fromGesture = true } = {}) {
-    if (!this.store.doc || !nextFileName) return;
-    const currentCanonical = suggestProjectFilename(this.store.fileName);
-    if (nextFileName === currentCanonical && !isUntitledFileName(this.store.fileName)) return;
-
-    if (detectInPlaceSaving() && fromGesture) {
-      await this.handleSave({ forceSaveAs: true, suggestedName: nextFileName });
-      return;
-    }
-
-    if (detectInPlaceSaving()) {
-      // Detach previous file handle so next Cmd+S writes under the newly typed name
-      this._handle = null;
-      this.store.retargetFileName(nextFileName);
-      this.onWhisper(`Renamed to ${nextFileName} — press Save to write to disk`);
-    } else {
-      this.store.retargetFileName(nextFileName);
-      this.onWhisper(`File name set to ${nextFileName}`);
-    }
-  }
-
-  async handleRenameCommand() {
-    if (!this.store.doc) return;
-    const currentStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
-    const chosen = await this.dialogs.openName({
-      purpose: detectInPlaceSaving() ? 'rename-in-place' : 'rename-download',
-      initialValue: currentStem,
-    });
-    if (chosen) {
-      await this.applyRename(chosen, { fromGesture: true });
-    }
   }
 
   async loadExample(name, text) {
@@ -12063,16 +12319,8 @@ class SessionController {
     this.onWhisper(this._buildImportSummary(`Loaded ${displayFileStem(name)}`, doc));
   }
 
-  handleLoadStarter() {
-    return this.loadExample(STARTER_DATASET_NAME, STARTER_DATASET_CSV);
-  }
-
   handleLoadKitchenDirected() {
     return this.loadExample(KITCHEN_DIRECTED_NAME, KITCHEN_DIRECTED_CSV);
-  }
-
-  handleLoadDirectedSample() {
-    return this.loadExample(DIRECTED_SAMPLE_NAME, DIRECTED_SAMPLE_CSV);
   }
 
   handleLoadSample() {
@@ -12768,7 +13016,7 @@ class EdgePopover {
 
 // === chrome.js ===
 // Top/bottom chrome, File & Export menus, Help & Settings strip, whisper line,
-// inline filename rename, drag-and-drop/paste, and OS-aware keyboard shortcuts.
+// drag-and-drop/paste, and OS-aware keyboard shortcuts.
 // Self-contained widgets, modals, and async file orchestration live in widgets.js,
 // dialogs.js, and session.js.
 
@@ -12826,7 +13074,6 @@ class ChromeController {
 
     this._whisperTimer = null;
     this._whisperKey = null;
-    this._editingTopName = false;
     this._dragDepth = 0;
 
     this.els = {
@@ -12842,14 +13089,10 @@ class ChromeController {
       fileSave: document.getElementById('file-save'),
       fileSaveLabel: document.getElementById('file-save-label'),
       fileSaveAs: document.getElementById('file-save-as'),
-      fileRename: document.getElementById('file-rename'),
-      fileDownloadCopy: document.getElementById('file-download-copy'),
       fileExamplesSub: document.getElementById('file-examples-sub'),
       fileExamples: document.getElementById('file-examples'),
       fileExamplesMenu: document.getElementById('file-examples-menu'),
       fileExKitchenDir: document.getElementById('file-ex-kitchen-dir'),
-      fileExDirected: document.getElementById('file-ex-directed'),
-      fileExStarter: document.getElementById('file-ex-starter'),
       fileExSample: document.getElementById('file-ex-sample'),
       btnExport: document.getElementById('btn-export'),
       exportMenu: document.getElementById('export-menu'),
@@ -12859,7 +13102,6 @@ class ChromeController {
       expSvg: document.getElementById('exp-svg'),
       expPng: document.getElementById('exp-png'),
       expPdf: document.getElementById('exp-pdf'),
-      expTemplate: document.getElementById('exp-template'),
       btnInspector: document.getElementById('btn-inspector'),
       btnTable: document.getElementById('btn-table'),
       btnControls: document.getElementById('btn-controls'),
@@ -12904,7 +13146,6 @@ class ChromeController {
       btnLoadStarter: document.getElementById('btn-load-starter'),
       btnWelcomeNew: document.getElementById('btn-welcome-new'),
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
-      btnWelcomeTemplate: document.getElementById('btn-welcome-template'),
       dropOverlay: document.getElementById('drop-overlay'),
       printSheet: document.getElementById('print-sheet'),
     };
@@ -12930,7 +13171,6 @@ class ChromeController {
       if (this.edgePopover.isOpen()) this.edgePopover.close();
     }, true);
     this._bindToolbar();
-    this._bindInlineTopRename();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
     this._bindPrintEvents();
@@ -12950,10 +13190,7 @@ class ChromeController {
     const kbdMod = apple ? 'Cmd+' : 'Ctrl+';
     const kbdShift = apple ? '⇧+' : 'Shift+';
 
-    const saveText = detectInPlaceSaving() ? 'Save' : 'Save (Download)';
-    e.fileSaveLabel.textContent = saveText;
-    const scSaveSpan = e.scSave?.querySelector?.('span');
-    if (scSaveSpan) scSaveSpan.textContent = saveText;
+    this.syncSaveActionLabel();
 
     const menuHints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
     for (const el of menuHints) {
@@ -12966,6 +13203,24 @@ class ChromeController {
       const key = el.dataset.modKey;
       el.textContent = key === 'Shift+S' ? `${kbdMod}${kbdShift}S` : `${kbdMod}${key}`;
     }
+  }
+
+  /**
+   * Reflect exact Save behavior in File menu & Help panel:
+   * - "Save" when overwriting a linked file in place (no dialog)
+   * - "Save…" when the OS Save dialog will open first
+   * - "Save (Download)" when the browser lacks File System Access API
+   */
+  syncSaveActionLabel() {
+    const e = this.els;
+    const saveText = !detectInPlaceSaving()
+      ? 'Save (Download)'
+      : this.session?.hasLinkedFile?.()
+        ? 'Save'
+        : 'Save…';
+    if (e.fileSaveLabel) e.fileSaveLabel.textContent = saveText;
+    const scSaveSpan = e.scSave?.querySelector?.('span');
+    if (scSaveSpan) scSaveSpan.textContent = saveText;
   }
 
   getViewportInsets() {
@@ -13057,8 +13312,6 @@ class ChromeController {
     e.btnExport.disabled = off;
     e.fileSave.disabled = off;
     e.fileSaveAs.disabled = off;
-    e.fileRename.disabled = off;
-    e.fileDownloadCopy.disabled = off;
     if (e.scSave) e.scSave.disabled = off;
     if (e.scSaveAs) e.scSaveAs.disabled = off;
     if (e.scPrint) e.scPrint.disabled = off;
@@ -13112,12 +13365,10 @@ class ChromeController {
     }
 
     const stem = displayFileStem(this.store.fileName);
-    document.title = `${stem} — ${APP_CONFIG.name}`;
+    document.title = `${this.store.dirty ? '• ' : ''}${stem} — ${APP_CONFIG.name}`;
 
-    if (!this._editingTopName) {
-      e.infoFilename.textContent = stem;
-      e.infoFilename.classList.remove('hidden');
-    }
+    e.infoFilename.textContent = stem;
+    e.infoFilename.classList.remove('hidden');
     e.infoText.textContent = doc.title ? `—  ${doc.title}` : '';
   }
 
@@ -13129,6 +13380,7 @@ class ChromeController {
 
     e.dirtyDot.classList.toggle('hidden', !this.store.dirty);
     this._updateTopInfoText();
+    this.syncSaveActionLabel();
     this._syncSpotlightControls();
 
     for (const binding of this._viewToggles) {
@@ -13290,59 +13542,6 @@ class ChromeController {
     this.els.whisperLine.classList.add('hidden');
   }
 
-  // --- Inline Top-Bar Filename Rename ---
-  _bindInlineTopRename() {
-    this.els.infoFilename.addEventListener('dblclick', () => {
-      if (!this.store.doc || this._editingTopName) return;
-      this._startInlineTopRename();
-    });
-  }
-
-  _startInlineTopRename() {
-    if (!this.store.doc || this._editingTopName) return;
-    this._editingTopName = true;
-    const stem = displayFileStem(this.store.fileName);
-
-    const inp = document.createElement('input');
-    inp.type = 'text';
-    inp.maxLength = 120;
-    inp.className = 'info-filename-input';
-    inp.value = stem;
-    inp.setAttribute('aria-label', 'File name');
-
-    this.els.infoFilename.replaceWith(inp);
-    inp.focus();
-    inp.select();
-
-    let done = false;
-    const finish = (commit, fromGesture) => {
-      if (done) return;
-      done = true;
-      this._editingTopName = false;
-      const typed = inp.value;
-      inp.replaceWith(this.els.infoFilename);
-      this._updateTopInfoText();
-      if (commit) {
-        const clean = sanitizeProjectFilename(typed);
-        if (clean) this.session.applyRename(clean, { fromGesture });
-      }
-    };
-
-    inp.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        finish(true, true);
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        finish(false, false);
-      }
-    });
-    // Blur is not a valid transient user activation for showSaveFilePicker in Chromium
-    inp.addEventListener('blur', () => finish(true, false));
-  }
-
   toggleScores() {
     if (!this.store.ui.sidebarOpen) {
       this.store.setUI({ sidebarOpen: true, scoresOpen: true });
@@ -13362,8 +13561,6 @@ class ChromeController {
     e.fileOpen.addEventListener('click', () => { this._closeMenus(); this.session.handleOpenFile(); });
     e.fileSave.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: false }); });
     e.fileSaveAs.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: true }); });
-    e.fileRename.addEventListener('click', () => { this._closeMenus(); this.session.handleRenameCommand(); });
-    e.fileDownloadCopy.addEventListener('click', () => { this._closeMenus(); this.session.handleDownloadCopy(); });
 
     const setExamplesOpen = open => {
       e.fileExamplesMenu.classList.toggle('hidden', !open);
@@ -13376,17 +13573,11 @@ class ChromeController {
       setExamplesOpen(e.fileExamplesMenu.classList.contains('hidden'));
     });
     e.fileExKitchenDir?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadKitchenDirected(); });
-    e.fileExDirected?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadDirectedSample(); });
-    e.fileExStarter.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadStarter(); });
     e.fileExSample.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadSample(); });
 
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
     e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadKitchenDirected());
     e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
-    e.btnWelcomeTemplate.addEventListener('click', () => {
-      exportBlankTemplateCsv();
-      this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
-    });
 
     e.btnExport.addEventListener('click', ev => {
       ev.stopPropagation();
@@ -13451,10 +13642,6 @@ class ChromeController {
       }
     });
     e.expPdf.addEventListener('click', () => this._printDocument());
-    e.expTemplate.addEventListener('click', () => {
-      exportBlankTemplateCsv();
-      this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
-    });
 
     e.btnTable.addEventListener('click', () => this.toggleScores());
     e.btnInspector.addEventListener('click', () => {
@@ -13595,8 +13782,15 @@ class ChromeController {
       ev.preventDefault();
       this._dragDepth = 0;
       e.dropOverlay.classList.add('hidden');
-      const file = ev.dataTransfer?.files?.[0];
-      if (file) await this.session.handleDroppedFile(file);
+      // Initiate handle capture synchronously before any await (Chrome clears DataTransfer after yield)
+      const handlePromise = startDroppedFileHandleCapture(ev.dataTransfer);
+      const fallbackFile = ev.dataTransfer?.files?.[0] || null;
+      const handle = handlePromise ? await handlePromise : null;
+      let file = fallbackFile;
+      if (!file && handle) {
+        try { file = await handle.getFile(); } catch { file = null; }
+      }
+      if (file) await this.session.handleDroppedFile(file, handle);
     });
 
     window.addEventListener('paste', ev => {
@@ -13860,6 +14054,7 @@ function bootApp() {
     fitForWarmStart: (d, p) => chrome ? chrome.fitForWarmStart(d, p) : null,
     onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
     onAfterNew: () => inspector.focusFirstItem(),
+    onHandleChange: () => chrome?.syncSaveActionLabel(),
   });
 
   chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, {
@@ -13913,8 +14108,13 @@ function bootApp() {
   if (recovered) {
     try {
       const restored = deserializeDocument(recovered.data, recovered.displayName);
-      store.loadDocument(restored, recovered.displayName, { warmStart: false, isDirty: recovered.dirty });
+      store.loadDocument(restored, recovered.displayName, {
+        warmStart: false,
+        isDirty: recovered.dirty,
+        restoring: true,
+      });
       chrome.showWhisper(`Restored session: ${recovered.displayName}`);
+      session.restorePersistedHandle(recovered.displayName);
     } catch {
       // Fall back to Welcome screen
     }

@@ -1,7 +1,6 @@
 import { PALETTE } from './config.js';
 import { serializeMatrixToCsv, serializeEdgeListToCsv } from './csv.js';
 import { buildXlsxWorkbookBytes } from './xlsx.js';
-import { BLANK_TEMPLATE_CSV } from './sample-data.js';
 import { downloadBlob, displayFileStem } from './file-io.js';
 import { CanvasRenderer, computeFitView } from './renderer.js';
 
@@ -255,8 +254,4 @@ export async function exportXlsx(doc, baseName) {
     bytes,
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   );
-}
-
-export function exportBlankTemplateCsv() {
-  downloadBlob('nodal-template.csv', BLANK_TEMPLATE_CSV, 'text/csv;charset=utf-8');
 }

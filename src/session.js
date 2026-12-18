@@ -15,17 +15,16 @@ import {
   displayFileStem,
   isUntitledFileName,
   readPickedFilePayload,
+  persistTabFileLink,
+  readPersistedTabFileLink,
+  clearPersistedTabFileLink,
 } from './file-io.js';
 import { parseXlsxWorkbook, selectMatrixSheet, findCompanionSheets } from './xlsx.js';
 import {
-  STARTER_DATASET_NAME,
-  STARTER_DATASET_CSV,
   SAMPLE_DATASET_NAME,
   SAMPLE_DATASET_CSV,
   KITCHEN_DIRECTED_NAME,
   KITCHEN_DIRECTED_CSV,
-  DIRECTED_SAMPLE_NAME,
-  DIRECTED_SAMPLE_CSV,
 } from './sample-data.js';
 
 function formatRawNumber(v) {
@@ -34,17 +33,53 @@ function formatRawNumber(v) {
 }
 
 export class SessionController {
-  constructor(store, dialogs, { fitForWarmStart, onWhisper, onAfterNew } = {}) {
+  constructor(store, dialogs, { fitForWarmStart, onWhisper, onAfterNew, onHandleChange } = {}) {
     this.store = store;
     this.dialogs = dialogs;
     this.fitForWarmStart = fitForWarmStart || (() => null);
     this.onWhisper = onWhisper || (() => {});
     this.onAfterNew = onAfterNew || (() => {});
+    this.onHandleChange = onHandleChange || (() => {});
     this._saveInFlight = null;
-    this._handle = null;
+    this._fileLink = null;
     store.subscribe(ev => {
-      if (ev.type === 'load') this._handle = null;
+      if (ev.type === 'load') {
+        this._setFileLink(null, { persist: !ev.detail?.restoring });
+      }
     });
+  }
+
+  hasLinkedFile() {
+    return Boolean(this._fileLink?.handle);
+  }
+
+  _setFileLink(link, { persist = true } = {}) {
+    const next = link?.handle
+      ? {
+          handle: link.handle,
+          lastModified: Number.isFinite(link.lastModified) ? link.lastModified : null,
+          size: Number.isFinite(link.size) ? link.size : null,
+        }
+      : null;
+    const linkedChanged = Boolean(this._fileLink?.handle) !== Boolean(next?.handle);
+    this._fileLink = next;
+    if (persist && detectInPlaceSaving()) {
+      if (next) persistTabFileLink(next);
+      else clearPersistedTabFileLink();
+    }
+    if (linkedChanged) {
+      this.onHandleChange(Boolean(next));
+    }
+  }
+
+  async restorePersistedHandle(expectedFileName) {
+    const gen = this.store.docGeneration;
+    const link = await readPersistedTabFileLink(expectedFileName);
+    if (!link || !this.store.doc || this.store.docGeneration !== gen || this._fileLink) {
+      return false;
+    }
+    this._setFileLink(link, { persist: false });
+    return true;
   }
 
   async confirmUnsavedChanges(nextActionDesc = 'open another file') {
@@ -126,7 +161,13 @@ export class SessionController {
         const loaded = deserializeDocument(payload.text, payload.name);
         if (version !== this.store.editVersion && !await this.confirmUnsavedChanges(`open "${payload.name}"`)) return false;
         this.store.loadDocument(loaded, payload.name, { warmStart: false, isDirty: false });
-        this._handle = payload.handle ?? null;
+        if (payload.handle) {
+          this._setFileLink({
+            handle: payload.handle,
+            lastModified: payload.lastModified ?? null,
+            size: payload.size ?? null,
+          });
+        }
         this.onWhisper(`Opened ${payload.name}`);
         return true;
       }
@@ -167,10 +208,15 @@ export class SessionController {
     await this.importFilePayload(picked, version);
   }
 
-  async handleDroppedFile(file) {
-    if (!file) return;
+  async handleDroppedFile(file, handle = null) {
+    if (!file && !handle) return;
     try {
-      await this.importFilePayload(await readPickedFilePayload(file));
+      const targetFile = file || await handle.getFile();
+      const payload = await readPickedFilePayload(targetFile);
+      if (payload.kind === 'project' && handle && handle.kind !== 'directory') {
+        payload.handle = handle;
+      }
+      await this.importFilePayload(payload);
     } catch (err) {
       this.onWhisper(`Import failed: ${err.message}`, { isError: true });
     }
@@ -203,10 +249,33 @@ export class SessionController {
     }
   }
 
+  async _resolveSaveConflict(conflict, fileName) {
+    if (conflict.kind === 'missing') {
+      const choice = await this.dialogs.openConfirm({
+        title: 'File moved or deleted',
+        message: `"${fileName}" is no longer at its original location. Save a new copy?`,
+        okLabel: 'Save As…',
+        cancelLabel: 'Cancel',
+      });
+      return choice === 'ok' ? 'save-as' : 'cancel';
+    }
+    const choice = await this.dialogs.openConfirm({
+      title: 'File changed on disk',
+      message: `"${fileName}" was modified outside Nodal since you last opened or saved it. Save a separate copy or overwrite it?`,
+      okLabel: 'Save As…',
+      altLabel: 'Overwrite',
+      cancelLabel: 'Cancel',
+    });
+    if (choice === 'ok') return 'save-as';
+    if (choice === 'alt') return 'overwrite';
+    return 'cancel';
+  }
+
   async _runSave(forceSaveAs, suggestedName) {
     const startingGen = this.store.docGeneration;
 
     if (detectInPlaceSaving()) {
+      const activeLink = this._fileLink;
       try {
         const res = await saveProjectInPlace(
           chosenFileName => {
@@ -214,19 +283,29 @@ export class SessionController {
             return this.store.captureSaveSnapshot(chosenFileName);
           },
           suggestedName,
-          forceSaveAs ? null : this._handle
+          {
+            handle: forceSaveAs ? null : (activeLink?.handle ?? null),
+            expectedMeta: forceSaveAs ? null : activeLink,
+            startIn: forceSaveAs ? (activeLink?.handle ?? null) : null,
+            onConflict: (conflict, name) => this._resolveSaveConflict(conflict, name),
+          }
         );
         if (res.mode !== 'saved' || !res.payload) return false;
 
         const commit = this.store.markSaved(res.fileName, {
           expectedGeneration: res.payload.generation,
           expectedVersion: res.payload.editVersion,
+          savedCanonicalJson: res.payload.canonicalJson,
         });
         if (!commit.applied) {
           this.onWhisper('Document changed before save completed — please save again.', { isError: true });
           return false;
         }
-        this._handle = res.handle;
+        this._setFileLink({
+          handle: res.handle,
+          lastModified: res.meta?.lastModified ?? null,
+          size: res.meta?.size ?? null,
+        });
         if (commit.stillDirty) {
           this.onWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
           return false;
@@ -257,54 +336,10 @@ export class SessionController {
     this.store.markSaved(targetName, {
       expectedGeneration: snap.generation,
       expectedVersion: snap.editVersion,
+      savedCanonicalJson: snap.canonicalJson,
     });
     this.onWhisper(`Download started — ${targetName}`);
     return true;
-  }
-
-  handleDownloadCopy() {
-    if (!this.store.doc) return;
-    const name = suggestProjectFilename(this.store.fileName);
-    downloadProjectFile(this.store.serializeCurrent(), name);
-    this.onWhisper(`Download started — ${name}`);
-  }
-
-  /**
-   * Apply a filename change.
-   * When fromGesture === false (e.g. inline top-bar blur), never invoke showSaveFilePicker()
-   * because Chromium rejects file pickers outside a transient user activation gesture.
-   */
-  async applyRename(nextFileName, { fromGesture = true } = {}) {
-    if (!this.store.doc || !nextFileName) return;
-    const currentCanonical = suggestProjectFilename(this.store.fileName);
-    if (nextFileName === currentCanonical && !isUntitledFileName(this.store.fileName)) return;
-
-    if (detectInPlaceSaving() && fromGesture) {
-      await this.handleSave({ forceSaveAs: true, suggestedName: nextFileName });
-      return;
-    }
-
-    if (detectInPlaceSaving()) {
-      // Detach previous file handle so next Cmd+S writes under the newly typed name
-      this._handle = null;
-      this.store.retargetFileName(nextFileName);
-      this.onWhisper(`Renamed to ${nextFileName} — press Save to write to disk`);
-    } else {
-      this.store.retargetFileName(nextFileName);
-      this.onWhisper(`File name set to ${nextFileName}`);
-    }
-  }
-
-  async handleRenameCommand() {
-    if (!this.store.doc) return;
-    const currentStem = isUntitledFileName(this.store.fileName) ? '' : displayFileStem(this.store.fileName);
-    const chosen = await this.dialogs.openName({
-      purpose: detectInPlaceSaving() ? 'rename-in-place' : 'rename-download',
-      initialValue: currentStem,
-    });
-    if (chosen) {
-      await this.applyRename(chosen, { fromGesture: true });
-    }
   }
 
   async loadExample(name, text) {
@@ -314,16 +349,8 @@ export class SessionController {
     this.onWhisper(this._buildImportSummary(`Loaded ${displayFileStem(name)}`, doc));
   }
 
-  handleLoadStarter() {
-    return this.loadExample(STARTER_DATASET_NAME, STARTER_DATASET_CSV);
-  }
-
   handleLoadKitchenDirected() {
     return this.loadExample(KITCHEN_DIRECTED_NAME, KITCHEN_DIRECTED_CSV);
-  }
-
-  handleLoadDirectedSample() {
-    return this.loadExample(DIRECTED_SAMPLE_NAME, DIRECTED_SAMPLE_CSV);
   }
 
   handleLoadSample() {

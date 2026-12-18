@@ -1,5 +1,5 @@
 // Top/bottom chrome, File & Export menus, Help & Settings strip, whisper line,
-// inline filename rename, drag-and-drop/paste, and OS-aware keyboard shortcuts.
+// drag-and-drop/paste, and OS-aware keyboard shortcuts.
 // Self-contained widgets, modals, and async file orchestration live in widgets.js,
 // dialogs.js, and session.js.
 
@@ -7,8 +7,8 @@ import { APP_CONFIG } from './config.js';
 import { GRAPH_FILTERS } from './visuals.js';
 import {
   detectInPlaceSaving,
-  sanitizeProjectFilename,
   displayFileStem,
+  startDroppedFileHandleCapture,
 } from './file-io.js';
 import {
   buildPrintSvgString,
@@ -17,7 +17,6 @@ import {
   exportCsv,
   exportCsvLinks,
   exportXlsx,
-  exportBlankTemplateCsv,
 } from './exporter.js';
 import { LinkScrubber, NodePopover, EdgePopover } from './widgets.js';
 
@@ -71,7 +70,6 @@ export class ChromeController {
 
     this._whisperTimer = null;
     this._whisperKey = null;
-    this._editingTopName = false;
     this._dragDepth = 0;
 
     this.els = {
@@ -87,14 +85,10 @@ export class ChromeController {
       fileSave: document.getElementById('file-save'),
       fileSaveLabel: document.getElementById('file-save-label'),
       fileSaveAs: document.getElementById('file-save-as'),
-      fileRename: document.getElementById('file-rename'),
-      fileDownloadCopy: document.getElementById('file-download-copy'),
       fileExamplesSub: document.getElementById('file-examples-sub'),
       fileExamples: document.getElementById('file-examples'),
       fileExamplesMenu: document.getElementById('file-examples-menu'),
       fileExKitchenDir: document.getElementById('file-ex-kitchen-dir'),
-      fileExDirected: document.getElementById('file-ex-directed'),
-      fileExStarter: document.getElementById('file-ex-starter'),
       fileExSample: document.getElementById('file-ex-sample'),
       btnExport: document.getElementById('btn-export'),
       exportMenu: document.getElementById('export-menu'),
@@ -104,7 +98,6 @@ export class ChromeController {
       expSvg: document.getElementById('exp-svg'),
       expPng: document.getElementById('exp-png'),
       expPdf: document.getElementById('exp-pdf'),
-      expTemplate: document.getElementById('exp-template'),
       btnInspector: document.getElementById('btn-inspector'),
       btnTable: document.getElementById('btn-table'),
       btnControls: document.getElementById('btn-controls'),
@@ -149,7 +142,6 @@ export class ChromeController {
       btnLoadStarter: document.getElementById('btn-load-starter'),
       btnWelcomeNew: document.getElementById('btn-welcome-new'),
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
-      btnWelcomeTemplate: document.getElementById('btn-welcome-template'),
       dropOverlay: document.getElementById('drop-overlay'),
       printSheet: document.getElementById('print-sheet'),
     };
@@ -175,7 +167,6 @@ export class ChromeController {
       if (this.edgePopover.isOpen()) this.edgePopover.close();
     }, true);
     this._bindToolbar();
-    this._bindInlineTopRename();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
     this._bindPrintEvents();
@@ -195,10 +186,7 @@ export class ChromeController {
     const kbdMod = apple ? 'Cmd+' : 'Ctrl+';
     const kbdShift = apple ? '⇧+' : 'Shift+';
 
-    const saveText = detectInPlaceSaving() ? 'Save' : 'Save (Download)';
-    e.fileSaveLabel.textContent = saveText;
-    const scSaveSpan = e.scSave?.querySelector?.('span');
-    if (scSaveSpan) scSaveSpan.textContent = saveText;
+    this.syncSaveActionLabel();
 
     const menuHints = e.fileMenu.querySelectorAll?.('.menu-key[data-key]') || [];
     for (const el of menuHints) {
@@ -211,6 +199,24 @@ export class ChromeController {
       const key = el.dataset.modKey;
       el.textContent = key === 'Shift+S' ? `${kbdMod}${kbdShift}S` : `${kbdMod}${key}`;
     }
+  }
+
+  /**
+   * Reflect exact Save behavior in File menu & Help panel:
+   * - "Save" when overwriting a linked file in place (no dialog)
+   * - "Save…" when the OS Save dialog will open first
+   * - "Save (Download)" when the browser lacks File System Access API
+   */
+  syncSaveActionLabel() {
+    const e = this.els;
+    const saveText = !detectInPlaceSaving()
+      ? 'Save (Download)'
+      : this.session?.hasLinkedFile?.()
+        ? 'Save'
+        : 'Save…';
+    if (e.fileSaveLabel) e.fileSaveLabel.textContent = saveText;
+    const scSaveSpan = e.scSave?.querySelector?.('span');
+    if (scSaveSpan) scSaveSpan.textContent = saveText;
   }
 
   getViewportInsets() {
@@ -302,8 +308,6 @@ export class ChromeController {
     e.btnExport.disabled = off;
     e.fileSave.disabled = off;
     e.fileSaveAs.disabled = off;
-    e.fileRename.disabled = off;
-    e.fileDownloadCopy.disabled = off;
     if (e.scSave) e.scSave.disabled = off;
     if (e.scSaveAs) e.scSaveAs.disabled = off;
     if (e.scPrint) e.scPrint.disabled = off;
@@ -357,12 +361,10 @@ export class ChromeController {
     }
 
     const stem = displayFileStem(this.store.fileName);
-    document.title = `${stem} — ${APP_CONFIG.name}`;
+    document.title = `${this.store.dirty ? '• ' : ''}${stem} — ${APP_CONFIG.name}`;
 
-    if (!this._editingTopName) {
-      e.infoFilename.textContent = stem;
-      e.infoFilename.classList.remove('hidden');
-    }
+    e.infoFilename.textContent = stem;
+    e.infoFilename.classList.remove('hidden');
     e.infoText.textContent = doc.title ? `—  ${doc.title}` : '';
   }
 
@@ -374,6 +376,7 @@ export class ChromeController {
 
     e.dirtyDot.classList.toggle('hidden', !this.store.dirty);
     this._updateTopInfoText();
+    this.syncSaveActionLabel();
     this._syncSpotlightControls();
 
     for (const binding of this._viewToggles) {
@@ -535,59 +538,6 @@ export class ChromeController {
     this.els.whisperLine.classList.add('hidden');
   }
 
-  // --- Inline Top-Bar Filename Rename ---
-  _bindInlineTopRename() {
-    this.els.infoFilename.addEventListener('dblclick', () => {
-      if (!this.store.doc || this._editingTopName) return;
-      this._startInlineTopRename();
-    });
-  }
-
-  _startInlineTopRename() {
-    if (!this.store.doc || this._editingTopName) return;
-    this._editingTopName = true;
-    const stem = displayFileStem(this.store.fileName);
-
-    const inp = document.createElement('input');
-    inp.type = 'text';
-    inp.maxLength = 120;
-    inp.className = 'info-filename-input';
-    inp.value = stem;
-    inp.setAttribute('aria-label', 'File name');
-
-    this.els.infoFilename.replaceWith(inp);
-    inp.focus();
-    inp.select();
-
-    let done = false;
-    const finish = (commit, fromGesture) => {
-      if (done) return;
-      done = true;
-      this._editingTopName = false;
-      const typed = inp.value;
-      inp.replaceWith(this.els.infoFilename);
-      this._updateTopInfoText();
-      if (commit) {
-        const clean = sanitizeProjectFilename(typed);
-        if (clean) this.session.applyRename(clean, { fromGesture });
-      }
-    };
-
-    inp.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        finish(true, true);
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        finish(false, false);
-      }
-    });
-    // Blur is not a valid transient user activation for showSaveFilePicker in Chromium
-    inp.addEventListener('blur', () => finish(true, false));
-  }
-
   toggleScores() {
     if (!this.store.ui.sidebarOpen) {
       this.store.setUI({ sidebarOpen: true, scoresOpen: true });
@@ -607,8 +557,6 @@ export class ChromeController {
     e.fileOpen.addEventListener('click', () => { this._closeMenus(); this.session.handleOpenFile(); });
     e.fileSave.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: false }); });
     e.fileSaveAs.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: true }); });
-    e.fileRename.addEventListener('click', () => { this._closeMenus(); this.session.handleRenameCommand(); });
-    e.fileDownloadCopy.addEventListener('click', () => { this._closeMenus(); this.session.handleDownloadCopy(); });
 
     const setExamplesOpen = open => {
       e.fileExamplesMenu.classList.toggle('hidden', !open);
@@ -621,17 +569,11 @@ export class ChromeController {
       setExamplesOpen(e.fileExamplesMenu.classList.contains('hidden'));
     });
     e.fileExKitchenDir?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadKitchenDirected(); });
-    e.fileExDirected?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadDirectedSample(); });
-    e.fileExStarter.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadStarter(); });
     e.fileExSample.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadSample(); });
 
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
     e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadKitchenDirected());
     e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
-    e.btnWelcomeTemplate.addEventListener('click', () => {
-      exportBlankTemplateCsv();
-      this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
-    });
 
     e.btnExport.addEventListener('click', ev => {
       ev.stopPropagation();
@@ -696,10 +638,6 @@ export class ChromeController {
       }
     });
     e.expPdf.addEventListener('click', () => this._printDocument());
-    e.expTemplate.addEventListener('click', () => {
-      exportBlankTemplateCsv();
-      this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
-    });
 
     e.btnTable.addEventListener('click', () => this.toggleScores());
     e.btnInspector.addEventListener('click', () => {
@@ -840,8 +778,15 @@ export class ChromeController {
       ev.preventDefault();
       this._dragDepth = 0;
       e.dropOverlay.classList.add('hidden');
-      const file = ev.dataTransfer?.files?.[0];
-      if (file) await this.session.handleDroppedFile(file);
+      // Initiate handle capture synchronously before any await (Chrome clears DataTransfer after yield)
+      const handlePromise = startDroppedFileHandleCapture(ev.dataTransfer);
+      const fallbackFile = ev.dataTransfer?.files?.[0] || null;
+      const handle = handlePromise ? await handlePromise : null;
+      let file = fallbackFile;
+      if (!file && handle) {
+        try { file = await handle.getFile(); } catch { file = null; }
+      }
+      if (file) await this.session.handleDroppedFile(file, handle);
     });
 
     window.addEventListener('paste', ev => {

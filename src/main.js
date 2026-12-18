@@ -54,6 +54,7 @@ function bootApp() {
     fitForWarmStart: (d, p) => chrome ? chrome.fitForWarmStart(d, p) : null,
     onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
     onAfterNew: () => inspector.focusFirstItem(),
+    onHandleChange: () => chrome?.syncSaveActionLabel(),
   });
 
   chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, {
@@ -107,8 +108,13 @@ function bootApp() {
   if (recovered) {
     try {
       const restored = deserializeDocument(recovered.data, recovered.displayName);
-      store.loadDocument(restored, recovered.displayName, { warmStart: false, isDirty: recovered.dirty });
+      store.loadDocument(restored, recovered.displayName, {
+        warmStart: false,
+        isDirty: recovered.dirty,
+        restoring: true,
+      });
       chrome.showWhisper(`Restored session: ${recovered.displayName}`);
+      session.restorePersistedHandle(recovered.displayName);
     } catch {
       // Fall back to Welcome screen
     }
