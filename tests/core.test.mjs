@@ -65,7 +65,7 @@ import { HistoryStack } from '../src/history.js';
 import { SessionController } from '../src/session.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
-import { buildSvgString, buildPrintSvgString, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
+import { buildSvgString, buildPrintSvgString, buildPrintCanvas, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
 import { computeFitView, CanvasRenderer, obbIntersects } from '../src/renderer.js';
 import {
   CanvasController,
@@ -2520,4 +2520,58 @@ test('CSV bundle export (.zip) packages Matrix, Links, and Items CSVs matching E
   assert.equal(itemsCsv, serializeItemsToCsv(doc));
   assert.match(itemsCsv, /^Item,Links \(Degree\),Total Strength,Importance,Pinned,Custom Color,Tags,group\n/);
   assert.match(itemsCsv, /Alpha,.*,Yes,#66C2B2,core; hub,A/);
+});
+
+test('SVG export places all gradients inside <defs> without paint-order, and 600 DPI print canvas flattens cleanly', t => {
+  const doc = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME);
+  const physics = new VerletEngine();
+  physics.load(doc.nodes, doc.edges, { initialAlpha: 1 });
+  for (let i = 0; i < 40; i++) physics.step({ cool: false });
+
+  // 1. Export SVG: all <linearGradient> inside <defs>, zero paint-order, zero NaN, balanced tags
+  const svg = buildSvgString(doc, physics, 1000, 760, null, { frameTight: true });
+  const defsMatch = /<defs>([\s\S]*?)<\/defs>/.exec(svg);
+  assert.ok(defsMatch, 'SVG with directional links declares a top-level <defs> block');
+  const outsideDefs = svg.replace(/<defs>[\s\S]*?<\/defs>/, '');
+  assert.doesNotMatch(outsideDefs, /<linearGradient/, 'no <linearGradient> emitted outside <defs>');
+  assert.doesNotMatch(svg, /paint-order=/, 'uses SVG 1.1 two-pass text instead of CSS3 paint-order');
+  assert.doesNotMatch(svg, /\bNaN\b|\bInfinity\b/);
+  assert.equal((svg.match(/<linearGradient\b/g) || []).length, (svg.match(/<\/linearGradient>/g) || []).length);
+
+  // 2. 600 DPI print canvas: renders opaque (~6000 px long edge) canvas and falls back gracefully if 600 DPI ctx fails
+  const origDoc = globalThis.document;
+  const created = [];
+  let failFirstCtx = false;
+  const noopCtx = {
+    save() {}, restore() {}, setTransform() {}, translate() {}, scale() {}, rotate() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, closePath() {},
+    arc() {}, fill() {}, stroke() {}, fillRect() {}, strokeText() {}, fillText() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+  };
+  globalThis.document = {
+    createElement: () => {
+      const c = {
+        width: 0,
+        height: 0,
+        getContext(kind, opts) {
+          created.push({ width: c.width, height: c.height, kind, alpha: opts?.alpha });
+          if (failFirstCtx && created.length === 1) return null;
+          return noopCtx;
+        },
+      };
+      return c;
+    },
+  };
+  t.after(() => { globalThis.document = origDoc; });
+
+  const hi = buildPrintCanvas(doc, physics, { targetLongEdgePx: 6000 });
+  assert.ok(hi);
+  assert.equal(Math.max(hi.width, hi.height), 6000);
+  assert.equal(created[0].alpha, false, 'print canvas uses opaque RGB buffer with no alpha mask');
+
+  created.length = 0;
+  failFirstCtx = true;
+  const fallback = buildPrintCanvas(doc, physics, { targetLongEdgePx: 6000 });
+  assert.ok(fallback);
+  assert.equal(Math.max(fallback.width, fallback.height), 3000, 'falls back to 300 DPI cleanly when 600 DPI allocation fails');
 });

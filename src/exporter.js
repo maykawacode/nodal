@@ -12,6 +12,10 @@ function xmlEscape(str) {
     .replace(/"/g, '&quot;');
 }
 
+function fmtNum(val) {
+  return Number.isFinite(val) ? String(Math.round(val * 100) / 100) : '0';
+}
+
 function svgColor(name, value) {
   const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(value);
   if (!match) return `${name}="${xmlEscape(value)}"`;
@@ -21,11 +25,16 @@ function svgColor(name, value) {
 }
 
 // The drawing operations used by CanvasRenderer, in SVG world coordinates.
+// Emits spec-compliant SVG 1.1: all gradients live in top-level <defs>, numbers are
+// rounded & finite-guarded, and text halos use standard two-pass <text> elements
+// instead of CSS3 paint-order="stroke" for Illustrator/Figma/PostScript reliability.
 class SvgContext {
-  constructor(lines) {
+  constructor(lines, defs) {
     this.lines = lines;
+    this.defs = defs;
     this.gradientId = 0;
     this.transforms = [];
+    this.halo = null;
   }
 
   save() { this.transforms.push(0); }
@@ -35,20 +44,29 @@ class SvgContext {
     this.transforms[this.transforms.length - 1]++;
   }
   setTransform() {}
-  translate(x, y) { this.transform(`translate(${x} ${y})`); }
-  scale(z) { this.transform(`scale(${z})`); }
-  rotate(angle) { this.transform(`rotate(${angle * 180 / Math.PI})`); }
+  translate(x, y) { this.transform(`translate(${fmtNum(x)} ${fmtNum(y)})`); }
+  scale(z) { this.transform(`scale(${fmtNum(z)})`); }
+  rotate(angle) { this.transform(`rotate(${fmtNum(angle * 180 / Math.PI)})`); }
 
   createLinearGradient(x1, y1, x2, y2) {
     const id = `link-${++this.gradientId}`;
-    const lines = this.lines;
-    lines.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">`);
+    const degenerate = !Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)
+      || Math.hypot(x2 - x1, y2 - y1) < 1e-3;
+    const entry = {
+      id,
+      x1: fmtNum(x1),
+      y1: fmtNum(y1),
+      x2: fmtNum(x2),
+      y2: fmtNum(y2),
+      stops: [],
+      degenerate,
+    };
+    if (!degenerate) this.defs.push(entry);
     return {
       addColorStop(offset, color) {
-        lines.push(`<stop offset="${offset}" ${svgColor('stop-color', color)}/>`);
-        if (offset === 1) lines.push('</linearGradient>');
+        entry.stops.push({ offset: fmtNum(offset), color });
       },
-      toString: () => `url(#${id})`,
+      toString: () => (entry.degenerate ? (entry.stops[0]?.color || '#84817C') : `url(#${id})`),
     };
   }
 
@@ -57,31 +75,42 @@ class SvgContext {
     this.circle = null;
     this.fillColor = 'none';
   }
-  moveTo(x, y) { this.path.push(['M', x, y]); }
-  lineTo(x, y) { this.path.push(['L', x, y]); }
-  quadraticCurveTo(cx, cy, x, y) { this.path.push(['Q', cx, cy, x, y]); }
+  moveTo(x, y) { this.path.push(['M', fmtNum(x), fmtNum(y)]); }
+  lineTo(x, y) { this.path.push(['L', fmtNum(x), fmtNum(y)]); }
+  quadraticCurveTo(cx, cy, x, y) { this.path.push(['Q', fmtNum(cx), fmtNum(cy), fmtNum(x), fmtNum(y)]); }
   closePath() { this.path.push(['Z']); }
-  arc(x, y, r) { this.circle = `circle cx="${x}" cy="${y}" r="${r}"`; }
+  arc(x, y, r) {
+    const rad = Number.isFinite(r) && r > 0 ? fmtNum(r) : '0';
+    this.circle = `circle cx="${fmtNum(x)}" cy="${fmtNum(y)}" r="${rad}"`;
+  }
   fill() { this.fillColor = this.fillStyle; }
   stroke() {
     let shape = this.circle;
     if (this.path.length === 2) {
       const [[, x1, y1], [, x2, y2]] = this.path;
       shape = `line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
-    } else if (!shape) {
+    } else if (!shape && this.path.length > 0) {
       shape = `path d="${this.path.map(cmd => cmd.join(' ')).join(' ')}"`;
     }
-    this.lines.push(`<${shape} ${svgColor('fill', this.fillColor)} ${svgColor('stroke', this.strokeStyle)} stroke-width="${this.lineWidth}"/>`);
+    if (!shape) return;
+    const sw = Number.isFinite(this.lineWidth) && this.lineWidth > 0 ? fmtNum(this.lineWidth) : '1';
+    this.lines.push(`<${shape} ${svgColor('fill', this.fillColor)} ${svgColor('stroke', this.strokeStyle)} stroke-width="${sw}"/>`);
   }
 
   strokeText() {
-    this.halo = `paint-order="stroke" ${svgColor('stroke', this.strokeStyle)} stroke-width="${this.lineWidth}"`;
+    const sw = Number.isFinite(this.lineWidth) && this.lineWidth > 0 ? fmtNum(this.lineWidth) : '1';
+    this.halo = { strokeStyle: this.strokeStyle, strokeWidth: sw };
   }
   fillText(text, x, y) {
     const [, weight, size, family] = /^(\d+) ([\d.]+)px (.+)$/.exec(this.font);
     const anchor = this.textAlign === 'center' ? 'middle' : 'start';
-    this.lines.push(`<text x="${x}" y="${y}" text-anchor="${anchor}" dominant-baseline="central" font-family="${xmlEscape(family)}" font-size="${size}" font-weight="${weight}" ${svgColor('fill', this.fillStyle)} ${this.halo || ''}>${xmlEscape(text)}</text>`);
-    this.halo = '';
+    const baseAttrs = `x="${fmtNum(x)}" y="${fmtNum(y)}" text-anchor="${anchor}" dominant-baseline="central" font-family="${xmlEscape(family)}" font-size="${fmtNum(Number(size))}" font-weight="${weight}"`;
+    const escaped = xmlEscape(text);
+    if (this.halo) {
+      this.lines.push(`<text ${baseAttrs} fill="none" ${svgColor('stroke', this.halo.strokeStyle)} stroke-width="${this.halo.strokeWidth}" stroke-linejoin="round">${escaped}</text>`);
+      this.halo = null;
+    }
+    this.lines.push(`<text ${baseAttrs} ${svgColor('fill', this.fillStyle)}>${escaped}</text>`);
   }
 }
 
@@ -125,32 +154,45 @@ export function buildSvgString(
   const view = frameTight
     ? computeFigureFrame(doc, physics, width, height, visibleMask, measureLabel)
     : doc.view;
-  const lines = [];
-  lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
-  lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet">`);
-  if (view.twilight) {
-    lines.push(`  <defs>`);
-    lines.push(`    <linearGradient id="twilight-bg" x1="0" y1="0" x2="0" y2="1">`);
-    for (const [stop, color] of PALETTE.twilightStops) {
-      lines.push(`      <stop offset="${Math.round(stop * 100)}%" stop-color="${color}"/>`);
-    }
-    lines.push(`    </linearGradient>`);
-    lines.push(`  </defs>`);
-  }
-  lines.push(`  <rect width="100%" height="100%" fill="${view.twilight ? 'url(#twilight-bg)' : PALETTE.lightBg}"/>`);
-  const targetCtx = new SvgContext(lines);
+  const bodyLines = [];
+  const linkDefs = [];
+  const targetCtx = new SvgContext(bodyLines, linkDefs);
   new CanvasRenderer(null).draw(doc, physics, { visibleMask }, {
     targetCtx, targetView: view, targetWidth: width, targetHeight: height, targetDpr: 1,
   });
+
+  const lines = [];
+  lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
+  lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet">`);
+  if (view.twilight || linkDefs.length > 0) {
+    lines.push(`  <defs>`);
+    if (view.twilight) {
+      lines.push(`    <linearGradient id="twilight-bg" x1="0" y1="0" x2="0" y2="1">`);
+      for (const [stop, color] of PALETTE.twilightStops) {
+        lines.push(`      <stop offset="${Math.round(stop * 100)}%" stop-color="${color}"/>`);
+      }
+      lines.push(`    </linearGradient>`);
+    }
+    for (const g of linkDefs) {
+      lines.push(`    <linearGradient id="${g.id}" gradientUnits="userSpaceOnUse" x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}">`);
+      for (const s of g.stops) {
+        lines.push(`      <stop offset="${s.offset}" ${svgColor('stop-color', s.color)}/>`);
+      }
+      lines.push(`    </linearGradient>`);
+    }
+    lines.push(`  </defs>`);
+  }
+  lines.push(`  <rect width="100%" height="100%" fill="${view.twilight ? 'url(#twilight-bg)' : PALETTE.lightBg}"/>`);
+  lines.push(...bodyLines);
   lines.push(`</svg>`);
   return lines.join('\n');
 }
 
 /**
- * Generate a crisp vector SVG sized to the visible graph's natural aspect ratio
- * for aspect-preserving Print / Save-as-PDF output across Portrait and Landscape pages.
+ * Compute natural figure dimensions (in CSS logical pixels) sized to the visible graph's
+ * aspect ratio for aspect-preserving Print / Save-as-PDF output.
  */
-export function buildPrintSvgString(doc, physics, visibleMask = null, { measureLabel = null } = {}) {
+export function computePrintFrameDimensions(doc, physics, visibleMask = null) {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -181,7 +223,70 @@ export function buildPrintSvgString(doc, physics, visibleMask = null, { measureL
       width = Math.round(height * aspect);
     }
   }
+  return { width, height };
+}
+
+/**
+ * Generate a crisp vector SVG sized to the visible graph's natural aspect ratio.
+ */
+export function buildPrintSvgString(doc, physics, visibleMask = null, { measureLabel = null } = {}) {
+  const { width, height } = computePrintFrameDimensions(doc, physics, visibleMask);
   return buildSvgString(doc, physics, width, height, visibleMask, { frameTight: true, measureLabel });
+}
+
+function paintCanvasBackground(ctx, pxW, pxH, isTwilight) {
+  if (isTwilight) {
+    const grad = ctx.createLinearGradient(0, 0, 0, pxH);
+    for (const [stop, color] of PALETTE.twilightStops) {
+      grad.addColorStop(stop, color);
+    }
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = PALETTE.lightBg;
+  }
+  ctx.fillRect(0, 0, pxW, pxH);
+}
+
+/**
+ * Render an opaque high-DPI (~600 DPI across a 10" printable page) flattened raster <canvas>
+ * for Print / Save PDF. Eliminates PostScript RIP crashes (rangecheck on stroke) caused by
+ * translucent SVG gradient strokes and stroked text glyph outlines, while staying pixel-identical
+ * to screen output and 100% synchronous inside window's beforeprint event.
+ */
+export function buildPrintCanvas(
+  doc,
+  physics,
+  { visibleMask = null, renderer = null, targetLongEdgePx = 6000 } = {}
+) {
+  const { width: cssW, height: cssH } = computePrintFrameDimensions(doc, physics, visibleMask);
+  const measureLabel = renderer ? text => renderer.measureLabelWidth(text) : null;
+  const framedView = computeFigureFrame(doc, physics, cssW, cssH, visibleMask, measureLabel);
+  const isTwilight = Boolean(doc?.view?.twilight);
+  const longCss = Math.max(cssW, cssH);
+
+  // Try 600 DPI first (~6000 px long edge), falling back cleanly to 300 DPI if canvas memory is constrained.
+  const candidates = targetLongEdgePx > 3000 ? [targetLongEdgePx, 3000] : [targetLongEdgePx];
+  for (const longPx of candidates) {
+    const dpr = longPx / longCss;
+    const pxW = Math.max(1, Math.round(cssW * dpr));
+    const pxH = Math.max(1, Math.round(cssH * dpr));
+    const out = document.createElement('canvas');
+    out.width = pxW;
+    out.height = pxH;
+    const ctx = out.getContext('2d', { alpha: false });
+    if (!ctx) continue;
+
+    paintCanvasBackground(ctx, pxW, pxH, isTwilight);
+    const drawRenderer = renderer || new CanvasRenderer(null);
+    drawRenderer.draw(
+      doc,
+      physics,
+      { draggingIndex: -1, hoveredIndex: -1, animateIndex: -1, editorFocusIndex: -1, editorPairIndex: -1, visibleMask },
+      { targetCtx: ctx, targetView: framedView, targetWidth: cssW, targetHeight: cssH, targetDpr: dpr }
+    );
+    return out;
+  }
+  return null;
 }
 
 export function exportSvg(doc, physics, width, height, baseName, visibleMask = null, options = {}) {
@@ -201,16 +306,7 @@ export function exportPng(canvas, baseName, isTwilight = false, { doc = null, ph
   if (!ctx) {
     return Promise.reject(new Error('Could not create 2D canvas context for PNG export.'));
   }
-  if (isTwilight) {
-    const grad = ctx.createLinearGradient(0, 0, 0, out.height);
-    for (const [stop, color] of PALETTE.twilightStops) {
-      grad.addColorStop(stop, color);
-    }
-    ctx.fillStyle = grad;
-  } else {
-    ctx.fillStyle = PALETTE.lightBg;
-  }
-  ctx.fillRect(0, 0, out.width, out.height);
+  paintCanvasBackground(ctx, out.width, out.height, isTwilight);
 
   if (doc && physics && renderer) {
     const framedView = computeFigureFrame(doc, physics, cssW, cssH, visibleMask, text => renderer.measureLabelWidth(text));

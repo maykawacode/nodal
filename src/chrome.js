@@ -11,7 +11,7 @@ import {
   startDroppedFileHandleCapture,
 } from './file-io.js';
 import {
-  buildPrintSvgString,
+  buildPrintCanvas,
   exportSvg,
   exportPng,
   exportCsvBundle,
@@ -701,8 +701,7 @@ export class ChromeController {
   _preparePrintSheet() {
     const sheet = this.els.printSheet;
     const doc = this.store.doc;
-    if (!sheet || !doc) return;
-    sheet.textContent = '';
+    if (!sheet || !doc || sheet.childElementCount > 0) return;
 
     const head = document.createElement('div');
     head.className = 'print-sheet-head';
@@ -730,23 +729,32 @@ export class ChromeController {
 
     const graphic = document.createElement('div');
     graphic.className = 'print-sheet-graphic';
-    const svgStr = buildPrintSvgString(doc, this.store.physics, this.store.runtime.visibleMask, {
-      measureLabel: text => this.renderer.measureLabelWidth(text),
+    const printCanvas = buildPrintCanvas(doc, this.store.physics, {
+      visibleMask: this.store.runtime.visibleMask,
+      renderer: this.renderer,
+      targetLongEdgePx: 6000,
     });
-    const parsed = new DOMParser().parseFromString(svgStr, 'image/svg+xml');
-    if (parsed.documentElement && parsed.documentElement.nodeName.toLowerCase() === 'svg') {
-      graphic.appendChild(document.importNode(parsed.documentElement, true));
+    if (printCanvas) {
+      printCanvas.className = 'print-sheet-canvas';
+      graphic.appendChild(printCanvas);
     }
 
     sheet.append(head, graphic);
   }
 
   _clearPrintSheet() {
-    if (this.els.printSheet) this.els.printSheet.textContent = '';
+    const sheet = this.els.printSheet;
+    if (!sheet) return;
+    for (const c of sheet.querySelectorAll('canvas')) {
+      c.width = 0;
+      c.height = 0;
+    }
+    sheet.textContent = '';
   }
 
   _printDocument() {
     if (!this.store.doc) return;
+    this._clearPrintSheet();
     this._preparePrintSheet();
     window.print();
   }
