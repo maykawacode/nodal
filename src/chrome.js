@@ -11,6 +11,7 @@ import {
   displayFileStem,
 } from './file-io.js';
 import {
+  buildPrintSvgString,
   exportSvg,
   exportPng,
   exportCsv,
@@ -150,6 +151,7 @@ export class ChromeController {
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
       btnWelcomeTemplate: document.getElementById('btn-welcome-template'),
       dropOverlay: document.getElementById('drop-overlay'),
+      printSheet: document.getElementById('print-sheet'),
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
@@ -176,6 +178,7 @@ export class ChromeController {
     this._bindInlineTopRename();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
+    this._bindPrintEvents();
 
     this.store.subscribe(ev => this._onStoreEvent(ev));
     this._setDocumentActionsEnabled(false);
@@ -668,7 +671,7 @@ export class ChromeController {
         this.renderer.height,
         this.store.fileName,
         this.store.runtime.visibleMask,
-        { frameTight: true }
+        { frameTight: true, measureLabel: text => this.renderer.measureLabelWidth(text) }
       );
       this.showWhisper('Exported figure-framed vector SVG');
     });
@@ -692,10 +695,7 @@ export class ChromeController {
         this.showWhisper(`Could not export PNG image: ${err.message}`, { isError: true });
       }
     });
-    e.expPdf.addEventListener('click', () => {
-      if (!this.store.doc) return;
-      window.print();
-    });
+    e.expPdf.addEventListener('click', () => this._printDocument());
     e.expTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
@@ -717,7 +717,7 @@ export class ChromeController {
     e.scOpen?.addEventListener('click', () => this.session.handleOpenFile());
     e.scSave?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
     e.scSaveAs?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: true }));
-    e.scPrint?.addEventListener('click', () => { if (this.store.doc) window.print(); });
+    e.scPrint?.addEventListener('click', () => this._printDocument());
     e.scUndo?.addEventListener('click', () => {
       if (this.store.undo()) this.showWhisper('Undid last change', { ms: 1600 });
     });
@@ -757,6 +757,64 @@ export class ChromeController {
     e.btnSpotlight?.addEventListener('click', () => this.canvasCtrl.toggleSpotlight());
     e.btnSpotPrev?.addEventListener('click', () => this.canvasCtrl.stepSpotlight(-1));
     e.btnSpotNext?.addEventListener('click', () => this.canvasCtrl.stepSpotlight(1));
+  }
+
+  _bindPrintEvents() {
+    window.addEventListener('beforeprint', () => this._preparePrintSheet());
+    window.addEventListener('afterprint', () => this._clearPrintSheet());
+  }
+
+  _preparePrintSheet() {
+    const sheet = this.els.printSheet;
+    const doc = this.store.doc;
+    if (!sheet || !doc) return;
+    sheet.textContent = '';
+
+    const head = document.createElement('div');
+    head.className = 'print-sheet-head';
+    const nameGroup = document.createElement('span');
+    nameGroup.className = 'print-sheet-name';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'print-sheet-title';
+    titleEl.textContent = displayFileStem(this.store.fileName);
+    nameGroup.appendChild(titleEl);
+    if (doc.title) {
+      const subEl = document.createElement('span');
+      subEl.textContent = `—  ${doc.title}`;
+      nameGroup.appendChild(subEl);
+    }
+    const dateEl = document.createElement('span');
+    dateEl.className = 'print-sheet-date';
+    dateEl.textContent = new Date().toLocaleString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    head.append(nameGroup, dateEl);
+
+    const graphic = document.createElement('div');
+    graphic.className = 'print-sheet-graphic';
+    const svgStr = buildPrintSvgString(doc, this.store.physics, this.store.runtime.visibleMask, {
+      measureLabel: text => this.renderer.measureLabelWidth(text),
+    });
+    const parsed = new DOMParser().parseFromString(svgStr, 'image/svg+xml');
+    if (parsed.documentElement && parsed.documentElement.nodeName.toLowerCase() === 'svg') {
+      graphic.appendChild(document.importNode(parsed.documentElement, true));
+    }
+
+    sheet.append(head, graphic);
+  }
+
+  _clearPrintSheet() {
+    if (this.els.printSheet) this.els.printSheet.textContent = '';
+  }
+
+  _printDocument() {
+    if (!this.store.doc) return;
+    this._preparePrintSheet();
+    window.print();
   }
 
   _bindFileDropAndPaste() {

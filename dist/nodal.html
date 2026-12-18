@@ -1502,19 +1502,80 @@ body.is-resizing-drawer * {
 
 /* --- Print / PDF --- */
 
+.print-sheet {
+  display: none;
+}
+
 @media print {
+  @page {
+    margin: 0.4in;
+  }
   html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: visible;
+    background: #FFFFFF !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .top-bar, .bottom-bar, .inspector, .help-overlay, .whisper-line, .welcome-overlay,
+  body.twilight {
+    background: #161A24 !important;
+  }
+  #graph-canvas, .top-bar, .bottom-bar, .inspector, .help-overlay, .whisper-line, .welcome-overlay,
   .node-popover, .edge-popover, .confirm-overlay, .drop-overlay {
     display: none !important;
   }
-  #graph-canvas {
-    position: static;
+  .print-sheet {
+    display: flex !important;
+    flex-direction: column;
     width: 100vw;
     height: 100vh;
+    padding: 0;
+    margin: 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .print-sheet-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 2px 6px;
+    margin-bottom: 6px;
+    border-bottom: 0.5pt solid var(--border);
+    font-size: 10px;
+    color: var(--fg-muted);
+    flex-shrink: 0;
+  }
+  .print-sheet-name {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .print-sheet-title {
+    font-weight: 700;
+    color: var(--fg);
+  }
+  .print-sheet-date {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .print-sheet-graphic {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .print-sheet-graphic svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
   }
 }
 
@@ -1847,6 +1908,9 @@ body.is-resizing-drawer * {
   <div id="drop-overlay" class="drop-overlay hidden">
     <span>Drop .nodal, Excel (.xlsx), CSV, or TSV to open</span>
   </div>
+
+  <!-- Vector Print / PDF Sheet (populated only during Print / Save as PDF) -->
+  <div id="print-sheet" class="print-sheet" aria-hidden="true"></div>
 
   <script>
 (function () {
@@ -8855,13 +8919,20 @@ function computeFigureFrame(doc, physics, width, height, visibleMask = null, mea
  * Generate a standalone vector SVG matching the current canvas state.
  * Pass { frameTight: true } to center the visible graph cleanly without sidebar gutters.
  */
-function buildSvgString(doc, physics, width, height, visibleMask = null, { frameTight = false } = {}) {
+function buildSvgString(
+  doc,
+  physics,
+  width,
+  height,
+  visibleMask = null,
+  { frameTight = false, measureLabel = null } = {}
+) {
   const view = frameTight
-    ? computeFigureFrame(doc, physics, width, height, visibleMask)
+    ? computeFigureFrame(doc, physics, width, height, visibleMask, measureLabel)
     : doc.view;
   const lines = [];
   lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
-  lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
+  lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet">`);
   if (view.twilight) {
     lines.push(`  <defs>`);
     lines.push(`    <linearGradient id="twilight-bg" x1="0" y1="0" x2="0" y2="1">`);
@@ -8878,6 +8949,44 @@ function buildSvgString(doc, physics, width, height, visibleMask = null, { frame
   });
   lines.push(`</svg>`);
   return lines.join('\n');
+}
+
+/**
+ * Generate a crisp vector SVG sized to the visible graph's natural aspect ratio
+ * for aspect-preserving Print / Save-as-PDF output across Portrait and Landscape pages.
+ */
+function buildPrintSvgString(doc, physics, visibleMask = null, { measureLabel = null } = {}) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const n = doc && physics ? Math.min(doc.nodes.length, physics.n) : 0;
+  for (let i = 0; i < n; i++) {
+    if (visibleMask && !visibleMask[i]) continue;
+    const x = physics.x[i];
+    const y = physics.y[i];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+
+  let width = 1000;
+  let height = 760;
+  if (Number.isFinite(minX) && Number.isFinite(minY)) {
+    const spanX = Math.max(120, (maxX - minX) + 140);
+    const spanY = Math.max(120, (maxY - minY) + 100);
+    const aspect = Math.max(0.65, Math.min(1.65, spanX / spanY));
+    if (aspect >= 1) {
+      width = 1050;
+      height = Math.round(width / aspect);
+    } else {
+      height = 1050;
+      width = Math.round(height * aspect);
+    }
+  }
+  return buildSvgString(doc, physics, width, height, visibleMask, { frameTight: true, measureLabel });
 }
 
 function exportSvg(doc, physics, width, height, baseName, visibleMask = null, options = {}) {
@@ -12797,6 +12906,7 @@ class ChromeController {
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
       btnWelcomeTemplate: document.getElementById('btn-welcome-template'),
       dropOverlay: document.getElementById('drop-overlay'),
+      printSheet: document.getElementById('print-sheet'),
     };
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
@@ -12823,6 +12933,7 @@ class ChromeController {
     this._bindInlineTopRename();
     this._bindFileDropAndPaste();
     this._bindKeyboard();
+    this._bindPrintEvents();
 
     this.store.subscribe(ev => this._onStoreEvent(ev));
     this._setDocumentActionsEnabled(false);
@@ -13315,7 +13426,7 @@ class ChromeController {
         this.renderer.height,
         this.store.fileName,
         this.store.runtime.visibleMask,
-        { frameTight: true }
+        { frameTight: true, measureLabel: text => this.renderer.measureLabelWidth(text) }
       );
       this.showWhisper('Exported figure-framed vector SVG');
     });
@@ -13339,10 +13450,7 @@ class ChromeController {
         this.showWhisper(`Could not export PNG image: ${err.message}`, { isError: true });
       }
     });
-    e.expPdf.addEventListener('click', () => {
-      if (!this.store.doc) return;
-      window.print();
-    });
+    e.expPdf.addEventListener('click', () => this._printDocument());
     e.expTemplate.addEventListener('click', () => {
       exportBlankTemplateCsv();
       this.showWhisper('Downloaded blank CSV template (nodal-template.csv)');
@@ -13364,7 +13472,7 @@ class ChromeController {
     e.scOpen?.addEventListener('click', () => this.session.handleOpenFile());
     e.scSave?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
     e.scSaveAs?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: true }));
-    e.scPrint?.addEventListener('click', () => { if (this.store.doc) window.print(); });
+    e.scPrint?.addEventListener('click', () => this._printDocument());
     e.scUndo?.addEventListener('click', () => {
       if (this.store.undo()) this.showWhisper('Undid last change', { ms: 1600 });
     });
@@ -13404,6 +13512,64 @@ class ChromeController {
     e.btnSpotlight?.addEventListener('click', () => this.canvasCtrl.toggleSpotlight());
     e.btnSpotPrev?.addEventListener('click', () => this.canvasCtrl.stepSpotlight(-1));
     e.btnSpotNext?.addEventListener('click', () => this.canvasCtrl.stepSpotlight(1));
+  }
+
+  _bindPrintEvents() {
+    window.addEventListener('beforeprint', () => this._preparePrintSheet());
+    window.addEventListener('afterprint', () => this._clearPrintSheet());
+  }
+
+  _preparePrintSheet() {
+    const sheet = this.els.printSheet;
+    const doc = this.store.doc;
+    if (!sheet || !doc) return;
+    sheet.textContent = '';
+
+    const head = document.createElement('div');
+    head.className = 'print-sheet-head';
+    const nameGroup = document.createElement('span');
+    nameGroup.className = 'print-sheet-name';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'print-sheet-title';
+    titleEl.textContent = displayFileStem(this.store.fileName);
+    nameGroup.appendChild(titleEl);
+    if (doc.title) {
+      const subEl = document.createElement('span');
+      subEl.textContent = `—  ${doc.title}`;
+      nameGroup.appendChild(subEl);
+    }
+    const dateEl = document.createElement('span');
+    dateEl.className = 'print-sheet-date';
+    dateEl.textContent = new Date().toLocaleString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    head.append(nameGroup, dateEl);
+
+    const graphic = document.createElement('div');
+    graphic.className = 'print-sheet-graphic';
+    const svgStr = buildPrintSvgString(doc, this.store.physics, this.store.runtime.visibleMask, {
+      measureLabel: text => this.renderer.measureLabelWidth(text),
+    });
+    const parsed = new DOMParser().parseFromString(svgStr, 'image/svg+xml');
+    if (parsed.documentElement && parsed.documentElement.nodeName.toLowerCase() === 'svg') {
+      graphic.appendChild(document.importNode(parsed.documentElement, true));
+    }
+
+    sheet.append(head, graphic);
+  }
+
+  _clearPrintSheet() {
+    if (this.els.printSheet) this.els.printSheet.textContent = '';
+  }
+
+  _printDocument() {
+    if (!this.store.doc) return;
+    this._preparePrintSheet();
+    window.print();
   }
 
   _bindFileDropAndPaste() {

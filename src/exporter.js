@@ -115,13 +115,20 @@ export function computeFigureFrame(doc, physics, width, height, visibleMask = nu
  * Generate a standalone vector SVG matching the current canvas state.
  * Pass { frameTight: true } to center the visible graph cleanly without sidebar gutters.
  */
-export function buildSvgString(doc, physics, width, height, visibleMask = null, { frameTight = false } = {}) {
+export function buildSvgString(
+  doc,
+  physics,
+  width,
+  height,
+  visibleMask = null,
+  { frameTight = false, measureLabel = null } = {}
+) {
   const view = frameTight
-    ? computeFigureFrame(doc, physics, width, height, visibleMask)
+    ? computeFigureFrame(doc, physics, width, height, visibleMask, measureLabel)
     : doc.view;
   const lines = [];
   lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
-  lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
+  lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet">`);
   if (view.twilight) {
     lines.push(`  <defs>`);
     lines.push(`    <linearGradient id="twilight-bg" x1="0" y1="0" x2="0" y2="1">`);
@@ -138,6 +145,44 @@ export function buildSvgString(doc, physics, width, height, visibleMask = null, 
   });
   lines.push(`</svg>`);
   return lines.join('\n');
+}
+
+/**
+ * Generate a crisp vector SVG sized to the visible graph's natural aspect ratio
+ * for aspect-preserving Print / Save-as-PDF output across Portrait and Landscape pages.
+ */
+export function buildPrintSvgString(doc, physics, visibleMask = null, { measureLabel = null } = {}) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const n = doc && physics ? Math.min(doc.nodes.length, physics.n) : 0;
+  for (let i = 0; i < n; i++) {
+    if (visibleMask && !visibleMask[i]) continue;
+    const x = physics.x[i];
+    const y = physics.y[i];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+
+  let width = 1000;
+  let height = 760;
+  if (Number.isFinite(minX) && Number.isFinite(minY)) {
+    const spanX = Math.max(120, (maxX - minX) + 140);
+    const spanY = Math.max(120, (maxY - minY) + 100);
+    const aspect = Math.max(0.65, Math.min(1.65, spanX / spanY));
+    if (aspect >= 1) {
+      width = 1050;
+      height = Math.round(width / aspect);
+    } else {
+      height = 1050;
+      width = Math.round(height * aspect);
+    }
+  }
+  return buildSvgString(doc, physics, width, height, visibleMask, { frameTight: true, measureLabel });
 }
 
 export function exportSvg(doc, physics, width, height, baseName, visibleMask = null, options = {}) {

@@ -63,7 +63,7 @@ import { HistoryStack } from '../src/history.js';
 import { SessionController } from '../src/session.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
-import { buildSvgString, computeFigureFrame, exportPng } from '../src/exporter.js';
+import { buildSvgString, buildPrintSvgString, computeFigureFrame, exportPng } from '../src/exporter.js';
 import { computeFitView, CanvasRenderer, obbIntersects } from '../src/renderer.js';
 import {
   CanvasController,
@@ -266,9 +266,15 @@ test('CSV export and vector SVG export produce valid output', () => {
   const svg = buildSvgString(doc, physics, 1000, 700);
   assert.ok(svg.startsWith('<?xml'));
   assert.ok(svg.includes('<svg '));
+  assert.ok(svg.includes('preserveAspectRatio="xMidYMid meet"'));
   assert.ok(svg.includes('<circle '));
   assert.ok(svg.includes('<line '));
   assert.ok(svg.includes('lay out plans'));
+
+  const printSvg = buildPrintSvgString(doc, physics);
+  assert.ok(printSvg.includes('preserveAspectRatio="xMidYMid meet"'));
+  assert.ok(printSvg.includes('lay out plans'));
+  assert.doesNotMatch(printSvg, /\bNaN\b/);
 
   doc.view.twilight = true;
   const twilightSvg = buildSvgString(doc, physics, 1000, 700);
