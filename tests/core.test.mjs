@@ -23,7 +23,7 @@ import {
   LABEL_ZOOM_CONFIG,
   computeLabelFontPx,
 } from '../src/visuals.js';
-import { parseMatrixText, serializeMatrixToCsv, serializeEdgeListToCsv, isEdgeListGrid } from '../src/csv.js';
+import { parseMatrixText, serializeMatrixToCsv, serializeEdgeListToCsv, serializeItemsToCsv, isEdgeListGrid } from '../src/csv.js';
 import { normalizeViewState, computeVisibleMask, buildInspectorModel, computeEdgeHistogram } from '../src/graph.js';
 import { serializeDocument, deserializeDocument } from '../src/project-codec.js';
 import { VerletEngine, ShakeDetector } from '../src/physics.js';
@@ -59,12 +59,13 @@ import {
   selectMatrixSheet,
   findCompanionSheets,
   buildXlsxWorkbookBytes,
+  readZipEntries,
 } from '../src/xlsx.js';
 import { HistoryStack } from '../src/history.js';
 import { SessionController } from '../src/session.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
-import { buildSvgString, buildPrintSvgString, computeFigureFrame, exportPng } from '../src/exporter.js';
+import { buildSvgString, buildPrintSvgString, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
 import { computeFitView, CanvasRenderer, obbIntersects } from '../src/renderer.js';
 import {
   CanvasController,
@@ -2492,4 +2493,31 @@ test('Tier 1 desktop save: drop handles, external conflict checks, folder memory
   await session.handleDroppedFile(await csvHandle.getFile(), csvHandle);
   assert.equal(session.hasLinkedFile(), false);
   assert.ok(handleEvents.includes(true) && handleEvents.includes(false));
+});
+
+test('CSV bundle export (.zip) packages Matrix, Links, and Items CSVs matching Excel sheets', async () => {
+  const doc = createBlankDocument('CSV Bundle Study', ['Alpha', 'Beta', 'Gamma']);
+  setDirectedEdge(doc, 0, 1, { score: 0.85, label: 'leads' });
+  setEdgeScore(doc, 1, 2, 0.5);
+  doc.nodes[0].locked = true;
+  doc.nodes[0].customColor = '#66C2B2';
+  doc.nodes[0].tags = ['core', 'hub'];
+  doc.nodes[0].attrs = { group: 'A' };
+
+  const zipBytes = await buildCsvBundleBytes(doc, 'My Study.nodal');
+  const entries = await readZipEntries(zipBytes.buffer.slice(zipBytes.byteOffset, zipBytes.byteOffset + zipBytes.byteLength));
+  const dec = new TextDecoder('utf-8');
+  assert.equal(entries.has('My Study-matrix.csv'), true);
+  assert.equal(entries.has('My Study-links.csv'), true);
+  assert.equal(entries.has('My Study-items.csv'), true);
+
+  const matrixCsv = dec.decode(entries.get('My Study-matrix.csv'));
+  const linksCsv = dec.decode(entries.get('My Study-links.csv'));
+  const itemsCsv = dec.decode(entries.get('My Study-items.csv'));
+
+  assert.equal(matrixCsv, serializeMatrixToCsv(doc.title, doc.nodes.map(n => n.label), doc.edges));
+  assert.equal(linksCsv, serializeEdgeListToCsv(doc));
+  assert.equal(itemsCsv, serializeItemsToCsv(doc));
+  assert.match(itemsCsv, /^Item,Links \(Degree\),Total Strength,Importance,Pinned,Custom Color,Tags,group\n/);
+  assert.match(itemsCsv, /Alpha,.*,Yes,#66C2B2,core; hub,A/);
 });

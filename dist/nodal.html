@@ -1596,8 +1596,7 @@ body.is-resizing-drawer * {
         <button id="btn-export" class="btn" disabled aria-haspopup="menu" aria-expanded="false" title="Export spreadsheet, vector SVG, image, or PDF">Export ▾</button>
         <div id="export-menu" class="dropdown-menu surface-card hidden" role="menu" aria-label="Export">
           <button id="exp-xlsx" role="menuitem"><span>Export Excel (.xlsx)</span></button>
-          <button id="exp-csv" role="menuitem"><span>Export CSV Matrix</span></button>
-          <button id="exp-csv-links" role="menuitem"><span>Export CSV Links</span></button>
+          <button id="exp-csv" role="menuitem"><span>Export CSV (.zip)</span></button>
           <div class="menu-sep" role="separator"></div>
           <button id="exp-svg" role="menuitem"><span>Export SVG (Vector)</span></button>
           <button id="exp-png" role="menuitem"><span>Export PNG Image</span></button>
@@ -3689,6 +3688,64 @@ function serializeEdgeListToCsv(doc) {
   return lines.join('\n') + '\n';
 }
 
+/**
+ * Compute shared Items-table schema metadata (headers, optional columns, max label length)
+ * used by both Excel's Items sheet and CSV Items export.
+ */
+function summarizeItemsTable(doc) {
+  let maxLabelLen = 14;
+  let hasSet = false;
+  let hasTags = false;
+  const extraKeySet = new Set();
+
+  for (const node of doc.nodes || []) {
+    maxLabelLen = Math.max(maxLabelLen, String(node.label || '').length);
+    if (typeof node.set === 'string' && node.set) hasSet = true;
+    if (cleanTagList(node.tags)) hasTags = true;
+    const attrs = cleanAttrMap(node.attrs, RESERVED_NODE_COLS);
+    if (attrs) {
+      for (const k of Object.keys(attrs)) extraKeySet.add(k);
+    }
+  }
+  const extraKeys = Array.from(extraKeySet).sort();
+  const headers = ['Item', 'Links (Degree)', 'Total Strength', 'Importance', 'Pinned', 'Custom Color'];
+  if (hasSet) headers.push('Set');
+  if (hasTags) headers.push('Tags');
+  for (const k of extraKeys) headers.push(k);
+
+  return { headers, hasSet, hasTags, extraKeys, maxLabelLen };
+}
+
+/**
+ * Serialize per-item metrics and metadata to CSV, matching Excel's Items sheet columns.
+ */
+function serializeItemsToCsv(doc) {
+  const { headers, hasSet, hasTags, extraKeys } = summarizeItemsTable(doc);
+  const lines = [headers.map(csvEscape).join(',')];
+
+  for (const node of doc.nodes || []) {
+    const row = [
+      csvEscape(node.label || ''),
+      String(node.degree || 0),
+      String(Number((node.strength || 0).toFixed(3))),
+      String(Number((node.importance || 0).toFixed(3))),
+      node.locked ? 'Yes' : 'No',
+      csvEscape(node.customColor || 'Auto'),
+    ];
+    if (hasSet) row.push(csvEscape(node.set || ''));
+    if (hasTags) {
+      const tags = cleanTagList(node.tags);
+      row.push(csvEscape(tags ? tags.join('; ') : ''));
+    }
+    for (const k of extraKeys) {
+      const val = node.attrs?.[k];
+      row.push(csvEscape(val === undefined || val === null ? '' : String(val)));
+    }
+    lines.push(row.join(','));
+  }
+  return lines.join('\n') + '\n';
+}
+
 // === xlsx.js ===
 // Zero-dependency pure-JS Excel (.xlsx / OOXML) reader and writer for Nodal.
 //
@@ -4367,27 +4424,8 @@ function buildLinksSheetXml(doc) {
 }
 
 function buildItemsSheetXml(doc) {
-  let maxLabelLen = 14;
-  let hasSet = false;
-  let hasTags = false;
-  const extraKeySet = new Set();
-
-  for (const node of doc.nodes) {
-    maxLabelLen = Math.max(maxLabelLen, String(node.label || '').length);
-    if (typeof node.set === 'string' && node.set) hasSet = true;
-    if (cleanTagList(node.tags)) hasTags = true;
-    const attrs = cleanAttrMap(node.attrs, RESERVED_NODE_COLS);
-    if (attrs) {
-      for (const k of Object.keys(attrs)) extraKeySet.add(k);
-    }
-  }
-  const extraKeys = Array.from(extraKeySet).sort();
+  const { headers, hasSet, hasTags, extraKeys, maxLabelLen } = summarizeItemsTable(doc);
   const labelColWidth = Math.min(40, Math.max(18, maxLabelLen + 3));
-
-  const headers = ['Item', 'Links (Degree)', 'Total Strength', 'Importance', 'Pinned', 'Custom Color'];
-  if (hasSet) headers.push('Set');
-  if (hasTags) headers.push('Tags');
-  for (const k of extraKeys) headers.push(k);
 
   const lastCol = colIndexToLetters(headers.length - 1);
   const lines = [];
@@ -9275,15 +9313,22 @@ function exportPng(canvas, baseName, isTwilight = false, { doc = null, physics =
   });
 }
 
-function exportCsv(doc, baseName) {
+async function buildCsvBundleBytes(doc, baseName) {
+  if (!doc || !Array.isArray(doc.nodes)) {
+    throw new Error('No document available to export.');
+  }
+  const stem = stripExportStem(baseName);
   const labels = doc.nodes.map(n => n.label);
-  const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
-  downloadBlob(`${stripExportStem(baseName)}.csv`, csv, 'text/csv;charset=utf-8');
+  return writeZipEntries([
+    { name: `${stem}-matrix.csv`, text: serializeMatrixToCsv(doc.title, labels, doc.edges) },
+    { name: `${stem}-links.csv`, text: serializeEdgeListToCsv(doc) },
+    { name: `${stem}-items.csv`, text: serializeItemsToCsv(doc) },
+  ]);
 }
 
-function exportCsvLinks(doc, baseName) {
-  const csv = serializeEdgeListToCsv(doc);
-  downloadBlob(`${stripExportStem(baseName)}-links.csv`, csv, 'text/csv;charset=utf-8');
+async function exportCsvBundle(doc, baseName) {
+  const bytes = await buildCsvBundleBytes(doc, baseName);
+  downloadBlob(`${stripExportStem(baseName)}-csv.zip`, bytes, 'application/zip');
 }
 
 async function exportXlsx(doc, baseName) {
@@ -13098,7 +13143,6 @@ class ChromeController {
       exportMenu: document.getElementById('export-menu'),
       expXlsx: document.getElementById('exp-xlsx'),
       expCsv: document.getElementById('exp-csv'),
-      expCsvLinks: document.getElementById('exp-csv-links'),
       expSvg: document.getElementById('exp-svg'),
       expPng: document.getElementById('exp-png'),
       expPdf: document.getElementById('exp-pdf'),
@@ -13595,17 +13639,15 @@ class ChromeController {
         this.showWhisper(`Could not export Excel file: ${err.message}`, { isError: true });
       }
     });
-    e.expCsv.addEventListener('click', () => {
+    e.expCsv.addEventListener('click', async () => {
       const doc = this.store.doc;
       if (!doc) return;
-      exportCsv(doc, this.store.fileName);
-      this.showWhisper('Exported CSV matrix');
-    });
-    e.expCsvLinks?.addEventListener('click', () => {
-      const doc = this.store.doc;
-      if (!doc) return;
-      exportCsvLinks(doc, this.store.fileName);
-      this.showWhisper('Exported CSV edge list (with direction & labels)');
+      try {
+        await exportCsvBundle(doc, this.store.fileName);
+        this.showWhisper('Exported CSV bundle (.zip — Matrix, Links & Items)');
+      } catch (err) {
+        this.showWhisper(`Could not export CSV bundle: ${err.message}`, { isError: true });
+      }
     });
     e.expSvg.addEventListener('click', () => {
       const doc = this.store.doc;

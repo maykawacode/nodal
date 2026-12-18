@@ -14,8 +14,7 @@ import {
   buildPrintSvgString,
   exportSvg,
   exportPng,
-  exportCsv,
-  exportCsvLinks,
+  exportCsvBundle,
   exportXlsx,
 } from './exporter.js';
 import { LinkScrubber, NodePopover, EdgePopover } from './widgets.js';
@@ -94,7 +93,6 @@ export class ChromeController {
       exportMenu: document.getElementById('export-menu'),
       expXlsx: document.getElementById('exp-xlsx'),
       expCsv: document.getElementById('exp-csv'),
-      expCsvLinks: document.getElementById('exp-csv-links'),
       expSvg: document.getElementById('exp-svg'),
       expPng: document.getElementById('exp-png'),
       expPdf: document.getElementById('exp-pdf'),
@@ -591,17 +589,15 @@ export class ChromeController {
         this.showWhisper(`Could not export Excel file: ${err.message}`, { isError: true });
       }
     });
-    e.expCsv.addEventListener('click', () => {
+    e.expCsv.addEventListener('click', async () => {
       const doc = this.store.doc;
       if (!doc) return;
-      exportCsv(doc, this.store.fileName);
-      this.showWhisper('Exported CSV matrix');
-    });
-    e.expCsvLinks?.addEventListener('click', () => {
-      const doc = this.store.doc;
-      if (!doc) return;
-      exportCsvLinks(doc, this.store.fileName);
-      this.showWhisper('Exported CSV edge list (with direction & labels)');
+      try {
+        await exportCsvBundle(doc, this.store.fileName);
+        this.showWhisper('Exported CSV bundle (.zip — Matrix, Links & Items)');
+      } catch (err) {
+        this.showWhisper(`Could not export CSV bundle: ${err.message}`, { isError: true });
+      }
     });
     e.expSvg.addEventListener('click', () => {
       const doc = this.store.doc;

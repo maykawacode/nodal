@@ -13,7 +13,7 @@
 // - Import feeds parsed 2D grids into csv.js's shared buildMatrixFromGrid() so CSV, TSV,
 //   clipboard paste, and Excel share one validation, clamping, and asymmetry pipeline.
 
-import { RESERVED_NODE_COLS, summarizeDirectedEdges, cleanTagList, cleanAttrMap } from './csv.js';
+import { summarizeDirectedEdges, summarizeItemsTable, cleanTagList } from './csv.js';
 
 const XLSX_ENCODER = new TextEncoder();
 const XLSX_DECODER = new TextDecoder('utf-8');
@@ -88,7 +88,7 @@ async function zipInflateRaw(bytes) {
  * Extract all files from a ZIP archive (handling Central Directory sizes for
  * data-descriptor ZIPs written by Microsoft Excel, Apple Numbers, and Google Sheets).
  */
-async function readZipEntries(arrayBuffer) {
+export async function readZipEntries(arrayBuffer) {
   const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
   if (
     bytes.length >= 8 &&
@@ -164,7 +164,7 @@ async function readZipEntries(arrayBuffer) {
 /**
  * Build a valid ZIP archive Uint8Array from [{ name, text }].
  */
-async function writeZipEntries(entries) {
+export async function writeZipEntries(entries) {
   const prepared = [];
   let localTotal = 0;
   let cdTotal = 0;
@@ -677,27 +677,8 @@ function buildLinksSheetXml(doc) {
 }
 
 function buildItemsSheetXml(doc) {
-  let maxLabelLen = 14;
-  let hasSet = false;
-  let hasTags = false;
-  const extraKeySet = new Set();
-
-  for (const node of doc.nodes) {
-    maxLabelLen = Math.max(maxLabelLen, String(node.label || '').length);
-    if (typeof node.set === 'string' && node.set) hasSet = true;
-    if (cleanTagList(node.tags)) hasTags = true;
-    const attrs = cleanAttrMap(node.attrs, RESERVED_NODE_COLS);
-    if (attrs) {
-      for (const k of Object.keys(attrs)) extraKeySet.add(k);
-    }
-  }
-  const extraKeys = Array.from(extraKeySet).sort();
+  const { headers, hasSet, hasTags, extraKeys, maxLabelLen } = summarizeItemsTable(doc);
   const labelColWidth = Math.min(40, Math.max(18, maxLabelLen + 3));
-
-  const headers = ['Item', 'Links (Degree)', 'Total Strength', 'Importance', 'Pinned', 'Custom Color'];
-  if (hasSet) headers.push('Set');
-  if (hasTags) headers.push('Tags');
-  for (const k of extraKeys) headers.push(k);
 
   const lastCol = colIndexToLetters(headers.length - 1);
   const lines = [];

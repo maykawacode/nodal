@@ -1,6 +1,6 @@
 import { PALETTE } from './config.js';
-import { serializeMatrixToCsv, serializeEdgeListToCsv } from './csv.js';
-import { buildXlsxWorkbookBytes } from './xlsx.js';
+import { serializeMatrixToCsv, serializeEdgeListToCsv, serializeItemsToCsv } from './csv.js';
+import { buildXlsxWorkbookBytes, writeZipEntries } from './xlsx.js';
 import { downloadBlob, displayFileStem } from './file-io.js';
 import { CanvasRenderer, computeFitView } from './renderer.js';
 
@@ -236,15 +236,22 @@ export function exportPng(canvas, baseName, isTwilight = false, { doc = null, ph
   });
 }
 
-export function exportCsv(doc, baseName) {
+export async function buildCsvBundleBytes(doc, baseName) {
+  if (!doc || !Array.isArray(doc.nodes)) {
+    throw new Error('No document available to export.');
+  }
+  const stem = stripExportStem(baseName);
   const labels = doc.nodes.map(n => n.label);
-  const csv = serializeMatrixToCsv(doc.title, labels, doc.edges);
-  downloadBlob(`${stripExportStem(baseName)}.csv`, csv, 'text/csv;charset=utf-8');
+  return writeZipEntries([
+    { name: `${stem}-matrix.csv`, text: serializeMatrixToCsv(doc.title, labels, doc.edges) },
+    { name: `${stem}-links.csv`, text: serializeEdgeListToCsv(doc) },
+    { name: `${stem}-items.csv`, text: serializeItemsToCsv(doc) },
+  ]);
 }
 
-export function exportCsvLinks(doc, baseName) {
-  const csv = serializeEdgeListToCsv(doc);
-  downloadBlob(`${stripExportStem(baseName)}-links.csv`, csv, 'text/csv;charset=utf-8');
+export async function exportCsvBundle(doc, baseName) {
+  const bytes = await buildCsvBundleBytes(doc, baseName);
+  downloadBlob(`${stripExportStem(baseName)}-csv.zip`, bytes, 'application/zip');
 }
 
 export async function exportXlsx(doc, baseName) {

@@ -878,3 +878,61 @@ export function serializeEdgeListToCsv(doc) {
   }
   return lines.join('\n') + '\n';
 }
+
+/**
+ * Compute shared Items-table schema metadata (headers, optional columns, max label length)
+ * used by both Excel's Items sheet and CSV Items export.
+ */
+export function summarizeItemsTable(doc) {
+  let maxLabelLen = 14;
+  let hasSet = false;
+  let hasTags = false;
+  const extraKeySet = new Set();
+
+  for (const node of doc.nodes || []) {
+    maxLabelLen = Math.max(maxLabelLen, String(node.label || '').length);
+    if (typeof node.set === 'string' && node.set) hasSet = true;
+    if (cleanTagList(node.tags)) hasTags = true;
+    const attrs = cleanAttrMap(node.attrs, RESERVED_NODE_COLS);
+    if (attrs) {
+      for (const k of Object.keys(attrs)) extraKeySet.add(k);
+    }
+  }
+  const extraKeys = Array.from(extraKeySet).sort();
+  const headers = ['Item', 'Links (Degree)', 'Total Strength', 'Importance', 'Pinned', 'Custom Color'];
+  if (hasSet) headers.push('Set');
+  if (hasTags) headers.push('Tags');
+  for (const k of extraKeys) headers.push(k);
+
+  return { headers, hasSet, hasTags, extraKeys, maxLabelLen };
+}
+
+/**
+ * Serialize per-item metrics and metadata to CSV, matching Excel's Items sheet columns.
+ */
+export function serializeItemsToCsv(doc) {
+  const { headers, hasSet, hasTags, extraKeys } = summarizeItemsTable(doc);
+  const lines = [headers.map(csvEscape).join(',')];
+
+  for (const node of doc.nodes || []) {
+    const row = [
+      csvEscape(node.label || ''),
+      String(node.degree || 0),
+      String(Number((node.strength || 0).toFixed(3))),
+      String(Number((node.importance || 0).toFixed(3))),
+      node.locked ? 'Yes' : 'No',
+      csvEscape(node.customColor || 'Auto'),
+    ];
+    if (hasSet) row.push(csvEscape(node.set || ''));
+    if (hasTags) {
+      const tags = cleanTagList(node.tags);
+      row.push(csvEscape(tags ? tags.join('; ') : ''));
+    }
+    for (const k of extraKeys) {
+      const val = node.attrs?.[k];
+      row.push(csvEscape(val === undefined || val === null ? '' : String(val)));
+    }
+    lines.push(row.join(','));
+  }
+  return lines.join('\n') + '\n';
+}
