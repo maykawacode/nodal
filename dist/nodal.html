@@ -1582,7 +1582,7 @@ body.is-resizing-drawer * {
   <aside id="inspector" class="inspector" aria-label="Items and Score Table">
     <div class="sidebar-head">
       <div class="sidebar-filter-wrap">
-        <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
+        <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items &amp; links…" />
       </div>
       <div id="formula-bar" class="formula-bar hidden" aria-label="Relationship formula bar">
         <span id="formula-pair" class="formula-pair is-empty">Select a score cell</span>
@@ -4675,11 +4675,22 @@ function computeGraphMetrics(doc) {
   return doc;
 }
 
+function edgeMatchesQuery(edge, q) {
+  if (!edge || !q) return false;
+  if (typeof edge.label === 'string' && edge.label.toLowerCase().includes(q)) return true;
+  if (typeof edge.labelAB === 'string' && edge.labelAB.toLowerCase().includes(q)) return true;
+  if (typeof edge.labelBA === 'string' && edge.labelBA.toLowerCase().includes(q)) return true;
+  if (typeof edge.dirMeta?.ab?.label === 'string' && edge.dirMeta.ab.label.toLowerCase().includes(q)) return true;
+  if (typeof edge.dirMeta?.ba?.label === 'string' && edge.dirMeta.ba.label.toLowerCase().includes(q)) return true;
+  return false;
+}
+
 /**
  * Compute a fast Uint8Array visibility mask for the map (canvas, hit-test, Spotlight, SVG)
  * that matches the sidebar list identically:
  * - When doc.view.pinnedOnly is enabled (and >=1 item is pinned), restricts to pinned items.
- * - When rawQuery is non-empty, restricts to items whose labels match the query.
+ * - When rawQuery is non-empty, restricts to items whose names match OR endpoints of active
+ *   links whose relationship labels match the query.
  * - Returns null when neither filter is active (all items visible — zero-cost fast path).
  */
 function computeVisibleMask(doc, rawQuery = '') {
@@ -4693,9 +4704,22 @@ function computeVisibleMask(doc, rawQuery = '') {
   for (let i = 0; i < n; i++) {
     const node = doc.nodes[i];
     if (anyNodeFilter && !nodePassesFilters(doc, node, i)) continue;
-    if (q && !node.label.toLowerCase().includes(q)) continue;
-    mask[i] = 1;
+    if (!q || node.label.toLowerCase().includes(q)) {
+      mask[i] = 1;
+    }
   }
+
+  if (q) {
+    const edges = doc.activeEdges || doc.edges || [];
+    for (let k = 0; k < edges.length; k++) {
+      const e = edges[k];
+      if (!edgeMatchesQuery(e, q)) continue;
+      if (visibleEdgeScore(doc, e, null, false) <= 0) continue;
+      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.i], e.i)) mask[e.i] = 1;
+      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.j], e.j)) mask[e.j] = 1;
+    }
+  }
+
   return mask;
 }
 
@@ -10695,14 +10719,6 @@ class InspectorPanel {
       this.store.setQuery(e.search.value);
     });
 
-    e.search.addEventListener('keydown', ev => {
-      if (ev.key === 'Escape' && e.search.value) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this.store.setQuery('');
-      }
-    });
-
     window.addEventListener('resize', () => {
       if (this.store.ui.sidebarOpen && this._scoresRendered) {
         this._syncPanelWidth(this.store.doc, true);
@@ -13445,9 +13461,9 @@ class ChromeController {
           return;
         }
         if (this.onClearTableSelection()) { consume(); return; }
-        if (document.activeElement?.id === 'inspector-search' && this.store.query.length > 0) {
+        if (document.activeElement?.id === 'inspector-search') {
           consume();
-          this.store.setQuery('');
+          document.activeElement.blur();
           return;
         }
         if (!e.whisperLine.classList.contains('hidden')) { consume(); this.hideWhisper(); return; }

@@ -184,11 +184,22 @@ export function computeGraphMetrics(doc) {
   return doc;
 }
 
+function edgeMatchesQuery(edge, q) {
+  if (!edge || !q) return false;
+  if (typeof edge.label === 'string' && edge.label.toLowerCase().includes(q)) return true;
+  if (typeof edge.labelAB === 'string' && edge.labelAB.toLowerCase().includes(q)) return true;
+  if (typeof edge.labelBA === 'string' && edge.labelBA.toLowerCase().includes(q)) return true;
+  if (typeof edge.dirMeta?.ab?.label === 'string' && edge.dirMeta.ab.label.toLowerCase().includes(q)) return true;
+  if (typeof edge.dirMeta?.ba?.label === 'string' && edge.dirMeta.ba.label.toLowerCase().includes(q)) return true;
+  return false;
+}
+
 /**
  * Compute a fast Uint8Array visibility mask for the map (canvas, hit-test, Spotlight, SVG)
  * that matches the sidebar list identically:
  * - When doc.view.pinnedOnly is enabled (and >=1 item is pinned), restricts to pinned items.
- * - When rawQuery is non-empty, restricts to items whose labels match the query.
+ * - When rawQuery is non-empty, restricts to items whose names match OR endpoints of active
+ *   links whose relationship labels match the query.
  * - Returns null when neither filter is active (all items visible — zero-cost fast path).
  */
 export function computeVisibleMask(doc, rawQuery = '') {
@@ -202,9 +213,22 @@ export function computeVisibleMask(doc, rawQuery = '') {
   for (let i = 0; i < n; i++) {
     const node = doc.nodes[i];
     if (anyNodeFilter && !nodePassesFilters(doc, node, i)) continue;
-    if (q && !node.label.toLowerCase().includes(q)) continue;
-    mask[i] = 1;
+    if (!q || node.label.toLowerCase().includes(q)) {
+      mask[i] = 1;
+    }
   }
+
+  if (q) {
+    const edges = doc.activeEdges || doc.edges || [];
+    for (let k = 0; k < edges.length; k++) {
+      const e = edges[k];
+      if (!edgeMatchesQuery(e, q)) continue;
+      if (visibleEdgeScore(doc, e, null, false) <= 0) continue;
+      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.i], e.i)) mask[e.i] = 1;
+      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.j], e.j)) mask[e.j] = 1;
+    }
+  }
+
   return mask;
 }
 

@@ -814,9 +814,9 @@ export class ChromeController {
           return;
         }
         if (this.onClearTableSelection()) { consume(); return; }
-        if (document.activeElement?.id === 'inspector-search' && this.store.query.length > 0) {
+        if (document.activeElement?.id === 'inspector-search') {
           consume();
-          this.store.setQuery('');
+          document.activeElement.blur();
           return;
         }
         if (!e.whisperLine.classList.contains('hidden')) { consume(); this.hideWhisper(); return; }

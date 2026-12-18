@@ -212,14 +212,6 @@ export class InspectorPanel {
       this.store.setQuery(e.search.value);
     });
 
-    e.search.addEventListener('keydown', ev => {
-      if (ev.key === 'Escape' && e.search.value) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        this.store.setQuery('');
-      }
-    });
-
     window.addEventListener('resize', () => {
       if (this.store.ui.sidebarOpen && this._scoresRendered) {
         this._syncPanelWidth(this.store.doc, true);

@@ -576,6 +576,51 @@ test('computeVisibleMask matches sidebar visibility strictly and SVG honors it',
   assert.equal(computeVisibleMask(doc, ''), null);
 });
 
+test('search matches link relationship labels as well as node names while respecting active filters', () => {
+  const csv = [
+    'From,To,Score,Label',
+    'Lemon,Olive Oil,0.8,emulsifies vinaigrette',
+    'Olive Oil,Lemon,0.8,emulsifies vinaigrette',
+    'Basil,Tomatoes,0.9,lifts sweet acidity',
+    'Tomatoes,Basil,0.3,',
+    'Garlic,Salt,0,ghost inactive note',
+  ].join('\n');
+  const doc = createDocumentFromMatrixText(csv, 'LinkSearch.csv');
+  const idx = name => doc.nodes.findIndex(n => n.label === name);
+
+  // Query matching only an edge label surfaces both endpoints of that active link
+  const emuls = buildInspectorModel(doc, 'vinaigrette');
+  assert.deepEqual(
+    emuls.rows.map(i => doc.nodes[i].label).sort(),
+    ['Lemon', 'Olive Oil']
+  );
+
+  // Inactive (0-score) links with leftover labels do not pull in phantom nodes
+  const ghost = buildInspectorModel(doc, 'ghost');
+  assert.deepEqual(ghost.rows, []);
+
+  // Query matching both a node name and a link label returns their union
+  const union = buildInspectorModel(doc, 'gar');
+  assert.deepEqual(union.rows.map(i => doc.nodes[i].label), ['Garlic']);
+  const acid = buildInspectorModel(doc, 'acidity');
+  assert.deepEqual(acid.rows.map(i => doc.nodes[i].label).sort(), ['Basil', 'Tomatoes']);
+
+  // Show Directed only excludes symmetric matching links while keeping directed matching links
+  doc.view.filters.directedLinks = true;
+  assert.deepEqual(buildInspectorModel(doc, 'vinaigrette').rows, []);
+  assert.deepEqual(
+    buildInspectorModel(doc, 'acidity').rows.map(i => doc.nodes[i].label).sort(),
+    ['Basil', 'Tomatoes']
+  );
+  doc.view.filters.directedLinks = false;
+
+  // Pinned only still constrains link-label matches to pinned nodes
+  doc.nodes[idx('Basil')].locked = true;
+  doc.view.filters.pinnedNodes = true;
+  doc.view.pinnedOnly = true;
+  assert.deepEqual(buildInspectorModel(doc, 'acidity').rows.map(i => doc.nodes[i].label), ['Basil']);
+});
+
 test('buildInspectorModel keeps stable row order, highlights pinned/related in place, and unlocks scores at <=30 filtered rows', () => {
   // A-C (0.8), A-D (0.6), B-C (0.7), B-E (0.9)
   const csv = [
