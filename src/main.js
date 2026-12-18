@@ -35,6 +35,10 @@ function bootApp() {
       if (!store.doc || !chrome) return;
       chrome.openPopover(idx, Math.max(242, clientX), clientY);
     },
+    onEditEdge: (r, c, clientX, clientY) => {
+      if (!store.doc || !chrome) return;
+      chrome.openEdgePopover(r, c, clientX, clientY);
+    },
     onWhisper: (msg, opts) => chrome?.showWhisper(msg, opts),
     onClearWhisper: key => chrome?.hideWhisper(key),
   });

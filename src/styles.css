@@ -624,7 +624,16 @@ button, input, select, textarea {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.formula-pair.is-swappable {
+  cursor: pointer;
+}
+.formula-pair.is-swappable:hover .formula-pair-node {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .formula-pair-node {
+  font-style: italic;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -653,17 +662,13 @@ button, input, select, textarea {
   height: 26px;
   padding: 0 7px;
   font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
   border-color: var(--border);
 }
-.formula-btn {
-  height: 26px;
-  min-width: 26px;
-  padding: 0 6px;
-  flex-shrink: 0;
-}
-.formula-btn.is-symmetric {
-  background: var(--hover);
-  color: var(--fg-muted);
+.formula-label::placeholder {
+  font-weight: 400;
+  color: var(--fg-subtle);
 }
 
 .sidebar-table-wrap {

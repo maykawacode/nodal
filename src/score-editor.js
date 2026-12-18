@@ -231,23 +231,14 @@ export class ScoreEditor {
       }
     });
 
-    e.formulaSwap?.addEventListener('click', () => {
+    e.formulaPair?.addEventListener('click', () => {
       const doc = this.store.displayDoc;
-      if (!doc || !this.selected) return;
+      if (!doc || !this.selected || doc.view.showDirection === false) return;
       const nextR = this.selected.c;
       const nextC = this.selected.r;
-      const cell = this._cellRefs.get(`${nextR}:${nextC}`);
-      if (!cell) return;
+      if (!this._cellRefs.has(`${nextR}:${nextC}`)) return;
       this._selectCell(nextR, nextC);
       this._focusScoreCell(nextR, nextC, { center: true });
-    });
-
-    e.formulaMirror?.addEventListener('click', () => {
-      const doc = this.store.displayDoc;
-      if (!doc || !this.selected) return;
-      const { r, c } = this.selected;
-      this.store.mirrorEdge(r, c);
-      this.onWhisper(`Mirrored ${doc.nodes[r].label} — ${doc.nodes[c].label} (non-directional)`, { ms: 2000 });
     });
   }
 
@@ -324,10 +315,8 @@ export class ScoreEditor {
       e.formulaPair.textContent = 'Select a score cell';
       e.formulaPair.title = '';
       e.formulaPair.classList.add('is-empty');
+      e.formulaPair.classList.remove('is-swappable');
       e.formulaLabel.disabled = true;
-      e.formulaSwap.disabled = true;
-      e.formulaMirror.disabled = true;
-      e.formulaMirror.classList.remove('is-symmetric');
       if (document.activeElement !== e.formulaLabel) e.formulaLabel.value = '';
       this.onSelectionChange(null);
       return;
@@ -342,19 +331,16 @@ export class ScoreEditor {
     const isSym = Math.abs(ab - ba) <= 1e-4;
     const isDirected = dirOn && !isSym;
     const arrow = isDirected ? '→' : '—';
-    const hasReverseCell = this._cellRefs.has(`${c}:${r}`);
+    const canSwap = dirOn && this._cellRefs.has(`${c}:${r}`);
 
     this._renderPairReadout(e.formulaPair, fromLabel, toLabel, isDirected);
-    e.formulaPair.title = `${fromLabel} ${arrow} ${toLabel}`;
+    e.formulaPair.title = canSwap
+      ? `${fromLabel} ${arrow} ${toLabel} — click to jump to ${toLabel} → ${fromLabel}`
+      : `${fromLabel} ${arrow} ${toLabel}`;
     e.formulaPair.classList.remove('is-empty');
+    e.formulaPair.classList.toggle('is-swappable', canSwap);
 
     e.formulaLabel.disabled = false;
-    e.formulaSwap.disabled = !dirOn || !hasReverseCell;
-    e.formulaSwap.title = hasReverseCell
-      ? `Jump to reverse direction (${toLabel} → ${fromLabel})`
-      : `Reverse row (${toLabel}) is hidden by active filter`;
-    e.formulaMirror.disabled = !dirOn;
-    e.formulaMirror.classList.toggle('is-symmetric', isSym);
 
     if (document.activeElement !== e.formulaLabel) {
       e.formulaLabel.value = edgeLabel;

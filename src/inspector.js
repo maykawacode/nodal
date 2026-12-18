@@ -28,9 +28,10 @@ function sameIntArray(a, b) {
 }
 
 export class InspectorPanel {
-  constructor(store, { onEditItem, onWhisper, onClearWhisper } = {}) {
+  constructor(store, { onEditItem, onEditEdge, onWhisper, onClearWhisper } = {}) {
     this.store = store;
     this.onEditItem = onEditItem || (() => {});
+    this.onEditEdge = onEditEdge || (() => {});
     this.onWhisper = onWhisper || (() => {});
     this.onClearWhisper = onClearWhisper || (() => {});
 
@@ -57,8 +58,6 @@ export class InspectorPanel {
       formulaPair: document.getElementById('formula-pair'),
       formulaModeBadge: document.getElementById('formula-mode-badge'),
       formulaLabel: document.getElementById('formula-label'),
-      formulaSwap: document.getElementById('formula-swap'),
-      formulaMirror: document.getElementById('formula-mirror'),
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
 
@@ -256,13 +255,36 @@ export class InspectorPanel {
     });
 
     wrap.addEventListener('contextmenu', ev => {
+      const cellTd = ev.target.closest('td[data-r][data-c]');
+      if (cellTd) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const r = Number(cellTd.dataset.r);
+        const c = Number(cellTd.dataset.c);
+        if (Number.isInteger(r) && Number.isInteger(c) && r !== c) {
+          this.editor._selectCell(r, c);
+          this.onEditEdge(r, c, ev.clientX, ev.clientY);
+        }
+        return;
+      }
       const rowTh = ev.target.closest('th[data-row]');
-      if (!rowTh) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      const idx = Number(rowTh.dataset.row);
-      if (Number.isInteger(idx)) {
-        this.onEditItem(idx, ev.clientX, ev.clientY);
+      if (rowTh) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const idx = Number(rowTh.dataset.row);
+        if (Number.isInteger(idx)) {
+          this.onEditItem(idx, ev.clientX, ev.clientY);
+        }
+        return;
+      }
+      const colTh = ev.target.closest('th[data-col]');
+      if (colTh) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const idx = Number(colTh.dataset.col);
+        if (Number.isInteger(idx)) {
+          this.onEditItem(idx, ev.clientX, ev.clientY);
+        }
       }
     });
 
@@ -409,8 +431,8 @@ export class InspectorPanel {
     entry.td.classList.toggle('is-out-of-range', score > 0 && !inRange);
     const arrow = dirOn ? '→' : '—';
     entry.td.title = lbl
-      ? `${doc.nodes[r].label} ${arrow} ${doc.nodes[c].label}: ${lbl}`
-      : `${doc.nodes[r].label} ${arrow} ${doc.nodes[c].label}`;
+      ? `${doc.nodes[r].label} ${arrow} ${doc.nodes[c].label}: ${lbl} — right-click to edit`
+      : `${doc.nodes[r].label} ${arrow} ${doc.nodes[c].label} — right-click to edit`;
     if (document.activeElement !== entry.inp) {
       entry.inp.value = formatMatrixScore(score);
     }
