@@ -451,8 +451,14 @@ export class ChromeController {
       }
     }
 
-    // Hide Link strength scrubber whenever Links are hidden
-    e.scrubberGroup?.classList.toggle('hidden', !v.showEdges);
+    // Hide Link strength scrubber whenever Links are hidden, preserving its
+    // layout width so the rest of the bottom bar stays stationary.
+    if (e.scrubberGroup) {
+      const hideScrubber = !v.showEdges;
+      e.scrubberGroup.classList.toggle('is-hidden', hideScrubber);
+      e.scrubberGroup.setAttribute('aria-hidden', hideScrubber ? 'true' : 'false');
+      e.scrubberGroup.inert = hideScrubber;
+    }
 
     if (e.scUndo) e.scUndo.disabled = !this.store.history.canUndo();
 

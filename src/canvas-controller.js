@@ -844,23 +844,20 @@ export class CanvasController {
       if (physics.isSleeping()) {
         this._physAccumMs = 0;
         this.store.onPhysicsSettled();
-        if (this._autoFit) {
-          this._autoFit = null;
-          this.fitToWindow({ animate: true, markDirty: false });
-        }
       }
     } else {
       this._physAccumMs = 0;
     }
 
     // A fast display can tick twice between physics steps.
-    if (!steppedPhysics && !this._needsDraw) {
+    const autoFitActive = Boolean(this._autoFit && !this._collapse && !this._camTween);
+    if (!steppedPhysics && !this._needsDraw && !autoFitActive) {
       if (!physics.isSleeping()) this._queueFrame();
       else this._lastFrameMs = null;
       return;
     }
     this._needsDraw = false;
-    this._advanceCamera(doc, physics, steppedPhysics, tNow, dt);
+    this._advanceCamera(doc, physics, tNow, dt);
     const easing = this._advanceFocus(doc, dt);
     const positions = this._animatedPositions(doc, physics, tNow);
     this.renderer.draw(this.store.displayDoc, positions, this.store.runtime, {
@@ -870,7 +867,7 @@ export class CanvasController {
       dragVisualActive: this._dragVisualActive,
     });
 
-    if (this._camTween || this._collapse || this._bloom || easing) {
+    if (this._camTween || this._collapse || this._bloom || this._autoFit || easing) {
       this.requestRender();
     } else if (!physics.isSleeping()) {
       this._queueFrame();
@@ -879,7 +876,7 @@ export class CanvasController {
     }
   }
 
-  _advanceCamera(doc, physics, steppedPhysics, tNow, dt) {
+  _advanceCamera(doc, physics, tNow, dt) {
     if (this._camTween) {
       const tw = this._camTween;
       const u = Math.min(1, Math.max(0, (tNow - tw.startMs) / tw.durationMs));
@@ -891,14 +888,24 @@ export class CanvasController {
         this._camTween = null;
         this.store.setCamera(tw.to, { markDirty: tw.markDirty });
       }
-    } else if (this._autoFit && !this._collapse && steppedPhysics) {
+    } else if (this._autoFit && !this._collapse) {
       const liveFit = this.renderer.computeFitView(doc, physics, {
         insets: this.getInsets(),
         visibleMask: this.store.runtime.visibleMask,
         maxZoom: this._autoFit.maxZoom,
       });
-      if (liveFit) {
-        const k = 1 - Math.exp(-dt / 100);
+      if (!liveFit) {
+        if (physics.isSleeping()) this._autoFit = null;
+        return;
+      }
+      const dz = Math.abs(liveFit.zoom - doc.view.zoom);
+      const dx = Math.abs(liveFit.xpan - doc.view.xpan);
+      const dy = Math.abs(liveFit.ypan - doc.view.ypan);
+      if (physics.isSleeping() && dz < 0.002 && dx < 0.5 && dy < 0.5) {
+        this._autoFit = null;
+        this.store.setCamera(liveFit, { markDirty: false });
+      } else {
+        const k = 1 - Math.exp(-dt / 140);
         doc.view.zoom += (liveFit.zoom - doc.view.zoom) * k;
         doc.view.xpan += (liveFit.xpan - doc.view.xpan) * k;
         doc.view.ypan += (liveFit.ypan - doc.view.ypan) * k;

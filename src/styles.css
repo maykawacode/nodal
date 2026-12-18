@@ -426,6 +426,10 @@ button, input, select, textarea {
   align-items: center;
   gap: 14px;
 }
+.scrubber-group.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
 
 .check-toggle {
   display: inline-flex;
