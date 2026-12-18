@@ -68,15 +68,12 @@
   <!-- Left Expandable Sidebar & Editable Score Table -->
   <aside id="inspector" class="inspector" aria-label="Items and Score Table">
     <div class="sidebar-head">
-      <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
-      <span id="inspector-count" class="inspector-count hidden"></span>
-    </div>
-    <div id="formula-bar" class="formula-bar hidden" aria-label="Relationship formula bar">
-      <div class="formula-pair-wrap">
-        <span id="formula-pair" class="formula-pair is-empty">Select a score cell to edit direction &amp; label</span>
-        <span id="formula-mode-badge" class="formula-mode-badge hidden">Simple</span>
+      <div class="sidebar-filter-wrap">
+        <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
       </div>
-      <div class="formula-controls">
+      <div id="formula-bar" class="formula-bar hidden" aria-label="Relationship formula bar">
+        <span id="formula-pair" class="formula-pair is-empty">Select a score cell</span>
+        <span id="formula-mode-badge" class="formula-mode-badge hidden">Simple</span>
         <input id="formula-label" class="field formula-label" type="text" maxlength="96" placeholder="Describe relationship…" disabled aria-label="Selected link label" />
         <button id="formula-swap" class="btn btn-sm formula-btn" type="button" disabled title="Jump to reverse direction (B → A)">⇄</button>
         <button id="formula-mirror" class="btn btn-sm formula-btn" type="button" disabled title="Mirror score to both directions (non-directional)">=</button>

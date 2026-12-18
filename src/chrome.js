@@ -4,11 +4,7 @@
 // dialogs.js, and session.js.
 
 import { APP_CONFIG } from './config.js';
-import { getDirectedEdgeScore, getDirectedEdgeLabel, getEdgeScore } from './document.js';
-import {
-  GRAPH_FILTERS,
-  visibleEdgeScore,
-} from './visuals.js';
+import { GRAPH_FILTERS } from './visuals.js';
 import {
   detectInPlaceSaving,
   sanitizeProjectFilename,
@@ -59,12 +55,13 @@ function dataTransferHasFiles(dt) {
 }
 
 export class ChromeController {
-  constructor(store, renderer, canvasCtrl, dialogs, session) {
+  constructor(store, renderer, canvasCtrl, dialogs, session, { onClearTableSelection } = {}) {
     this.store = store;
     this.renderer = renderer;
     this.canvasCtrl = canvasCtrl;
     this.dialogs = dialogs;
     this.session = session;
+    this.onClearTableSelection = onClearTableSelection || (() => false);
 
     this.scrubber = new LinkScrubber(store);
     this.popover = new NodePopover(store);
@@ -247,7 +244,6 @@ export class ChromeController {
 
     if (type === 'runtime') {
       if (ev.detail?.action === 'dragMove') return;
-      this._updateTopInfoText();
       this._syncSpotlightControls();
       if (this.store.runtime.popoverNodeIndex === -1 && this.popover.isOpen()) {
         this.popover.close({ commit: false });
@@ -346,30 +342,6 @@ export class ChromeController {
     if (e.btnBarResetLayout) e.btnBarResetLayout.disabled = !hasDoc;
   }
 
-  _formatTopLinksHint(doc, nodeIdx) {
-    const node = doc.nodes[nodeIdx];
-    const dirOn = doc.view.showDirection !== false;
-    const mask = this.store.runtime.visibleMask;
-    const top = [];
-    for (const link of node.links) {
-      const edge = link.edge;
-      const eff = visibleEdgeScore(doc, edge, mask);
-      if (!eff) continue;
-      const targetName = doc.nodes[link.target].label;
-      if (dirOn && doc.hasDirectionalEdges) {
-        const outS = nodeIdx === edge.i ? edge.ab : edge.ba;
-        const inS = nodeIdx === edge.i ? edge.ba : edge.ab;
-        const arrow = Math.abs(outS - inS) <= 1e-4 ? '—' : (outS > inS ? '→' : '←');
-        const lbl = edge.label;
-        top.push(lbl ? `${arrow} ${targetName} (${lbl})` : `${arrow} ${targetName} ${eff.toFixed(2)}`);
-      } else {
-        top.push(`${targetName} ${eff.toFixed(2)}`);
-      }
-      if (top.length >= 3) break;
-    }
-    return top.length > 0 ? `  ·  strongest: ${top.join(', ')}` : '';
-  }
-
   _updateTopInfoText() {
     const doc = this.store.doc;
     const e = this.els;
@@ -382,49 +354,6 @@ export class ChromeController {
 
     const stem = displayFileStem(this.store.fileName);
     document.title = `${stem} — ${APP_CONFIG.name}`;
-
-    // Show full untruncated pair relationship in top bar when hovering/editing a matrix cell
-    const ef = this.store.runtime.editorFocusIndex;
-    const ep = this.store.runtime.editorPairIndex;
-    if (!this._editingTopName && ef >= 0 && ep >= 0 && ef !== ep && ef < doc.nodes.length && ep < doc.nodes.length) {
-      const dirOn = doc.view.showDirection !== false;
-      const sc = dirOn ? getDirectedEdgeScore(doc, ef, ep) : getEdgeScore(doc, ef, ep);
-      const rev = getDirectedEdgeScore(doc, ep, ef);
-      const lbl = getDirectedEdgeLabel(doc, ef, ep);
-      const arrow = (!dirOn || Math.abs(sc - rev) <= 1e-4) ? '—' : '→';
-      const scorePart = sc > 0 ? ` (${Number(sc.toFixed(3))})` : ' (none)';
-      const lblPart = lbl ? `  ·  "${lbl}"` : '';
-      e.infoFilename.classList.add('hidden');
-      e.infoText.textContent = `${doc.nodes[ef].label} ${arrow} ${doc.nodes[ep].label}${scorePart}${lblPart}`;
-      return;
-    }
-
-    const hoverIdx = this.store.runtime.hoveredIndex;
-    if (!this._editingTopName && hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
-      const node = doc.nodes[hoverIdx];
-      const links = node.degree || 0;
-      const dirOn = doc.view.showDirection !== false;
-      const countText = dirOn && doc.hasDirectionalEdges
-        ? `${node.outDegree || 0} out · ${node.inDegree || 0} in`
-        : `${links} ${links === 1 ? 'link' : 'links'}`;
-      const topPart = this._formatTopLinksHint(doc, hoverIdx);
-      const pinVerb = node.locked ? 'unpin' : 'pin';
-      e.infoFilename.classList.add('hidden');
-      e.infoText.textContent =
-        `${node.label}  —  ${countText}${topPart}  ·  Dbl-click to ${pinVerb}`;
-      return;
-    }
-
-    if (!this._editingTopName && this.store.runtime.animateIndex >= 0) {
-      const aNode = doc.nodes[this.store.runtime.animateIndex];
-      if (aNode) {
-        const links = aNode.degree || 0;
-        e.infoFilename.classList.add('hidden');
-        e.infoText.textContent =
-          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}`;
-        return;
-      }
-    }
 
     if (!this._editingTopName) {
       e.infoFilename.textContent = stem;
@@ -883,6 +812,7 @@ export class ChromeController {
           this._closeMenus();
           return;
         }
+        if (this.onClearTableSelection()) { consume(); return; }
         if (document.activeElement?.id === 'inspector-search' && this.store.query.length > 0) {
           consume();
           this.store.setQuery('');

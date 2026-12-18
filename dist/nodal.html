@@ -579,57 +579,70 @@ button, input, select, textarea {
 .sidebar-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0;
+  height: 26px;
   flex-shrink: 0;
+  min-width: 0;
 }
-.inspector-search {
+.sidebar-filter-wrap {
   width: var(--item-col-w);
   flex: 0 0 var(--item-col-w);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+  min-width: 0;
+}
+.inspector-search {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
   border-color: var(--border);
 }
-.inspector-count {
-  font-size: 10.5px;
-  color: var(--fg-muted);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
 
-.sidebar-scores-btn {
-  flex-shrink: 0;
-  background: var(--bg-surface);
-  border-color: var(--border);
-}
-
-/* --- Relationship Formula Bar (inside expanded Score Table) --- */
+/* --- Relationship Formula Bar (inline in .sidebar-head when Score Table is open) --- */
 
 .formula-bar {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-.formula-pair-wrap {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  flex: 1;
   min-width: 0;
+  height: 26px;
+  margin-left: -1px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
 }
 .formula-pair {
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--fg-muted);
+  max-width: 240px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.formula-pair.is-empty {
+  font-weight: 400;
+  color: var(--fg-subtle);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.formula-pair.is-empty {
-  font-weight: 400;
-  color: var(--fg-muted);
+.formula-pair-node {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.formula-pair-conn {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--fg);
 }
 .formula-mode-badge {
   font-size: 9.5px;
@@ -642,20 +655,16 @@ button, input, select, textarea {
   border: 1px solid var(--border);
   flex-shrink: 0;
 }
-.formula-controls {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
 .formula-label {
   flex: 1;
-  min-width: 0;
-  height: 23px;
+  min-width: 110px;
+  height: 26px;
   padding: 0 7px;
   font-size: 11px;
+  border-color: var(--border);
 }
 .formula-btn {
-  height: 23px;
+  height: 26px;
   min-width: 26px;
   padding: 0 6px;
   flex-shrink: 0;
@@ -755,7 +764,9 @@ button, input, select, textarea {
 .sidebar-row.is-pinned .sidebar-row-inner {
   border-left-color: var(--accent-pin);
   background: var(--accent-pin-bg);
-  font-weight: 600;
+}
+.sidebar-row.is-selected-axis .sidebar-row-inner {
+  font-weight: 700;
 }
 .sidebar-row.is-related .sidebar-row-inner {
   border-left-color: var(--accent-related);
@@ -833,8 +844,10 @@ button, input, select, textarea {
 .matrix-corner-label {
   font-size: 10px;
   font-weight: 700;
+  color: var(--fg);
   text-transform: uppercase;
   letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 .matrix-corner-actions {
   display: inline-flex;
@@ -851,9 +864,12 @@ button, input, select, textarea {
   max-width: 72px;
   height: 28px;
   padding: 0 4px !important;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--fg);
   border-top: 2px solid transparent;
+}
+.matrix-col-hdr.is-selected-axis {
+  font-weight: 700;
 }
 .matrix-col-hdr.is-pinned {
   border-top-color: var(--accent-pin);
@@ -1529,15 +1545,12 @@ button, input, select, textarea {
   <!-- Left Expandable Sidebar & Editable Score Table -->
   <aside id="inspector" class="inspector" aria-label="Items and Score Table">
     <div class="sidebar-head">
-      <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
-      <span id="inspector-count" class="inspector-count hidden"></span>
-    </div>
-    <div id="formula-bar" class="formula-bar hidden" aria-label="Relationship formula bar">
-      <div class="formula-pair-wrap">
-        <span id="formula-pair" class="formula-pair is-empty">Select a score cell to edit direction &amp; label</span>
-        <span id="formula-mode-badge" class="formula-mode-badge hidden">Simple</span>
+      <div class="sidebar-filter-wrap">
+        <input id="inspector-search" class="field inspector-search" type="search" placeholder="Filter items…" />
       </div>
-      <div class="formula-controls">
+      <div id="formula-bar" class="formula-bar hidden" aria-label="Relationship formula bar">
+        <span id="formula-pair" class="formula-pair is-empty">Select a score cell</span>
+        <span id="formula-mode-badge" class="formula-mode-badge hidden">Simple</span>
         <input id="formula-label" class="field formula-label" type="text" maxlength="96" placeholder="Describe relationship…" disabled aria-label="Selected link label" />
         <button id="formula-swap" class="btn btn-sm formula-btn" type="button" disabled title="Jump to reverse direction (B → A)">⇄</button>
         <button id="formula-mirror" class="btn btn-sm formula-btn" type="button" disabled title="Mirror score to both directions (non-directional)">=</button>
@@ -10089,11 +10102,12 @@ function cellScore(doc, r, c) {
 }
 
 class ScoreEditor {
-  constructor(store, els, cells, onWhisper = () => {}) {
+  constructor(store, els, cells, onWhisper = () => {}, onSelectionChange = () => {}) {
     this.store = store;
     this.els = els;
     this._cellRefs = cells;
     this.onWhisper = onWhisper;
+    this.onSelectionChange = onSelectionChange;
     this.selected = null;
     const wrap = els.tableWrap;
 
@@ -10112,6 +10126,7 @@ class ScoreEditor {
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
       inp.value = formatMatrixScore(cellScore(doc, r, c));
+      if (this.selected) return;
       const inFormula = Boolean(this.els.formulaBar && this.els.formulaBar.contains(ev.relatedTarget));
       if (!wrap.contains(ev.relatedTarget) && !inFormula) {
         this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
@@ -10133,7 +10148,7 @@ class ScoreEditor {
       if (ev.key === 'Escape') {
         ev.preventDefault();
         ev.stopPropagation();
-        inp.blur();
+        this.clearSelection();
         return;
       }
 
@@ -10218,6 +10233,7 @@ class ScoreEditor {
     });
 
     e.formulaBar.addEventListener('focusout', ev => {
+      if (this.selected) return;
       if (
         !e.formulaBar.contains(ev.relatedTarget) &&
         !e.tableWrap.contains(ev.relatedTarget)
@@ -10245,7 +10261,7 @@ class ScoreEditor {
       } else if (ev.key === 'Escape') {
         ev.preventDefault();
         ev.stopPropagation();
-        e.formulaLabel.blur();
+        this.clearSelection();
       }
     });
 
@@ -10278,6 +10294,16 @@ class ScoreEditor {
     else this.store.setDirectedEdge(r, c, { score });
   }
 
+  clearSelection() {
+    if (!this.selected) return false;
+    this._selectCell(-1, -1);
+    const active = document.activeElement;
+    if (active && (this.els.tableWrap.contains(active) || this.els.formulaBar?.contains(active))) {
+      active.blur?.();
+    }
+    return true;
+  }
+
   _selectCell(r, c) {
     if (this.selected) {
       const prev = this._cellRefs.get(`${this.selected.r}:${this.selected.c}`);
@@ -10290,6 +10316,7 @@ class ScoreEditor {
       this.store.setRuntime({ editorFocusIndex: r, editorPairIndex: c });
     } else {
       this.selected = null;
+      this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
     }
     this.syncFormulaBar();
   }
@@ -10300,7 +10327,14 @@ class ScoreEditor {
     const doc = this.store.displayDoc;
     const visible = Boolean(doc && this.store.ui.sidebarOpen && this.store.ui.scoresOpen && this.store.model.canShowScores);
     e.formulaBar.classList.toggle('hidden', !visible);
-    if (!visible) return;
+    if (!visible) {
+      if (this.selected) {
+        this.selected = null;
+        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
+      }
+      this.onSelectionChange(null);
+      return;
+    }
 
     const dirOn = (doc.view.showDirection !== false);
     e.formulaModeBadge?.classList.toggle('hidden', dirOn);
@@ -10316,14 +10350,20 @@ class ScoreEditor {
     );
 
     if (!valid) {
+      const hadSelected = Boolean(this.selected);
       this.selected = null;
-      e.formulaPair.textContent = 'Select a score cell to edit direction & label';
+      if (hadSelected) {
+        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
+      }
+      e.formulaPair.textContent = 'Select a score cell';
+      e.formulaPair.title = '';
       e.formulaPair.classList.add('is-empty');
       e.formulaLabel.disabled = true;
       e.formulaSwap.disabled = true;
       e.formulaMirror.disabled = true;
       e.formulaMirror.classList.remove('is-symmetric');
       if (document.activeElement !== e.formulaLabel) e.formulaLabel.value = '';
+      this.onSelectionChange(null);
       return;
     }
 
@@ -10334,10 +10374,11 @@ class ScoreEditor {
     const ba = getDirectedEdgeScore(doc, c, r);
     const edgeLabel = getDirectedEdgeLabel(doc, r, c);
     const isSym = Math.abs(ab - ba) <= 1e-4;
-    const arrow = (!dirOn || isSym) ? '—' : '→';
+    const isDirected = dirOn && !isSym;
+    const arrow = isDirected ? '→' : '—';
     const hasReverseCell = this._cellRefs.has(`${c}:${r}`);
 
-    e.formulaPair.textContent = `${fromLabel} ${arrow} ${toLabel}`;
+    this._renderPairReadout(e.formulaPair, fromLabel, toLabel, isDirected);
     e.formulaPair.title = `${fromLabel} ${arrow} ${toLabel}`;
     e.formulaPair.classList.remove('is-empty');
 
@@ -10352,6 +10393,45 @@ class ScoreEditor {
     if (document.activeElement !== e.formulaLabel) {
       e.formulaLabel.value = edgeLabel;
     }
+    this.onSelectionChange(this.selected);
+  }
+
+  _renderPairReadout(host, fromLabel, toLabel, isDirected) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const fromEl = document.createElement('span');
+    fromEl.className = 'formula-pair-node';
+    fromEl.textContent = fromLabel;
+
+    const conn = document.createElement('span');
+    conn.className = 'formula-pair-conn';
+    conn.setAttribute('aria-hidden', 'true');
+
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '10');
+    svg.setAttribute('viewBox', '0 0 20 10');
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', '1');
+    line.setAttribute('y1', '5');
+    line.setAttribute('x2', isDirected ? '14.5' : '19');
+    line.setAttribute('y2', '5');
+    line.setAttribute('stroke', 'currentColor');
+    line.setAttribute('stroke-width', '1.4');
+    line.setAttribute('stroke-linecap', 'round');
+    svg.append(line);
+    if (isDirected) {
+      const head = document.createElementNS(NS, 'polygon');
+      head.setAttribute('points', '13.5,2.2 19.2,5 13.5,7.8');
+      head.setAttribute('fill', 'currentColor');
+      svg.append(head);
+    }
+    conn.appendChild(svg);
+
+    const toEl = document.createElement('span');
+    toEl.className = 'formula-pair-node';
+    toEl.textContent = toLabel;
+
+    host.replaceChildren(fromEl, conn, toEl);
   }
 
   _flashInvalid(inp) {
@@ -10456,16 +10536,16 @@ class InspectorPanel {
     this._colHdrs = [];            // colIdx -> { th, inner }
     this._cellRefs = new Map();    // "r:c" -> { td, inp }
     this._addInputEl = null;
-    this._scoresBtnEl = null;
+    this._countEl = null;
     this._unlockAllBtnEl = null;
     this._editingLabelIdx = -1;
     this._activeRowIdx = -1;
+    this._selectedAxis = null;
     this._patchRafId = null;
 
     this.els = {
       panel: document.getElementById('inspector'),
       search: document.getElementById('inspector-search'),
-      count: document.getElementById('inspector-count'),
       formulaBar: document.getElementById('formula-bar'),
       formulaPair: document.getElementById('formula-pair'),
       formulaModeBadge: document.getElementById('formula-mode-badge'),
@@ -10475,7 +10555,13 @@ class InspectorPanel {
       tableWrap: document.getElementById('sidebar-table-wrap'),
     };
 
-    this.editor = new ScoreEditor(store, this.els, this._cellRefs, this.onWhisper);
+    this.editor = new ScoreEditor(
+      store,
+      this.els,
+      this._cellRefs,
+      this.onWhisper,
+      sel => this._syncSelectedAxis(sel)
+    );
     this._bindEvents();
     this.store.subscribe(ev => this._onStoreEvent(ev));
   }
@@ -10540,6 +10626,10 @@ class InspectorPanel {
     }
   }
 
+  clearSelection() {
+    return this.editor.clearSelection();
+  }
+
   focusFirstItem() {
     if (!this.store.ui.sidebarOpen) return;
     if (this._renderedRows.length > 0) {
@@ -10561,10 +10651,6 @@ class InspectorPanel {
     this.els.panel.classList.toggle('open', sidebarOpen);
     this.els.panel.classList.toggle('scores-open', sidebarOpen && scoresOpen);
     this.els.panel.classList.toggle('bar-hidden', !controlsVisible);
-    if (this._scoresBtnEl) {
-      this._scoresBtnEl.textContent = scoresOpen ? '◂ Scores' : 'Scores ▸';
-      this._scoresBtnEl.classList.toggle('active', scoresOpen);
-    }
   }
 
   _syncPanelWidth(doc, showScores) {
@@ -10574,7 +10660,8 @@ class InspectorPanel {
       const n = doc.nodes.length;
       const desired = 210 + n * 52 + 28;
       const maxW = Math.max(340, Math.min(window.innerWidth - 260, 900));
-      nextWidth = `${Math.max(290, Math.min(desired, maxW))}px`;
+      const minW = Math.min(580, maxW);
+      nextWidth = `${Math.max(minW, Math.min(desired, maxW))}px`;
     }
     if (nextWidth !== this._lastPanelWidth) {
       this._lastPanelWidth = nextWidth;
@@ -10614,11 +10701,6 @@ class InspectorPanel {
     const wrap = e.tableWrap;
 
     wrap.addEventListener('click', ev => {
-      if (ev.target.closest('.sidebar-scores-btn')) {
-        ev.stopPropagation();
-        this.store.setUI({ scoresOpen: !this.store.ui.scoresOpen });
-        return;
-      }
       if (ev.target.closest('.sidebar-unpin-btn')) {
         ev.stopPropagation();
         this.store.unpinAll();
@@ -10678,6 +10760,7 @@ class InspectorPanel {
     });
 
     wrap.addEventListener('mouseover', ev => {
+      if (this.editor.selected) return;
       const cellTd = ev.target.closest('td[data-r][data-c]');
       if (cellTd) {
         this.store.setRuntime({
@@ -10700,7 +10783,7 @@ class InspectorPanel {
     });
 
     wrap.addEventListener('mouseleave', () => {
-      if (this.editor.selected && this.els.formulaBar?.contains(document.activeElement)) return;
+      if (this.editor.selected) return;
       this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
     });
 
@@ -10854,6 +10937,19 @@ class InspectorPanel {
     return -1;
   }
 
+  _syncSelectedAxis(sel) {
+    if (this._selectedAxis) {
+      this._rowRefs.get(this._selectedAxis.r)?.tr.classList.remove('is-selected-axis');
+      this._colHdrs[this._selectedAxis.c]?.th.classList.remove('is-selected-axis');
+      this._selectedAxis = null;
+    }
+    if (sel && this._scoresRendered) {
+      this._rowRefs.get(sel.r)?.tr.classList.add('is-selected-axis');
+      this._colHdrs[sel.c]?.th.classList.add('is-selected-axis');
+      this._selectedAxis = { r: sel.r, c: sel.c };
+    }
+  }
+
   _syncLiveHighlight({ scrollIntoView = false } = {}) {
     const next = this._getLiveHighlightIndex();
     const prev = this._activeRowIdx;
@@ -10874,14 +10970,19 @@ class InspectorPanel {
     }
   }
 
-  _syncItemCount(model, showScores = this._scoresRendered) {
-    if (!this.els.count || !model) return;
-    this.els.count.classList.toggle('hidden', !showScores);
-    if (!showScores) return;
+  _syncItemCount(model) {
+    if (!this._countEl || !model) return;
     const { visibleCount, totalCount } = model;
-    this.els.count.textContent = visibleCount === totalCount
-      ? `${totalCount} ${totalCount === 1 ? 'item' : 'items'}`
-      : `${visibleCount} of ${totalCount} items`;
+    if (totalCount <= 0) {
+      this._countEl.textContent = 'Items';
+      this._countEl.title = '0 items';
+    } else if (visibleCount === totalCount) {
+      this._countEl.textContent = `${totalCount} ${totalCount === 1 ? 'item' : 'items'}`;
+      this._countEl.title = this._countEl.textContent;
+    } else {
+      this._countEl.textContent = `${visibleCount} of ${totalCount} items`;
+      this._countEl.title = `Showing ${visibleCount} of ${totalCount} items`;
+    }
   }
 
   _patchRowsAndHeaders(doc, model) {
@@ -10925,6 +11026,7 @@ class InspectorPanel {
     this._domStale = false;
     this._editingLabelIdx = -1;
     this._activeRowIdx = -1;
+    this._selectedAxis = null;
     this._renderedRows = model.rows.slice();
     this._renderedNodeCount = doc.nodes.length;
     this._scoresRendered = showScores;
@@ -10932,7 +11034,7 @@ class InspectorPanel {
     this._colHdrs = [];
     this._cellRefs.clear();
     this._addInputEl = null;
-    this._scoresBtnEl = null;
+    this._countEl = null;
     this._unlockAllBtnEl = null;
 
     if (this.store.ui.scoresOpen && model.overScoreCap) {
@@ -10944,7 +11046,6 @@ class InspectorPanel {
       this.onClearWhisper('score-cap');
     }
 
-    this._syncItemCount(model, showScores);
     this._syncPanelWidth(doc, showScores);
     wrap.textContent = '';
 
@@ -10967,7 +11068,8 @@ class InspectorPanel {
 
     const cornerLabel = document.createElement('span');
     cornerLabel.className = 'matrix-corner-label';
-    cornerLabel.textContent = 'Item';
+    this._countEl = cornerLabel;
+    this._syncItemCount(model);
 
     const cornerActions = document.createElement('span');
     cornerActions.className = 'matrix-corner-actions';
@@ -10978,15 +11080,7 @@ class InspectorPanel {
     unpinBtn.textContent = 'Unpin all';
     this._unlockAllBtnEl = unpinBtn;
 
-    const scoresBtn = document.createElement('button');
-    scoresBtn.type = 'button';
-    scoresBtn.className = 'btn btn-sm sidebar-scores-btn' + (this.store.ui.scoresOpen ? ' active' : '');
-    scoresBtn.textContent = this.store.ui.scoresOpen ? '◂ Scores' : 'Scores ▸';
-    scoresBtn.title = 'Show or hide score columns (T)';
-    this._scoresBtnEl = scoresBtn;
-
     cornerActions.appendChild(unpinBtn);
-    cornerActions.appendChild(scoresBtn);
     cornerInner.appendChild(cornerLabel);
     cornerInner.appendChild(cornerActions);
     corner.appendChild(cornerInner);
@@ -12461,7 +12555,6 @@ class EdgePopover {
 
 
 
-
 function isEditableElement(el) {
   if (!el) return false;
   if (el.isContentEditable) return true;
@@ -12497,12 +12590,13 @@ function dataTransferHasFiles(dt) {
 }
 
 class ChromeController {
-  constructor(store, renderer, canvasCtrl, dialogs, session) {
+  constructor(store, renderer, canvasCtrl, dialogs, session, { onClearTableSelection } = {}) {
     this.store = store;
     this.renderer = renderer;
     this.canvasCtrl = canvasCtrl;
     this.dialogs = dialogs;
     this.session = session;
+    this.onClearTableSelection = onClearTableSelection || (() => false);
 
     this.scrubber = new LinkScrubber(store);
     this.popover = new NodePopover(store);
@@ -12685,7 +12779,6 @@ class ChromeController {
 
     if (type === 'runtime') {
       if (ev.detail?.action === 'dragMove') return;
-      this._updateTopInfoText();
       this._syncSpotlightControls();
       if (this.store.runtime.popoverNodeIndex === -1 && this.popover.isOpen()) {
         this.popover.close({ commit: false });
@@ -12784,30 +12877,6 @@ class ChromeController {
     if (e.btnBarResetLayout) e.btnBarResetLayout.disabled = !hasDoc;
   }
 
-  _formatTopLinksHint(doc, nodeIdx) {
-    const node = doc.nodes[nodeIdx];
-    const dirOn = doc.view.showDirection !== false;
-    const mask = this.store.runtime.visibleMask;
-    const top = [];
-    for (const link of node.links) {
-      const edge = link.edge;
-      const eff = visibleEdgeScore(doc, edge, mask);
-      if (!eff) continue;
-      const targetName = doc.nodes[link.target].label;
-      if (dirOn && doc.hasDirectionalEdges) {
-        const outS = nodeIdx === edge.i ? edge.ab : edge.ba;
-        const inS = nodeIdx === edge.i ? edge.ba : edge.ab;
-        const arrow = Math.abs(outS - inS) <= 1e-4 ? '—' : (outS > inS ? '→' : '←');
-        const lbl = edge.label;
-        top.push(lbl ? `${arrow} ${targetName} (${lbl})` : `${arrow} ${targetName} ${eff.toFixed(2)}`);
-      } else {
-        top.push(`${targetName} ${eff.toFixed(2)}`);
-      }
-      if (top.length >= 3) break;
-    }
-    return top.length > 0 ? `  ·  strongest: ${top.join(', ')}` : '';
-  }
-
   _updateTopInfoText() {
     const doc = this.store.doc;
     const e = this.els;
@@ -12820,49 +12889,6 @@ class ChromeController {
 
     const stem = displayFileStem(this.store.fileName);
     document.title = `${stem} — ${APP_CONFIG.name}`;
-
-    // Show full untruncated pair relationship in top bar when hovering/editing a matrix cell
-    const ef = this.store.runtime.editorFocusIndex;
-    const ep = this.store.runtime.editorPairIndex;
-    if (!this._editingTopName && ef >= 0 && ep >= 0 && ef !== ep && ef < doc.nodes.length && ep < doc.nodes.length) {
-      const dirOn = doc.view.showDirection !== false;
-      const sc = dirOn ? getDirectedEdgeScore(doc, ef, ep) : getEdgeScore(doc, ef, ep);
-      const rev = getDirectedEdgeScore(doc, ep, ef);
-      const lbl = getDirectedEdgeLabel(doc, ef, ep);
-      const arrow = (!dirOn || Math.abs(sc - rev) <= 1e-4) ? '—' : '→';
-      const scorePart = sc > 0 ? ` (${Number(sc.toFixed(3))})` : ' (none)';
-      const lblPart = lbl ? `  ·  "${lbl}"` : '';
-      e.infoFilename.classList.add('hidden');
-      e.infoText.textContent = `${doc.nodes[ef].label} ${arrow} ${doc.nodes[ep].label}${scorePart}${lblPart}`;
-      return;
-    }
-
-    const hoverIdx = this.store.runtime.hoveredIndex;
-    if (!this._editingTopName && hoverIdx >= 0 && hoverIdx < doc.nodes.length) {
-      const node = doc.nodes[hoverIdx];
-      const links = node.degree || 0;
-      const dirOn = doc.view.showDirection !== false;
-      const countText = dirOn && doc.hasDirectionalEdges
-        ? `${node.outDegree || 0} out · ${node.inDegree || 0} in`
-        : `${links} ${links === 1 ? 'link' : 'links'}`;
-      const topPart = this._formatTopLinksHint(doc, hoverIdx);
-      const pinVerb = node.locked ? 'unpin' : 'pin';
-      e.infoFilename.classList.add('hidden');
-      e.infoText.textContent =
-        `${node.label}  —  ${countText}${topPart}  ·  Dbl-click to ${pinVerb}`;
-      return;
-    }
-
-    if (!this._editingTopName && this.store.runtime.animateIndex >= 0) {
-      const aNode = doc.nodes[this.store.runtime.animateIndex];
-      if (aNode) {
-        const links = aNode.degree || 0;
-        e.infoFilename.classList.add('hidden');
-        e.infoText.textContent =
-          `Spotlight: ${aNode.label}  —  ${links} ${links === 1 ? 'link' : 'links'}`;
-        return;
-      }
-    }
 
     if (!this._editingTopName) {
       e.infoFilename.textContent = stem;
@@ -13321,6 +13347,7 @@ class ChromeController {
           this._closeMenus();
           return;
         }
+        if (this.onClearTableSelection()) { consume(); return; }
         if (document.activeElement?.id === 'inspector-search' && this.store.query.length > 0) {
           consume();
           this.store.setQuery('');
@@ -13538,7 +13565,9 @@ function bootApp() {
     onAfterNew: () => inspector.focusFirstItem(),
   });
 
-  chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session);
+  chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, {
+    onClearTableSelection: () => inspector.clearSelection(),
+  });
   if (typeof mountDevVisualsPanel === 'function') mountDevVisualsPanel(store, canvasCtrl);
   if (typeof mountDevEdgePanel === 'function') mountDevEdgePanel(store, canvasCtrl);
 

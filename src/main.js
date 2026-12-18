@@ -52,7 +52,9 @@ function bootApp() {
     onAfterNew: () => inspector.focusFirstItem(),
   });
 
-  chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session);
+  chrome = new ChromeController(store, renderer, canvasCtrl, dialogs, session, {
+    onClearTableSelection: () => inspector.clearSelection(),
+  });
   if (typeof mountDevVisualsPanel === 'function') mountDevVisualsPanel(store, canvasCtrl);
   if (typeof mountDevEdgePanel === 'function') mountDevEdgePanel(store, canvasCtrl);
 

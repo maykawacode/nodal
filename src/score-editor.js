@@ -68,11 +68,12 @@ export function cellScore(doc, r, c) {
 }
 
 export class ScoreEditor {
-  constructor(store, els, cells, onWhisper = () => {}) {
+  constructor(store, els, cells, onWhisper = () => {}, onSelectionChange = () => {}) {
     this.store = store;
     this.els = els;
     this._cellRefs = cells;
     this.onWhisper = onWhisper;
+    this.onSelectionChange = onSelectionChange;
     this.selected = null;
     const wrap = els.tableWrap;
 
@@ -91,6 +92,7 @@ export class ScoreEditor {
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
       inp.value = formatMatrixScore(cellScore(doc, r, c));
+      if (this.selected) return;
       const inFormula = Boolean(this.els.formulaBar && this.els.formulaBar.contains(ev.relatedTarget));
       if (!wrap.contains(ev.relatedTarget) && !inFormula) {
         this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
@@ -112,7 +114,7 @@ export class ScoreEditor {
       if (ev.key === 'Escape') {
         ev.preventDefault();
         ev.stopPropagation();
-        inp.blur();
+        this.clearSelection();
         return;
       }
 
@@ -197,6 +199,7 @@ export class ScoreEditor {
     });
 
     e.formulaBar.addEventListener('focusout', ev => {
+      if (this.selected) return;
       if (
         !e.formulaBar.contains(ev.relatedTarget) &&
         !e.tableWrap.contains(ev.relatedTarget)
@@ -224,7 +227,7 @@ export class ScoreEditor {
       } else if (ev.key === 'Escape') {
         ev.preventDefault();
         ev.stopPropagation();
-        e.formulaLabel.blur();
+        this.clearSelection();
       }
     });
 
@@ -257,6 +260,16 @@ export class ScoreEditor {
     else this.store.setDirectedEdge(r, c, { score });
   }
 
+  clearSelection() {
+    if (!this.selected) return false;
+    this._selectCell(-1, -1);
+    const active = document.activeElement;
+    if (active && (this.els.tableWrap.contains(active) || this.els.formulaBar?.contains(active))) {
+      active.blur?.();
+    }
+    return true;
+  }
+
   _selectCell(r, c) {
     if (this.selected) {
       const prev = this._cellRefs.get(`${this.selected.r}:${this.selected.c}`);
@@ -269,6 +282,7 @@ export class ScoreEditor {
       this.store.setRuntime({ editorFocusIndex: r, editorPairIndex: c });
     } else {
       this.selected = null;
+      this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
     }
     this.syncFormulaBar();
   }
@@ -279,7 +293,14 @@ export class ScoreEditor {
     const doc = this.store.displayDoc;
     const visible = Boolean(doc && this.store.ui.sidebarOpen && this.store.ui.scoresOpen && this.store.model.canShowScores);
     e.formulaBar.classList.toggle('hidden', !visible);
-    if (!visible) return;
+    if (!visible) {
+      if (this.selected) {
+        this.selected = null;
+        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
+      }
+      this.onSelectionChange(null);
+      return;
+    }
 
     const dirOn = (doc.view.showDirection !== false);
     e.formulaModeBadge?.classList.toggle('hidden', dirOn);
@@ -295,14 +316,20 @@ export class ScoreEditor {
     );
 
     if (!valid) {
+      const hadSelected = Boolean(this.selected);
       this.selected = null;
-      e.formulaPair.textContent = 'Select a score cell to edit direction & label';
+      if (hadSelected) {
+        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
+      }
+      e.formulaPair.textContent = 'Select a score cell';
+      e.formulaPair.title = '';
       e.formulaPair.classList.add('is-empty');
       e.formulaLabel.disabled = true;
       e.formulaSwap.disabled = true;
       e.formulaMirror.disabled = true;
       e.formulaMirror.classList.remove('is-symmetric');
       if (document.activeElement !== e.formulaLabel) e.formulaLabel.value = '';
+      this.onSelectionChange(null);
       return;
     }
 
@@ -313,10 +340,11 @@ export class ScoreEditor {
     const ba = getDirectedEdgeScore(doc, c, r);
     const edgeLabel = getDirectedEdgeLabel(doc, r, c);
     const isSym = Math.abs(ab - ba) <= 1e-4;
-    const arrow = (!dirOn || isSym) ? '—' : '→';
+    const isDirected = dirOn && !isSym;
+    const arrow = isDirected ? '→' : '—';
     const hasReverseCell = this._cellRefs.has(`${c}:${r}`);
 
-    e.formulaPair.textContent = `${fromLabel} ${arrow} ${toLabel}`;
+    this._renderPairReadout(e.formulaPair, fromLabel, toLabel, isDirected);
     e.formulaPair.title = `${fromLabel} ${arrow} ${toLabel}`;
     e.formulaPair.classList.remove('is-empty');
 
@@ -331,6 +359,45 @@ export class ScoreEditor {
     if (document.activeElement !== e.formulaLabel) {
       e.formulaLabel.value = edgeLabel;
     }
+    this.onSelectionChange(this.selected);
+  }
+
+  _renderPairReadout(host, fromLabel, toLabel, isDirected) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const fromEl = document.createElement('span');
+    fromEl.className = 'formula-pair-node';
+    fromEl.textContent = fromLabel;
+
+    const conn = document.createElement('span');
+    conn.className = 'formula-pair-conn';
+    conn.setAttribute('aria-hidden', 'true');
+
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '10');
+    svg.setAttribute('viewBox', '0 0 20 10');
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', '1');
+    line.setAttribute('y1', '5');
+    line.setAttribute('x2', isDirected ? '14.5' : '19');
+    line.setAttribute('y2', '5');
+    line.setAttribute('stroke', 'currentColor');
+    line.setAttribute('stroke-width', '1.4');
+    line.setAttribute('stroke-linecap', 'round');
+    svg.append(line);
+    if (isDirected) {
+      const head = document.createElementNS(NS, 'polygon');
+      head.setAttribute('points', '13.5,2.2 19.2,5 13.5,7.8');
+      head.setAttribute('fill', 'currentColor');
+      svg.append(head);
+    }
+    conn.appendChild(svg);
+
+    const toEl = document.createElement('span');
+    toEl.className = 'formula-pair-node';
+    toEl.textContent = toLabel;
+
+    host.replaceChildren(fromEl, conn, toEl);
   }
 
   _flashInvalid(inp) {
