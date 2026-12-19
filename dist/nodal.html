@@ -8768,6 +8768,12 @@ class EdgePainter {
 // Link-label rotation step (2 degrees): invisible offset, but lets the glyph cache hit while nodes move.
 const LABEL_ANGLE_STEP = Math.PI / 90;
 
+// Link-label text opacity at rest and when hovered/selected (high enough to read over gray link lines).
+const LINK_LABEL_ALPHA_REST = 0.9;
+const LINK_LABEL_ALPHA_FOCUS = 1.0;
+// Link-label halo stroke width in screen px (the stroke is centered on the glyph edge, so each side gets half).
+const LINK_LABEL_HALO_WIDTH = 4.6;
+
 /**
  * Compute a comfortable camera { zoom, xpan, ypan } that fits ONLY the currently
  * displayed items (honoring visibleMask, node radii, and screen-space labels)
@@ -9538,9 +9544,9 @@ class CanvasRenderer {
           ctx.translate(anchorX * zClamped, anchorY * zClamped);
           if (angle !== 0) ctx.rotate(angle);
 
-          const restingLabelAlpha = 0.68 * bgEdgeDimScale;
+          const restingLabelAlpha = LINK_LABEL_ALPHA_REST * bgEdgeDimScale;
           const labelFocus = tier === 2 ? 1 : (tier === 1 ? effHoverMix : 0);
-          const textAlpha = restingLabelAlpha + (0.92 - restingLabelAlpha) * labelFocus;
+          const textAlpha = restingLabelAlpha + (LINK_LABEL_ALPHA_FOCUS - restingLabelAlpha) * labelFocus;
 
           const backdrop = edgeCfg.edgeLabelBackdrop;
           if (backdrop === 'pill') {
@@ -9568,9 +9574,9 @@ class CanvasRenderer {
             ctx.fill();
             ctx.stroke();
           } else if (backdrop === 'halo') {
-            const haloAlpha = haloBaseAlpha * Math.min(1, textAlpha / 0.68);
+            const haloAlpha = haloBaseAlpha * Math.min(1, textAlpha / LINK_LABEL_ALPHA_REST);
             ctx.strokeStyle = `rgba(${haloRgb},${haloAlpha.toFixed(3)})`;
-            ctx.lineWidth = 2.6;
+            ctx.lineWidth = LINK_LABEL_HALO_WIDTH;
             ctx.lineJoin = 'round';
             ctx.miterLimit = 2;
             ctx.strokeText(text, 0, 0);
@@ -9578,7 +9584,7 @@ class CanvasRenderer {
 
           ctx.fillStyle = isTwilight
             ? `rgba(244,241,234,${textAlpha.toFixed(3)})`
-            : `rgba(28,28,28,${textAlpha.toFixed(3)})`;
+            : `rgba(12,12,12,${textAlpha.toFixed(3)})`;
           ctx.fillText(text, 0, 0);
           ctx.restore();
         }
