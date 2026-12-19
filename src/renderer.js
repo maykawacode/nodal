@@ -14,8 +14,10 @@ import {
   resolveEdgeDisplayLabel,
   scoreToEdgeWeight,
   truncateLabel,
+  getEdgeDisplayScore,
+  LABEL_CHAR_WIDTH_EM,
 } from './visuals.js';
-import { LabelBoxes, layoutNodeLabels } from './label-layout.js';
+import { LabelBoxes, layoutNodeLabels, linkLabelSpanChars, placeCenteredLabel } from './label-layout.js';
 
 // Link-label rotation step (2 degrees): invisible offset, but lets the glyph cache hit while nodes move.
 const LABEL_ANGLE_STEP = Math.PI / 90;
@@ -510,6 +512,11 @@ export class CanvasRenderer {
         if (hasAnyLabel) labelLayers[0].push(e);
       }
     }
+    // Within each label tier, stronger links claim label space first (stable sort keeps document order on ties)
+    const showDir = view.showDirection !== false;
+    for (const layer of labelLayers) {
+      if (layer.length > 1) layer.sort((a, b) => getEdgeDisplayScore(b, showDir) - getEdgeDisplayScore(a, showDir));
+    }
 
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -644,7 +651,7 @@ export class CanvasRenderer {
 
       // Large graphs hide labels whose stub cannot fit; small graphs never hide a label
       const allowHide = visibleCount > 40;
-      const charW = nodeScreenPx * 0.62;
+      const charW = nodeScreenPx * LABEL_CHAR_WIDTH_EM;
       const halfH = nodeScreenPx * 0.6;
       const isPriorityLabel = idx =>
         hasSelectedBorder(idx) ||
@@ -717,6 +724,10 @@ export class CanvasRenderer {
       const edgeFont = `400 ${edgeFontPx}px ${NODE_LABEL_FONT_FAMILY}`;
       const rotateAlongEdge = edgeCfg.edgeLabelAlign !== 'horizontal';
       const offsetPx = Number(edgeCfg.edgeLabelOffset) || 0;
+      const edgeCharW = edgeFontPx * LABEL_CHAR_WIDTH_EM;
+      const isPill = edgeCfg.edgeLabelBackdrop === 'pill';
+      const boxPadX = isPill ? 5 : 2;
+      const boxHalfH = edgeFontPx * 0.5 + (isPill ? 2.5 : 1.5);
 
       ctx.font = edgeFont;
       ctx.textAlign = 'center';
@@ -745,11 +756,10 @@ export class CanvasRenderer {
           // When aligned along the edge, also cap characters to the visible rim-to-rim span so text stays between circles
           let charBudget = edgeCfg.edgeLabelMaxChars;
           if (rotateAlongEdge && !isPairHit && rimSpanPx > 0) {
-            const fitChars = Math.floor((rimSpanPx - 10) / (edgeFontPx * 0.62));
-            if (fitChars < 5) continue;
-            charBudget = Math.min(charBudget, fitChars);
+            charBudget = linkLabelSpanChars(rimSpanPx, edgeCharW, charBudget);
+            if (charBudget === 0) continue;
           }
-          const text = truncateLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
+          let text = truncateLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
           if (!text) continue;
 
           // Edge angle clamped to [-PI/2, +PI/2] so rotated text always reads upright left-to-right,
@@ -771,14 +781,16 @@ export class CanvasRenderer {
 
           const sx = anchorX * view.zoom + width * 0.5 + view.xpan;
           const sy = anchorY * view.zoom + height * 0.5 + view.ypan;
-          const isPill = edgeCfg.edgeLabelBackdrop === 'pill';
-          const halfW = text.length * (edgeFontPx * 0.30) + (isPill ? 5 : 2);
-          const halfH = edgeFontPx * 0.5 + (isPill ? 2.5 : 1.5);
 
-          if (!isPairHit && labelBoxes.isBlocked(sx, sy, cosA, sinA, halfW, halfH)) {
-            continue;
+          // The selected pair always shows its label; others shrink (centered) to clear placed labels, or hide
+          if (isPairHit) {
+            labelBoxes.push(sx, sy, cosA, sinA, text.length * edgeCharW * 0.5 + boxPadX, boxHalfH);
+          } else {
+            const minChars = Math.ceil(text.length * edgeCfg.edgeLabelMinKeep);
+            const fitChars = placeCenteredLabel(labelBoxes, sx, sy, cosA, sinA, boxHalfH, edgeCharW, boxPadX, text.length, minChars);
+            if (fitChars === 0) continue;
+            if (fitChars < text.length) text = truncateLabel(rawText, fitChars, edgeCfg.edgeLabelTruncate);
           }
-          labelBoxes.push(sx, sy, cosA, sinA, halfW, halfH);
 
           ctx.save();
           ctx.translate(anchorX * zClamped, anchorY * zClamped);
@@ -792,7 +804,7 @@ export class CanvasRenderer {
           if (backdrop === 'pill') {
             const padX = 5;
             const padY = 2.5;
-            const bw = text.length * edgeFontPx * 0.61 + padX * 2;
+            const bw = text.length * edgeCharW + padX * 2;
             const bh = edgeFontPx + padY * 2;
             const rx = -bw * 0.5;
             const ry = -bh * 0.5;

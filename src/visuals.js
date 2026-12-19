@@ -222,6 +222,7 @@ export const EDGE_VISUAL_CONFIG = {
   edgeLabelOffset: 0,              // perpendicular screen px offset above edge (0 = centered on link)
   edgeLabelBackdrop: 'halo',       // 'halo' | 'pill' | 'none'
   edgeLabelMinSpanPx: 42,
+  edgeLabelMinKeep: 0.75,          // a blocked link label may shrink to keep at least this share of its text, else it hides
 };
 
 /**
@@ -361,6 +362,10 @@ export function visibleEdgeScore(doc, edge, mask = null, useRange = true) {
 
 // Shortest truncated label, ellipsis included ("Blade…"). Below this a label is hidden instead.
 export const LABEL_MIN_CHARS = 6;
+
+// Average glyph advance of the monospace label font as a fraction of font size. One value sizes every
+// label estimate (node and link fit, collision boxes, pill backdrops) so layout and drawing agree.
+export const LABEL_CHAR_WIDTH_EM = 0.62;
 
 /**
  * Compress a node or link label cleanly with either end ellipsis

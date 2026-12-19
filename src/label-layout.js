@@ -168,3 +168,47 @@ export function layoutNodeLabels(boxes, labels, out, { charW, halfH, allowHide }
     }
   }
 }
+
+// Link labels sit centered on the visible rim-to-rim span of their link. They need this much
+// clear span beyond the text so the label never touches either circle.
+const LINK_LABEL_SPAN_PAD_PX = 10;
+
+/**
+ * Most characters a link label may show along a link whose visible span is `spanPx`, capped at
+ * `maxChars`. Returns 0 when not even LABEL_MIN_CHARS fit, so the label should be hidden.
+ */
+export function linkLabelSpanChars(spanPx, charW, maxChars) {
+  const fit = Math.floor((spanPx - LINK_LABEL_SPAN_PAD_PX) / charW);
+  return fit < LABEL_MIN_CHARS ? 0 : Math.min(maxChars, fit);
+}
+
+/**
+ * Place a label centered at (cx, cy) along unit axis (ux, uy), shrinking it symmetrically when it
+ * would overlap a placed box. Box half-width for c characters is c * charW / 2 + padX.
+ * Tries the full `chars` first (one check in the common case); if blocked, binary-searches the
+ * largest count in [max(minChars, LABEL_MIN_CHARS), chars - 1] that fits. That search is exact
+ * because a centered box contains every smaller one with the same center, so "fits" only flips once.
+ * Pushes the chosen box and returns its character count, or returns 0 (nothing pushed) if even the
+ * shortest allowed label is blocked.
+ */
+export function placeCenteredLabel(boxes, cx, cy, ux, uy, halfH, charW, padX, chars, minChars = LABEL_MIN_CHARS) {
+  const halfCharW = charW * 0.5;
+  if (!boxes.isBlocked(cx, cy, ux, uy, chars * halfCharW + padX, halfH)) {
+    boxes.push(cx, cy, ux, uy, chars * halfCharW + padX, halfH);
+    return chars;
+  }
+  let lo = Math.max(LABEL_MIN_CHARS, minChars);
+  let hi = chars - 1;
+  let best = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (boxes.isBlocked(cx, cy, ux, uy, mid * halfCharW + padX, halfH)) {
+      hi = mid - 1;
+    } else {
+      best = mid;
+      lo = mid + 1;
+    }
+  }
+  if (best > 0) boxes.push(cx, cy, ux, uy, best * halfCharW + padX, halfH);
+  return best;
+}

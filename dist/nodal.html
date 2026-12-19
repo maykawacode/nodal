@@ -2297,6 +2297,7 @@ const EDGE_VISUAL_CONFIG = {
   edgeLabelOffset: 0,              // perpendicular screen px offset above edge (0 = centered on link)
   edgeLabelBackdrop: 'halo',       // 'halo' | 'pill' | 'none'
   edgeLabelMinSpanPx: 42,
+  edgeLabelMinKeep: 0.75,          // a blocked link label may shrink to keep at least this share of its text, else it hides
 };
 
 /**
@@ -2436,6 +2437,10 @@ function visibleEdgeScore(doc, edge, mask = null, useRange = true) {
 
 // Shortest truncated label, ellipsis included ("Blade…"). Below this a label is hidden instead.
 const LABEL_MIN_CHARS = 6;
+
+// Average glyph advance of the monospace label font as a fraction of font size. One value sizes every
+// label estimate (node and link fit, collision boxes, pill backdrops) so layout and drawing agree.
+const LABEL_CHAR_WIDTH_EM = 0.62;
 
 /**
  * Compress a node or link label cleanly with either end ellipsis
@@ -8949,6 +8954,50 @@ function layoutNodeLabels(boxes, labels, out, { charW, halfH, allowHide }) {
   }
 }
 
+// Link labels sit centered on the visible rim-to-rim span of their link. They need this much
+// clear span beyond the text so the label never touches either circle.
+const LINK_LABEL_SPAN_PAD_PX = 10;
+
+/**
+ * Most characters a link label may show along a link whose visible span is `spanPx`, capped at
+ * `maxChars`. Returns 0 when not even LABEL_MIN_CHARS fit, so the label should be hidden.
+ */
+function linkLabelSpanChars(spanPx, charW, maxChars) {
+  const fit = Math.floor((spanPx - LINK_LABEL_SPAN_PAD_PX) / charW);
+  return fit < LABEL_MIN_CHARS ? 0 : Math.min(maxChars, fit);
+}
+
+/**
+ * Place a label centered at (cx, cy) along unit axis (ux, uy), shrinking it symmetrically when it
+ * would overlap a placed box. Box half-width for c characters is c * charW / 2 + padX.
+ * Tries the full `chars` first (one check in the common case); if blocked, binary-searches the
+ * largest count in [max(minChars, LABEL_MIN_CHARS), chars - 1] that fits. That search is exact
+ * because a centered box contains every smaller one with the same center, so "fits" only flips once.
+ * Pushes the chosen box and returns its character count, or returns 0 (nothing pushed) if even the
+ * shortest allowed label is blocked.
+ */
+function placeCenteredLabel(boxes, cx, cy, ux, uy, halfH, charW, padX, chars, minChars = LABEL_MIN_CHARS) {
+  const halfCharW = charW * 0.5;
+  if (!boxes.isBlocked(cx, cy, ux, uy, chars * halfCharW + padX, halfH)) {
+    boxes.push(cx, cy, ux, uy, chars * halfCharW + padX, halfH);
+    return chars;
+  }
+  let lo = Math.max(LABEL_MIN_CHARS, minChars);
+  let hi = chars - 1;
+  let best = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (boxes.isBlocked(cx, cy, ux, uy, mid * halfCharW + padX, halfH)) {
+      hi = mid - 1;
+    } else {
+      best = mid;
+      lo = mid + 1;
+    }
+  }
+  if (best > 0) boxes.push(cx, cy, ux, uy, best * halfCharW + padX, halfH);
+  return best;
+}
+
 // === renderer.js ===
 // Link-label rotation step (2 degrees): invisible offset, but lets the glyph cache hit while nodes move.
 const LABEL_ANGLE_STEP = Math.PI / 90;
@@ -9443,6 +9492,11 @@ class CanvasRenderer {
         if (hasAnyLabel) labelLayers[0].push(e);
       }
     }
+    // Within each label tier, stronger links claim label space first (stable sort keeps document order on ties)
+    const showDir = view.showDirection !== false;
+    for (const layer of labelLayers) {
+      if (layer.length > 1) layer.sort((a, b) => getEdgeDisplayScore(b, showDir) - getEdgeDisplayScore(a, showDir));
+    }
 
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -9577,7 +9631,7 @@ class CanvasRenderer {
 
       // Large graphs hide labels whose stub cannot fit; small graphs never hide a label
       const allowHide = visibleCount > 40;
-      const charW = nodeScreenPx * 0.62;
+      const charW = nodeScreenPx * LABEL_CHAR_WIDTH_EM;
       const halfH = nodeScreenPx * 0.6;
       const isPriorityLabel = idx =>
         hasSelectedBorder(idx) ||
@@ -9650,6 +9704,10 @@ class CanvasRenderer {
       const edgeFont = `400 ${edgeFontPx}px ${NODE_LABEL_FONT_FAMILY}`;
       const rotateAlongEdge = edgeCfg.edgeLabelAlign !== 'horizontal';
       const offsetPx = Number(edgeCfg.edgeLabelOffset) || 0;
+      const edgeCharW = edgeFontPx * LABEL_CHAR_WIDTH_EM;
+      const isPill = edgeCfg.edgeLabelBackdrop === 'pill';
+      const boxPadX = isPill ? 5 : 2;
+      const boxHalfH = edgeFontPx * 0.5 + (isPill ? 2.5 : 1.5);
 
       ctx.font = edgeFont;
       ctx.textAlign = 'center';
@@ -9678,11 +9736,10 @@ class CanvasRenderer {
           // When aligned along the edge, also cap characters to the visible rim-to-rim span so text stays between circles
           let charBudget = edgeCfg.edgeLabelMaxChars;
           if (rotateAlongEdge && !isPairHit && rimSpanPx > 0) {
-            const fitChars = Math.floor((rimSpanPx - 10) / (edgeFontPx * 0.62));
-            if (fitChars < 5) continue;
-            charBudget = Math.min(charBudget, fitChars);
+            charBudget = linkLabelSpanChars(rimSpanPx, edgeCharW, charBudget);
+            if (charBudget === 0) continue;
           }
-          const text = truncateLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
+          let text = truncateLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
           if (!text) continue;
 
           // Edge angle clamped to [-PI/2, +PI/2] so rotated text always reads upright left-to-right,
@@ -9704,14 +9761,16 @@ class CanvasRenderer {
 
           const sx = anchorX * view.zoom + width * 0.5 + view.xpan;
           const sy = anchorY * view.zoom + height * 0.5 + view.ypan;
-          const isPill = edgeCfg.edgeLabelBackdrop === 'pill';
-          const halfW = text.length * (edgeFontPx * 0.30) + (isPill ? 5 : 2);
-          const halfH = edgeFontPx * 0.5 + (isPill ? 2.5 : 1.5);
 
-          if (!isPairHit && labelBoxes.isBlocked(sx, sy, cosA, sinA, halfW, halfH)) {
-            continue;
+          // The selected pair always shows its label; others shrink (centered) to clear placed labels, or hide
+          if (isPairHit) {
+            labelBoxes.push(sx, sy, cosA, sinA, text.length * edgeCharW * 0.5 + boxPadX, boxHalfH);
+          } else {
+            const minChars = Math.ceil(text.length * edgeCfg.edgeLabelMinKeep);
+            const fitChars = placeCenteredLabel(labelBoxes, sx, sy, cosA, sinA, boxHalfH, edgeCharW, boxPadX, text.length, minChars);
+            if (fitChars === 0) continue;
+            if (fitChars < text.length) text = truncateLabel(rawText, fitChars, edgeCfg.edgeLabelTruncate);
           }
-          labelBoxes.push(sx, sy, cosA, sinA, halfW, halfH);
 
           ctx.save();
           ctx.translate(anchorX * zClamped, anchorY * zClamped);
@@ -9725,7 +9784,7 @@ class CanvasRenderer {
           if (backdrop === 'pill') {
             const padX = 5;
             const padY = 2.5;
-            const bw = text.length * edgeFontPx * 0.61 + padX * 2;
+            const bw = text.length * edgeCharW + padX * 2;
             const bh = edgeFontPx + padY * 2;
             const rx = -bw * 0.5;
             const ry = -bh * 0.5;

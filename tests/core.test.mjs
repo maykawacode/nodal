@@ -15,6 +15,7 @@ import {
   edgeWeightZoomBoost,
   getNodeHex,
   truncateLabel,
+  EDGE_VISUAL_CONFIG,
   getThemeVisuals,
   LABEL_MIN_CHARS,
   resolveEdgeDisplayLabel,
@@ -74,7 +75,7 @@ import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString, buildPrintCanvas, computePrintFrameDimensions, PRINT_FALLBACK_LONG_EDGE_PX, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
 import { computeFitView, CanvasRenderer } from '../src/renderer.js';
-import { LabelBoxes, layoutNodeLabels, nodeLabelBoxWidth, obbIntersects } from '../src/label-layout.js';
+import { LabelBoxes, layoutNodeLabels, nodeLabelBoxWidth, obbIntersects, linkLabelSpanChars, placeCenteredLabel } from '../src/label-layout.js';
 import {
   CanvasController,
   classifyWheelEvent,
@@ -2030,6 +2031,74 @@ test('pinning fades unconnected node labels by the same ratio as their dots; hov
   // Hovering the unconnected item brings its label back to full strength
   styles = labelStyle({ ...store.runtime, hoveredIndex: 2 }, { hoverNodeIdx: 2, hoverMix: 1 });
   assert.equal(styles.Elsewhere, theme.labelFill);
+});
+
+test('link label fit: span limit, shared minimum, and centered shrink with a floor', () => {
+  const charW = 6;
+  // Span limit: (span - 10px padding) / charW characters, capped, and 0 below the shared 6-char minimum
+  assert.equal(linkLabelSpanChars(10 + 6 * charW, charW, 20), LABEL_MIN_CHARS);
+  assert.equal(linkLabelSpanChars(10 + 5.9 * charW, charW, 20), 0, '5 characters is below the shared minimum');
+  assert.equal(linkLabelSpanChars(1000, charW, 20), 20, 'never more than the cap');
+
+  // Centered shrink: a blocker 40px right of center leaves room for (40 - 2) * 2 / 6 = 12 characters
+  const place = (minChars, blockerX = 40) => {
+    const boxes = new LabelBoxes();
+    boxes.push(blockerX + 10, 0, 1, 0, 10, 5); // spans blockerX .. blockerX + 20
+    const chars = placeCenteredLabel(boxes, 0, 0, 1, 0, 5, charW, 2, 18, minChars);
+    return { chars, pushed: boxes.count - 1 };
+  };
+  assert.deepEqual(place(6, 200), { chars: 18, pushed: 1 }, 'nothing in the way: full label, one box');
+  assert.deepEqual(place(6), { chars: 12, pushed: 1 }, 'largest centered label that clears the blocker');
+  assert.deepEqual(place(12), { chars: 12, pushed: 1 }, 'a fit exactly at the floor is kept');
+  assert.deepEqual(place(14), { chars: 0, pushed: 0 }, 'a fit below the floor hides the label and places nothing');
+  assert.deepEqual(place(6, 5), { chars: 0, pushed: 0 }, 'blocked even at the minimum: hidden');
+});
+
+test('map link labels: a blocked label shrinks to keep at least 75% or hides, and stronger links claim space first', () => {
+  const label = 'validates the flow';
+  const minKeep = Math.ceil(label.length * EDGE_VISUAL_CONFIG.edgeLabelMinKeep);
+  const ctxFor = texts => ({
+    save() {}, restore() {}, setTransform() {}, clearRect() {}, translate() {}, scale() {}, rotate() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, quadraticCurveTo() {}, closePath() {},
+    strokeText() {}, fillText(text) { texts.push(text); },
+    createLinearGradient() { return { addColorStop() {} }; },
+    measureText(text) { return { width: text.length * 6 }; },
+  });
+  const render = (doc, positions) => {
+    const physics = new VerletEngine();
+    const store = new WorkspaceStore(physics);
+    store.loadDocument(doc, 'links.nodal', { warmStart: false });
+    positions.forEach(([x, y], i) => physics.setNodePosition(i, x, y));
+    const texts = [];
+    const renderer = new CanvasRenderer({ getContext: () => ctxFor(texts) });
+    renderer.width = 800;
+    renderer.height = 600;
+    renderer.draw(store.doc, physics, store.runtime);
+    return texts;
+  };
+  const link = (doc, a, b, score, text) => {
+    setDirectedEdge(doc, a, b, { score, label: text });
+    setDirectedEdge(doc, b, a, { score, label: text });
+  };
+
+  // A long link with item C's name sitting on it, placed further from or nearer to the label's center
+  const withBlocker = x => {
+    const doc = createBlankDocument('', ['A', 'B', 'C']);
+    link(doc, 0, 1, 0.8, label);
+    return render(doc, [[-300, 0], [300, 0], [x, 0]]).filter(t => t.startsWith('valid'));
+  };
+  assert.deepEqual(withBlocker(80), [label], 'clear of the blocker: full label');
+  const shrunk = withBlocker(60);
+  assert.equal(shrunk.length, 1);
+  assert.ok(shrunk[0].endsWith('…') && shrunk[0].length >= minKeep - 1, `shrinks but keeps most of the label (${shrunk[0]})`);
+  assert.deepEqual(withBlocker(52), [], 'would keep under 75%: hidden');
+
+  // Two labels crossing at one point: the stronger link wins even though the weaker comes first in the data
+  const doc = createBlankDocument('', ['W1', 'W2', 'S1', 'S2']);
+  link(doc, 0, 1, 0.3, 'weak link');
+  link(doc, 2, 3, 0.9, 'strong link');
+  const crossed = render(doc, [[-150, -150], [150, 150], [-150, 150], [150, -150]]);
+  assert.ok(crossed.includes('strong link') && !crossed.includes('weak link'), 'the stronger link keeps its label');
 });
 
 test('map node labels: an overlapping label is truncated rather than hidden, and pinned labels stay whole', () => {
