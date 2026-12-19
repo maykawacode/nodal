@@ -1918,6 +1918,53 @@ test('crossing link labels: the one that would overprint is skipped, and both sh
   assert.ok(apart.includes('crossing one') && apart.includes('crossing two'));
 });
 
+test('map link labels: long labels truncate, short links hide theirs, text stays upright, crossings skip', () => {
+  const doc = createBlankDocument('', ['Left', 'Right', 'Near A', 'Near B', 'East', 'West', 'X1', 'X2', 'X3', 'X4']);
+  const link = (a, b, label) => {
+    setDirectedEdge(doc, a, b, { score: 0.8, label });
+    setDirectedEdge(doc, b, a, { score: 0.8, label });
+  };
+  link(0, 1, 'a very long relationship label that cannot fit between the circles');
+  link(2, 3, 'too short');
+  link(4, 5, 'upright'); // East -> West and downward: raw angle past +90 degrees
+  link(6, 7, 'cross one');
+  link(8, 9, 'cross two'); // X3 -> X4 runs right-to-left and upward: raw angle past -90 degrees
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(doc, 'labels.nodal', { warmStart: false });
+  const positions = [[-300, 0], [300, 0], [-20, 200], [-4, 200], [150, -250], [-150, -120], [100, 180], [300, 60], [300, 180], [100, 60]];
+  positions.forEach(([x, y], i) => physics.setNodePosition(i, x, y));
+
+  let texts = [];
+  let angles = [];
+  const ctx = {
+    save() {}, restore() {}, setTransform() {}, clearRect() {}, translate() {}, scale() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, quadraticCurveTo() {}, closePath() {},
+    strokeText() {}, fillText(text) { texts.push(text); }, rotate(angle) { angles.push(angle); },
+    createLinearGradient() { return { addColorStop() {} }; },
+    measureText(text) { return { width: text.length * 6 }; },
+  };
+  const renderer = new CanvasRenderer({ getContext: () => ctx });
+  renderer.width = 800;
+  renderer.height = 600;
+  const draw = () => { texts = []; angles = []; renderer.draw(store.doc, physics, store.runtime); };
+  draw();
+
+  const longLabel = texts.find(t => t.startsWith('a very long'));
+  assert.ok(longLabel && longLabel.endsWith('…') && longLabel.length < 30, `long label truncated (${longLabel})`);
+  assert.ok(!texts.includes('too short'), 'link too short to hold a label draws none');
+  assert.ok(texts.includes('upright'));
+  assert.ok(angles.length > 0 && angles.every(a => Math.abs(a) <= Math.PI / 2), 'rotated labels always read left to right');
+  assert.equal(['cross one', 'cross two'].filter(t => texts.includes(t)).length, 1, 'crossing labels do not overprint');
+
+  // Control: move the second link clear of the first and both labels draw
+  physics.setNodePosition(8, 300, 300);
+  physics.setNodePosition(9, 100, 240);
+  draw();
+  assert.ok(texts.includes('cross one') && texts.includes('cross two'), 'separated links both show their labels');
+  assert.ok(angles.every(a => Math.abs(a) <= Math.PI / 2), 'right-to-left upward label also reads left to right');
+});
+
 test('SVG uses the same link gradients, direction marks and rotated labels as Canvas', () => {
   const doc = createBlankDocument('', ['A', 'B']);
   setDirectedEdge(doc, 0, 1, { score: 0.75, label: 'A & B' });
