@@ -184,14 +184,12 @@ export function computeGraphMetrics(doc) {
   return doc;
 }
 
+// Match a lowercase query against every label slot a link can carry (shared, per-direction, dirMeta).
 function edgeMatchesQuery(edge, q) {
   if (!edge || !q) return false;
-  if (typeof edge.label === 'string' && edge.label.toLowerCase().includes(q)) return true;
-  if (typeof edge.labelAB === 'string' && edge.labelAB.toLowerCase().includes(q)) return true;
-  if (typeof edge.labelBA === 'string' && edge.labelBA.toLowerCase().includes(q)) return true;
-  if (typeof edge.dirMeta?.ab?.label === 'string' && edge.dirMeta.ab.label.toLowerCase().includes(q)) return true;
-  if (typeof edge.dirMeta?.ba?.label === 'string' && edge.dirMeta.ba.label.toLowerCase().includes(q)) return true;
-  return false;
+  const hit = text => typeof text === 'string' && text.toLowerCase().includes(q);
+  return hit(edge.label) || hit(edge.labelAB) || hit(edge.labelBA)
+    || hit(edge.dirMeta?.ab?.label) || hit(edge.dirMeta?.ba?.label);
 }
 
 /**

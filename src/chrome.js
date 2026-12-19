@@ -319,20 +319,7 @@ export class ChromeController {
     if (e.scSave) e.scSave.disabled = off;
     if (e.scSaveAs) e.scSaveAs.disabled = off;
     if (e.scPrint) e.scPrint.disabled = off;
-    if (e.btnUnpinAll) {
-      e.btnUnpinAll.disabled = off;
-      if (off) {
-        const span = e.btnUnpinAll.querySelector('span');
-        if (span) span.textContent = 'Pin all';
-      }
-    }
-    if (e.btnBarUnpinAll) {
-      e.btnBarUnpinAll.disabled = off;
-      if (off) {
-        e.btnBarUnpinAll.textContent = 'Pin all';
-        e.btnBarUnpinAll.title = 'Pin all items (U)';
-      }
-    }
+    if (off) this._syncPinAllButtons(false);
     if (e.chkTable) e.chkTable.disabled = off;
     for (const binding of this._viewToggles) {
       for (const el of binding.els) {
@@ -428,18 +415,7 @@ export class ChromeController {
 
     if (e.scUndo) e.scUndo.disabled = !this.store.history.canUndo();
 
-    const hasPinned = this.store.model.pinned.length > 0;
-    const pinLabel = hasPinned ? 'Unpin all' : 'Pin all';
-    if (e.btnUnpinAll) {
-      e.btnUnpinAll.disabled = false;
-      const span = e.btnUnpinAll.querySelector('span');
-      if (span) span.textContent = pinLabel;
-    }
-    if (e.btnBarUnpinAll) {
-      e.btnBarUnpinAll.disabled = false;
-      e.btnBarUnpinAll.textContent = pinLabel;
-      e.btnBarUnpinAll.title = hasPinned ? 'Unpin all pinned items (U)' : 'Pin all items (U)';
-    }
+    this._syncPinAllButtons(true, this.store.model.pinned.length > 0);
     this._syncFiltersUI();
 
     document.body.classList.toggle('twilight', v.twilight);
@@ -452,6 +428,25 @@ export class ChromeController {
       nextShow ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
       { ms: 2200 }
     );
+  }
+
+  /**
+   * Help-panel and bottom-bar buttons toggle between "Pin all" and "Unpin all"
+   * (Unpin when anything is pinned); both are disabled with no document open.
+   */
+  _syncPinAllButtons(hasDoc, hasPinned = false) {
+    const { btnUnpinAll: helpBtn, btnBarUnpinAll: barBtn } = this.els;
+    const label = hasPinned ? 'Unpin all' : 'Pin all';
+    if (helpBtn) {
+      helpBtn.disabled = !hasDoc;
+      const span = helpBtn.querySelector('span');
+      if (span) span.textContent = label;
+    }
+    if (barBtn) {
+      barBtn.disabled = !hasDoc;
+      barBtn.textContent = label;
+      barBtn.title = hasPinned ? 'Unpin all pinned items (U)' : 'Pin all items (U)';
+    }
   }
 
   _togglePinAll() {
@@ -644,9 +639,18 @@ export class ChromeController {
     e.aboutClose?.focus();
   }
 
+  _isAboutOpen() {
+    return Boolean(this.els.aboutOverlay && !this.els.aboutOverlay.classList.contains('hidden'));
+  }
+
+  // True while a studio dialog or the About modal is up (drops, pastes, and shortcuts are trapped).
+  _isModalOpen() {
+    return this.dialogs.hasOpenModal() || this._isAboutOpen();
+  }
+
   _closeAbout() {
     const e = this.els;
-    if (!e.aboutOverlay || e.aboutOverlay.classList.contains('hidden')) return false;
+    if (!this._isAboutOpen()) return false;
     e.aboutOverlay.classList.add('hidden');
     return true;
   }
@@ -877,7 +881,7 @@ export class ChromeController {
 
     window.addEventListener('dragenter', ev => {
       if (!dataTransferHasFiles(ev.dataTransfer)) return;
-      if (this.dialogs.hasOpenModal() || !e.aboutOverlay?.classList.contains('hidden')) return;
+      if (this._isModalOpen()) return;
       ev.preventDefault();
       this._dragDepth++;
       e.dropOverlay.classList.remove('hidden');
@@ -896,26 +900,21 @@ export class ChromeController {
       ev.preventDefault();
       this._dragDepth = 0;
       e.dropOverlay.classList.add('hidden');
-      if (this.dialogs.hasOpenModal() || !e.aboutOverlay?.classList.contains('hidden')) return;
-      // Inspect directory & handle synchronously before any await (browsers clear DataTransfer after yield)
-      const droppedDir = isDroppedDirectory(ev.dataTransfer);
-      const handlePromise = droppedDir ? null : startDroppedFileHandleCapture(ev.dataTransfer);
-      const fallbackFile = ev.dataTransfer?.files?.[0] || null;
-      if (droppedDir) {
+      if (this._isModalOpen()) return;
+      // Read everything from DataTransfer before the first await (browsers clear it after yield)
+      if (isDroppedDirectory(ev.dataTransfer)) {
         await this.session.reportDroppedDirectory();
         return;
       }
+      const handlePromise = startDroppedFileHandleCapture(ev.dataTransfer);
+      const file = ev.dataTransfer?.files?.[0] || null;
       const handle = handlePromise ? await handlePromise : null;
-      let file = fallbackFile;
-      if (!file && handle) {
-        try { file = await handle.getFile(); } catch { file = null; }
-      }
-      if (file) await this.session.handleDroppedFile(file, handle);
+      await this.session.handleDroppedFile(file, handle);
     });
 
     window.addEventListener('paste', ev => {
       if (isEditableElement(document.activeElement)) return;
-      if (this.dialogs.hasOpenModal() || !e.aboutOverlay?.classList.contains('hidden')) return;
+      if (this._isModalOpen()) return;
       const text = ev.clipboardData?.getData('text/plain');
       if (text) this.session.handlePastedText(text);
     });
@@ -955,9 +954,8 @@ export class ChromeController {
         return;
       }
 
-      const aboutOpen = Boolean(e.aboutOverlay && !e.aboutOverlay.classList.contains('hidden'));
-      if (this.dialogs.hasOpenModal() || aboutOpen) {
-        if (aboutOpen && ev.key === 'Tab') {
+      if (this._isModalOpen()) {
+        if (this._isAboutOpen() && ev.key === 'Tab') {
           ev.preventDefault();
           e.aboutClose?.focus();
           return;

@@ -19,6 +19,10 @@ function scoreTintBackground(score, isTwilight, inRange) {
   return `rgba(232, 124, 62, ${alpha})`;
 }
 
+function rowHeaderTitle(label, isPinned) {
+  return `${label} — double-click to rename · Shift-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
+}
+
 function sameIntArray(a, b) {
   if (!a || !b || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
@@ -276,29 +280,19 @@ export class InspectorPanel {
         const r = Number(cellTd.dataset.r);
         const c = Number(cellTd.dataset.c);
         if (Number.isInteger(r) && Number.isInteger(c) && r !== c) {
-          this.editor._selectCell(r, c);
+          this.editor.selectCell(r, c);
           this.onEditEdge(r, c, ev.clientX, ev.clientY);
         }
         return;
       }
-      const rowTh = ev.target.closest('th[data-row]');
-      if (rowTh) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        const idx = Number(rowTh.dataset.row);
-        if (Number.isInteger(idx)) {
-          this.onEditItem(idx, ev.clientX, ev.clientY);
-        }
-        return;
-      }
-      const colTh = ev.target.closest('th[data-col]');
-      if (colTh) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        const idx = Number(colTh.dataset.col);
-        if (Number.isInteger(idx)) {
-          this.onEditItem(idx, ev.clientX, ev.clientY);
-        }
+      // Row or column header: open the item popover
+      const hdr = ev.target.closest('th[data-row], th[data-col]');
+      if (!hdr) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const idx = Number(hdr.dataset.row ?? hdr.dataset.col);
+      if (Number.isInteger(idx)) {
+        this.onEditItem(idx, ev.clientX, ev.clientY);
       }
     });
 
@@ -604,7 +598,7 @@ export class InspectorPanel {
       ref.tr.classList.toggle('is-pinned', isPinned);
       ref.tr.classList.toggle('is-related', isRelated);
       ref.dot.style.background = getNodeHex(node, doc.view);
-      ref.th.title = `${node.label} — double-click to rename · Shift-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
+      ref.th.title = rowHeaderTitle(node.label, isPinned);
       if (this._editingLabelIdx !== i) {
         ref.labelEl.textContent = node.label;
       }
@@ -736,7 +730,7 @@ export class InspectorPanel {
         const rowTh = document.createElement('th');
         rowTh.className = 'sidebar-row-hdr';
         rowTh.dataset.row = String(i);
-        rowTh.title = `${node.label} — double-click to rename · Shift-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
+        rowTh.title = rowHeaderTitle(node.label, isPinned);
 
         const inner = document.createElement('div');
         inner.className = 'sidebar-row-inner';

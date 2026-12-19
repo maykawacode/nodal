@@ -95,7 +95,7 @@ Files listed in `build.py` topological order, followed by shell, build, test, an
 |---|---|---|
 | `App/src/config.js` | Constants | `APP_CONFIG`, `PALETTE`, `NODE_COLOR_RAMP`, `NODE_COLOR_SWATCHES`, `PHYSICS_DEFAULTS` |
 | `App/src/visuals.js` | Shared visual encoding | `hexToRgb`, `lerpHex`, `sampleColorRamp`, `getNodeHex`, `getNodeRgb`, `getNodeDiameter`, `scoreToEdgeWeight`, `NODE_LABEL_FONT_FAMILY`, `getThemeVisuals`, `hasVisiblePinnedNode`, `fillFocusKeepMask` |
-| `App/src/sample-data.js` | Bundled datasets | `STARTER_DATASET_CSV` (30 items), `SAMPLE_DATASET_CSV` (32 items), `BLANK_TEMPLATE_CSV` (4 items) |
+| `App/src/sample-data.js` | Bundled datasets | `KITCHEN_DIRECTED_CSV` (30 items), `SAMPLE_DATASET_CSV` (32 items) |
 | `App/src/csv.js` | Delimited matrix/edge-list codec | `parseDelimited`, `isEdgeListGrid`, `buildMatrixFromGrid`, `parseMatrixText`, `resolveSymmetricEdges`, `serializeMatrixToCsv` |
 | `App/src/xlsx.js` | Zero-dep OOXML codec | `parseXlsxWorkbook`, `selectMatrixSheet`, `buildXlsxWorkbookBytes` (native `CompressionStream`/`DecompressionStream` + ZIP/XML) |
 | `App/src/graph.js` | Derived data | Metrics, view normalization, visibility, histogram and inspector queries |
@@ -107,12 +107,12 @@ Files listed in `build.py` topological order, followed by shell, build, test, an
 | `App/src/file-io.js` | Local file I/O & recovery | Filename helpers (`classifyLocalFileKind`, `displayFileStem`, `isUntitledFileName`, `sanitizeProjectFilename`, `suggestProjectFilename`), `detectInPlaceSaving()`, `openLocalFile`, `saveProjectInPlace`, `downloadProjectFile`, `downloadBlob`, `writeRecoverySnapshot`, `readRecoverySnapshot` |
 | `App/src/edge-painter.js` | Link drawing | Strokes, gradients, direction marks and offscreen checks |
 | `App/src/renderer.js` | Shared renderer | Camera fit, hit testing, focus, nodes and label placement |
-| `App/src/exporter.js` | Export generators | `computeFigureFrame`, `buildSvgString`, `exportSvg`, `exportPng`, `exportCsv`, `exportXlsx`, `exportBlankTemplateCsv` |
+| `App/src/exporter.js` | Export generators | `computeFigureFrame`, `buildSvgString`, `buildPrintCanvas` (600 DPI print sheet), `exportSvg`, `exportPng`, `exportCsvBundle` (Matrix/Links/Items `.zip`), `exportXlsx` |
 | `App/src/sound.js` | Audio feedback | `BELL_PENTATONIC_HZ`, `importanceToBellFreq`, `SpotlightBell` (Web Audio pentatonic chime) |
 | `App/src/canvas-controller.js` | Canvas gestures & rAF loop | `classifyWheelEvent`, `nextSpotlightTourStep`, `CanvasController` (pointer/pinch/wheel state machine, 60 Hz physics loop, ping-pong Spotlight, hover/dim easing, Fit tween, load spiral-bloom) |
 | `App/src/score-editor.js` | Score editing | Selection, keyboard navigation, cell and formula input |
 | `App/src/inspector.js` | Sidebar & score table | `InspectorPanel` (filter, stable-order rows, `<=30` score matrix, inline add/rename/delete) |
-| `App/src/dialogs.js` | Modal dialogs | `StudioDialogs` (2/3-way confirm, Save As / Rename filename prompt, Excel multi-sheet picker) |
+| `App/src/dialogs.js` | Modal dialogs | `StudioDialogs` (1/2/3-way confirm and notice, Save As filename prompt, Excel multi-sheet picker) |
 | `App/src/session.js` | File/import orchestration | `SessionController` (unsaved-changes guard, scale-normalization prompt, serialized save lock, open/drop/paste/rename/starter flows) |
 | `App/src/widgets.js` | Self-contained widgets | `LinkScrubber` (dual-handle range + 16-bin histogram), `NodePopover` (rename, color swatches, pin), `EdgePopover` (scores and relationship label) |
 | `App/src/chrome.js` | App chrome & hotkeys | `ChromeController` (top/bottom bars, File/Export menus, Help/Settings strip, whisper line, inline filename edit, file drop/paste, OS-aware shortcuts) |
@@ -122,6 +122,7 @@ Files listed in `build.py` topological order, followed by shell, build, test, an
 | `App/src/styles.css` | Styles | Light & `body.twilight` CSS custom properties, layout, controls, `@media print` |
 | `App/build.py` | Single-file assembler | Produces `App/dist/nodal.html` |
 | `App/dist/nodal.html` | Built artifact | Standalone zero-dependency HTML bundle |
+| `App/tests/fixtures.mjs` | Test-only datasets | `STARTER_DATASET_CSV` (30 items), `BLANK_TEMPLATE_CSV` (4 items), `DIRECTED_SAMPLE_CSV` (12 items) — not shipped in `dist/` |
 | `App/tests/core.test.mjs` | Unit tests | Tests covering codecs, document, physics, store, file-io, renderer, exporter, sound, widgets |
 | `App/site/` | Static marketing site | `index.html`, `backstory.html`, `site.css`, `README.md` (GitHub Pages landing; not bundled into `nodal.html`) |
 

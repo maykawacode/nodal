@@ -24,37 +24,26 @@ const KNOWN_FILE_EXT_RE = /\.(nodal\.json|netexp\.json|nodal|json|csv|tsv|xlsx|x
 // eslint-disable-next-line no-control-regex
 const UNSAFE_FILENAME_RE = /[/\\:*?"<>|\u0000-\u001f]/g;
 const MAX_FILENAME_STEM = 120;
-const MAX_LOCAL_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_LOCAL_FILE_MB = 25;
+const MAX_LOCAL_FILE_BYTES = MAX_LOCAL_FILE_MB * 1024 * 1024;
 const COPY_HINT = 'Try File › Save As… or Export to keep your work.';
 
 // --- Pure Filename Helpers (Zero DOM, Unit-Testable) ---
 
-function isProjectFilename(name) {
-  return /\.(nodal|json)$/i.test(String(name || '').trim());
-}
-
-function isExcelFilename(name) {
-  return /\.xlsx$/i.test(String(name || '').trim());
-}
-
-function isLegacyXlsFilename(name) {
-  return /\.xls$/i.test(String(name || '').trim());
-}
-
-function isMatrixFilename(name) {
-  return /\.(csv|tsv|txt)$/i.test(String(name || '').trim());
-}
-
-function isZipFilename(name) {
-  return /\.zip$/i.test(String(name || '').trim());
-}
+// First matching extension wins; anything else is 'unsupported'.
+const FILE_KIND_RULES = [
+  [/\.(nodal|json)$/i, 'project'],
+  [/\.xlsx$/i, 'xlsx'],
+  [/\.xls$/i, 'xls'],
+  [/\.(csv|tsv|txt)$/i, 'matrix'],
+  [/\.zip$/i, 'zip'],
+];
 
 export function classifyLocalFileKind(name) {
-  if (isProjectFilename(name)) return 'project';
-  if (isExcelFilename(name)) return 'xlsx';
-  if (isLegacyXlsFilename(name)) return 'xls';
-  if (isMatrixFilename(name)) return 'matrix';
-  if (isZipFilename(name)) return 'zip';
+  const trimmed = String(name || '').trim();
+  for (const [re, kind] of FILE_KIND_RULES) {
+    if (re.test(trimmed)) return kind;
+  }
   return 'unsupported';
 }
 

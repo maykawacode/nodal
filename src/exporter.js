@@ -93,13 +93,16 @@ class SvgContext {
       shape = `path d="${this.path.map(cmd => cmd.join(' ')).join(' ')}"`;
     }
     if (!shape) return;
-    const sw = Number.isFinite(this.lineWidth) && this.lineWidth > 0 ? fmtNum(this.lineWidth) : '1';
-    this.lines.push(`<${shape} ${svgColor('fill', this.fillColor)} ${svgColor('stroke', this.strokeStyle)} stroke-width="${sw}"/>`);
+    this.lines.push(`<${shape} ${svgColor('fill', this.fillColor)} ${svgColor('stroke', this.strokeStyle)} stroke-width="${this._strokeWidth()}"/>`);
+  }
+
+  // Guard against zero/NaN line widths, which some SVG consumers reject.
+  _strokeWidth() {
+    return Number.isFinite(this.lineWidth) && this.lineWidth > 0 ? fmtNum(this.lineWidth) : '1';
   }
 
   strokeText() {
-    const sw = Number.isFinite(this.lineWidth) && this.lineWidth > 0 ? fmtNum(this.lineWidth) : '1';
-    this.halo = { strokeStyle: this.strokeStyle, strokeWidth: sw };
+    this.halo = { strokeStyle: this.strokeStyle, strokeWidth: this._strokeWidth() };
   }
   fillText(text, x, y) {
     const [, weight, size, family] = /^(\d+) ([\d.]+)px (.+)$/.exec(this.font);
@@ -226,14 +229,6 @@ export function computePrintFrameDimensions(doc, physics, visibleMask = null) {
   return { width, height };
 }
 
-/**
- * Generate a crisp vector SVG sized to the visible graph's natural aspect ratio.
- */
-export function buildPrintSvgString(doc, physics, visibleMask = null, { measureLabel = null } = {}) {
-  const { width, height } = computePrintFrameDimensions(doc, physics, visibleMask);
-  return buildSvgString(doc, physics, width, height, visibleMask, { frameTight: true, measureLabel });
-}
-
 function paintCanvasBackground(ctx, pxW, pxH, isTwilight) {
   if (isTwilight) {
     const grad = ctx.createLinearGradient(0, 0, 0, pxH);
@@ -263,6 +258,7 @@ export function buildPrintCanvas(
   const framedView = computeFigureFrame(doc, physics, cssW, cssH, visibleMask, measureLabel);
   const isTwilight = Boolean(doc?.view?.twilight);
   const longCss = Math.max(cssW, cssH);
+  const drawRenderer = renderer || new CanvasRenderer(null);
 
   // Try 600 DPI first (~6000 px long edge), falling back cleanly to 300 DPI if canvas memory is constrained.
   const candidates = targetLongEdgePx > 3000 ? [targetLongEdgePx, 3000] : [targetLongEdgePx];
@@ -277,7 +273,6 @@ export function buildPrintCanvas(
     if (!ctx) continue;
 
     paintCanvasBackground(ctx, pxW, pxH, isTwilight);
-    const drawRenderer = renderer || new CanvasRenderer(null);
     drawRenderer.draw(
       doc,
       physics,

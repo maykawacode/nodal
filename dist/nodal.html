@@ -680,7 +680,6 @@ body.is-resizing-drawer * {
   flex: 0 1 auto;
 }
 .formula-pair.is-empty {
-  font-weight: 400;
   color: var(--fg-subtle);
   white-space: nowrap;
   overflow: hidden;
@@ -1980,7 +1979,7 @@ body.is-resizing-drawer * {
     <span>Drop .nodal, Excel (.xlsx), CSV, or TSV to open</span>
   </div>
 
-  <!-- Vector Print / PDF Sheet (populated only during Print / Save as PDF) -->
+  <!-- Print / PDF sheet (600 DPI canvas, built on beforeprint and cleared on afterprint) -->
   <div id="print-sheet" class="print-sheet" aria-hidden="true"></div>
 
   <script>
@@ -2573,51 +2572,6 @@ function fillFocusKeepMask(doc, focusIndices, outMask = null) {
 }
 
 // === sample-data.js ===
-// Bundled editable starter example (30 items — fills the <=30 editable table)
-const STARTER_DATASET_NAME = "Kitchen Staples.csv";
-const STARTER_DATASET_CSV = [
-  "How often do these pair together?,Espresso,Milk,Oats,Honey,Yogurt,Berries,Flour,Butter,Eggs,Sugar,Cinnamon,Vanilla,Olive Oil,Garlic,Tomatoes,Basil,Pasta,Parmesan,Sourdough,Onion,Salt,Black Pepper,Potatoes,Rosemary,Lemon,Ginger,Soy Sauce,Rice,Sesame Oil,Scallions",
-  "Espresso,1,0.9,0.2,0.25,0,0,0,0,0,0.55,0.35,0.45,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
-  "Milk,0.9,1,0.85,0.5,0.65,0,0.6,0.7,0.65,0.5,0,0.55,0,0,0,0,0,0,0,0,0,0,0.35,0,0,0,0,0,0,0",
-  "Oats,0.2,0.85,1,0.85,0.8,0.85,0,0.4,0,0.45,0.75,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
-  "Honey,0.25,0.5,0.85,1,0.9,0.7,0,0.45,0,0,0.6,0,0,0,0,0,0,0,0.45,0,0,0,0,0,0.75,0.65,0.4,0,0,0",
-  "Yogurt,0,0.65,0.8,0.9,1,0.92,0,0,0,0,0,0.45,0,0,0,0,0,0,0,0,0,0,0,0,0.4,0,0,0,0,0",
-  "Berries,0,0,0.85,0.7,0.92,1,0.35,0,0,0.65,0,0.5,0,0,0,0,0,0,0,0,0,0,0,0,0.55,0,0,0,0,0",
-  "Flour,0,0.6,0,0,0,0.35,1,0.92,0.9,0.88,0.55,0.6,0,0,0,0,0.55,0,0.75,0,0.6,0,0,0,0,0,0,0,0,0",
-  "Butter,0,0.7,0.4,0.45,0,0,0.92,1,0.85,0.88,0.55,0.65,0,0.65,0,0,0.65,0.55,0.9,0,0.75,0,0.85,0.45,0.5,0,0,0,0,0",
-  "Eggs,0,0.65,0,0,0,0,0.9,0.85,1,0.82,0,0.65,0,0,0,0,0.6,0.45,0.65,0,0.6,0.55,0,0,0,0,0,0.45,0,0.45",
-  "Sugar,0.55,0.5,0.45,0,0,0.65,0.88,0.88,0.82,1,0.88,0.85,0,0,0,0,0,0,0,0,0,0,0,0,0.55,0,0,0,0,0",
-  "Cinnamon,0.35,0,0.75,0.6,0,0,0.55,0.55,0,0.88,1,0.8,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
-  "Vanilla,0.45,0.55,0,0,0.45,0.5,0.6,0.65,0.65,0.85,0.8,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
-  "Olive Oil,0,0,0,0,0,0,0,0,0,0,0,0,1,0.95,0.88,0.82,0.8,0.65,0.75,0.8,0.82,0.75,0.72,0.85,0.82,0,0,0,0,0",
-  "Garlic,0,0,0,0,0,0,0,0.65,0,0,0,0,0.95,1,0.88,0.72,0.82,0.7,0.6,0.92,0.72,0.68,0.7,0.78,0.6,0.82,0.78,0,0.7,0.75",
-  "Tomatoes,0,0,0,0,0,0,0,0,0,0,0,0,0.88,0.88,1,0.95,0.92,0.8,0.55,0.8,0.72,0.6,0,0,0,0,0,0,0,0",
-  "Basil,0,0,0,0,0,0,0,0,0,0,0,0,0.82,0.72,0.95,1,0.85,0.78,0,0,0,0,0,0,0.4,0,0,0,0,0",
-  "Pasta,0,0,0,0,0,0,0.55,0.65,0.6,0,0,0,0.8,0.82,0.92,0.85,1,0.94,0,0,0.65,0.7,0,0,0,0,0,0,0,0",
-  "Parmesan,0,0,0,0,0,0,0,0.55,0.45,0,0,0,0.65,0.7,0.8,0.78,0.94,1,0.35,0,0,0.78,0.4,0,0,0,0,0,0,0",
-  "Sourdough,0,0,0,0.45,0,0,0.75,0.9,0.65,0,0,0,0.75,0.6,0.55,0,0,0.35,1,0,0.65,0,0,0.62,0,0,0,0,0,0",
-  "Onion,0,0,0,0,0,0,0,0,0,0,0,0,0.8,0.92,0.8,0,0,0,0,1,0.7,0.65,0.78,0.55,0,0.6,0.5,0.45,0,0.65",
-  "Salt,0,0,0,0,0,0,0.6,0.75,0.6,0,0,0,0.82,0.72,0.72,0,0.65,0,0.65,0.7,1,0.95,0.85,0.65,0.6,0,0,0.45,0,0",
-  "Black Pepper,0,0,0,0,0,0,0,0,0.55,0,0,0,0.75,0.68,0.6,0,0.7,0.78,0,0.65,0.95,1,0.8,0.55,0.5,0,0,0,0,0",
-  "Potatoes,0,0.35,0,0,0,0,0,0.85,0,0,0,0,0.72,0.7,0,0,0,0.4,0,0.78,0.85,0.8,1,0.88,0,0,0,0,0,0",
-  "Rosemary,0,0,0,0,0,0,0,0.45,0,0,0,0,0.85,0.78,0,0,0,0,0.62,0.55,0.65,0.55,0.88,1,0.5,0,0,0,0,0",
-  "Lemon,0,0,0,0.75,0.4,0.55,0,0.5,0,0.55,0,0,0.82,0.6,0,0.4,0,0,0,0,0.6,0.5,0,0.5,1,0.72,0,0,0,0",
-  "Ginger,0,0,0,0.65,0,0,0,0,0,0,0,0,0,0.82,0,0,0,0,0,0.6,0,0,0,0,0.72,1,0.88,0.65,0.82,0.86",
-  "Soy Sauce,0,0,0,0.4,0,0,0,0,0,0,0,0,0,0.78,0,0,0,0,0,0.5,0,0,0,0,0,0.88,1,0.9,0.92,0.88",
-  "Rice,0,0,0,0,0,0,0,0,0.45,0,0,0,0,0,0,0,0,0,0,0.45,0.45,0,0,0,0,0.65,0.9,1,0.78,0.82",
-  "Sesame Oil,0,0,0,0,0,0,0,0,0,0,0,0,0,0.7,0,0,0,0,0,0,0,0,0,0,0,0.82,0.92,0.78,1,0.9",
-  "Scallions,0,0,0,0,0,0,0,0,0.45,0,0,0,0,0.75,0,0,0,0,0,0.65,0,0,0,0,0,0.86,0.88,0.82,0.9,1",
-].join("\n") + "\n";
-
-// Clean blank CSV template showing the exact symmetric 0-1 table shape for Excel/Sheets
-const BLANK_TEMPLATE_CSV = [
-  "How closely related are these items?,Item A,Item B,Item C,Item D",
-  "Item A,1,0.8,0.2,0",
-  "Item B,0.8,1,0.5,0",
-  "Item C,0.2,0.5,1,0.7",
-  "Item D,0,0,0.7,1",
-].join("\n") + "\n";
-
 // Bundled larger example extracted from Project Demo/Shop.xlsx (32 workshop activities)
 const SAMPLE_DATASET_NAME = "Shop.csv";
 const SAMPLE_DATASET_CSV = "to what degree are these activities similar?,lay out plans,modify plans,confirm plans,measure materials,identify materials,cut materials,assemble parts,confirm assembly,prototype parts,secure parts,clean tools,adjust tools,clean up debris,finish parts,recycle waste material,store materials,store finished pieces,store prototypes,store tools,train workers,manage workers,assign workers to projects,prototype projects,refine projects,confirm project completion,review projects,store volatiles,store fasteners,locate fasteners,replenish fasteners,replenish materials,test tools\nlay out plans,0.76,0.76,0.51,0.26,0.01,0.51,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nmodify plans,0.76,0.76,0.76,0.26,0.26,0.51,0.51,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.51,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nconfirm plans,0.51,0.76,0.76,0.51,0.51,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nmeasure materials,0.26,0.26,0.51,0.76,0.51,0.76,0.51,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nidentify materials,0.01,0.26,0.51,0.51,0.76,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01\ncut materials,0.51,0.51,0.01,0.76,0.26,0.76,0.26,0.01,0.26,0.01,0.01,0.01,0.26,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nassemble parts,0.01,0.51,0.01,0.51,0.01,0.26,0.76,0.76,0.51,0.51,0.01,0.01,0.01,0.51,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.51,0.01,0.01,0.01,0.26,0.01,0.01,0.01\nconfirm assembly,0.26,0.51,0.26,0.26,0.01,0.01,0.76,0.76,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01\nprototype parts,0.01,0.26,0.26,0.26,0.26,0.26,0.51,0.51,0.76,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nsecure parts,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.76,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.51,0.01,0.01,0.01\nclean tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.26,0.51,0.01,0.26,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26\nadjust tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76\nclean up debris,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.51,0.01,0.76,0.01,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01\nfinish parts,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.26,0.26,0.01,0.01,0.01,0.76,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nrecycle waste material,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.76,0.01,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01\nstore materials,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.26,0.76,0.76,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.01,0.51,0.01\nstore finished pieces,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.76,0.76,0.76,0.51,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.26,0.26,0.01,0.01,0.01,0.01\nstore prototypes,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.76,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.01,0.01,0.01,0.01\nstore tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.01,0.01,0.76,0.51,0.26,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.01,0.01,0.26\ntrain workers,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.26,0.01,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.76,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nmanage workers,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nassign workers to projects,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.76,0.26,0.01,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01\nprototype projects,0.51,0.26,0.26,0.01,0.01,0.01,0.26,0.01,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.51,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nrefine projects,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01\nconfirm project completion,0.01,0.01,0.26,0.01,0.01,0.01,0.51,0.51,0.01,0.26,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.26,0.51,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01\nreview projects,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.51,0.01,0.01,0.01,0.51,0.26,0.51,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01\nstore volatiles,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.51,0.01,0.01,0.01,0.01\nstore fasteners,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.51,0.01,0.01\nlocate fasteners,0.01,0.01,0.01,0.01,0.26,0.01,0.26,0.01,0.01,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.01,0.01\nreplenish fasteners,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.76,0.51,0.01\nreplenish materials,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.01\ntest tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76\n";
@@ -2875,35 +2829,6 @@ const KITCHEN_DIRECTED_CSV = [
   "Scallions,Sesame Oil,0.9,",
   "Scallions,Onion,0.65,",
   "Onion,Scallions,0.65,",
-].join("\n") + "\n";
-
-// Bundled 12-item mixed directional, non-directional, and labeled example for UI experimentation
-const DIRECTED_SAMPLE_NAME = "Product Studio.csv";
-const DIRECTED_SAMPLE_CSV = [
-  "From,To,Score,Label",
-  "Product Strategy,User Research,0.85,frames inquiry scope",
-  "User Research,Design Brief,0.95,defines core user needs",
-  "Design Brief,Concept Sketch,0.9,guides early exploration",
-  "Concept Sketch,Prototype,0.8,rapid visual iteration",
-  "Prototype,Concept Sketch,0.8,rapid visual iteration",
-  "Prototype,Usability Test,0.95,validates interaction flow",
-  "Usability Test,Prototype,0.45,surfaces friction points",
-  "Usability Test,Design Brief,0.4,refines assumptions",
-  "Design System,Prototype,0.75,supplies UI tokens",
-  "Design System,Engineering,0.9,shared component spec",
-  "Engineering,Design System,0.9,shared component spec",
-  "Prototype,Engineering,0.85,specifies target behavior",
-  "Engineering,QA Review,0.9,delivers release build",
-  "QA Review,Engineering,0.5,reports blocking defects",
-  "QA Review,Launch,0.85,clears ship gate",
-  "Launch,Analytics,0.9,generates usage telemetry",
-  "Launch,Support,0.7,triggers customer questions",
-  "Analytics,Product Strategy,0.8,informs next roadmap cycle",
-  "Support,User Research,0.6,flags recurring pain points",
-  "Support,Engineering,0.45,escalates live bugs",
-  "Product Strategy,Design Brief,0.7,",
-  "Design Brief,Product Strategy,0.7,",
-  "Analytics,Usability Test,0.35,",
 ].join("\n") + "\n";
 
 // === csv.js ===
@@ -3552,6 +3477,17 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
   };
 }
 
+const GENERIC_CORNER_TITLE_RE = /^(item|items|name|names|from|node|nodes|id|label|labels|relationship|relationships|rel|score|scores|weight|weights|matrix|from\s*\/\s*to)$/i;
+
+/**
+ * Strip generic spreadsheet corner headers (e.g. "Items", "Name", "From", "Relationship")
+ * so only meaningful descriptions become the graph subtitle.
+ */
+function cleanMatrixTitle(raw) {
+  const t = String(raw ?? '').trim();
+  return !t || GENERIC_CORNER_TITLE_RE.test(t) ? '' : t;
+}
+
 /**
  * Build a square relationship matrix from a pre-parsed 2D array of cell strings
  * (shared by CSV/TSV text parsing, clipboard paste, and Excel .xlsx import so
@@ -3568,17 +3504,6 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
  * Returns:
  *   { title, labels, rawMatrix, isAsymmetric, maxAsymmetry, format, trimmedRows, scale }
  */
-const GENERIC_CORNER_TITLE_RE = /^(item|items|name|names|from|node|nodes|id|label|labels|relationship|relationships|rel|score|scores|weight|weights|matrix|from\s*\/\s*to)$/i;
-
-/**
- * Strip generic spreadsheet corner headers (e.g. "Items", "Name", "From", "Relationship")
- * so only meaningful descriptions become the graph subtitle.
- */
-function cleanMatrixTitle(raw) {
-  const t = String(raw ?? '').trim();
-  return !t || GENERIC_CORNER_TITLE_RE.test(t) ? '' : t;
-}
-
 function buildMatrixFromGrid(rows, { normalize = false } = {}) {
   if (!Array.isArray(rows) || rows.length < 2) {
     throw new Error('Table needs a header row and at least 2 element rows (or an edge list).');
@@ -4860,14 +4785,12 @@ function computeGraphMetrics(doc) {
   return doc;
 }
 
+// Match a lowercase query against every label slot a link can carry (shared, per-direction, dirMeta).
 function edgeMatchesQuery(edge, q) {
   if (!edge || !q) return false;
-  if (typeof edge.label === 'string' && edge.label.toLowerCase().includes(q)) return true;
-  if (typeof edge.labelAB === 'string' && edge.labelAB.toLowerCase().includes(q)) return true;
-  if (typeof edge.labelBA === 'string' && edge.labelBA.toLowerCase().includes(q)) return true;
-  if (typeof edge.dirMeta?.ab?.label === 'string' && edge.dirMeta.ab.label.toLowerCase().includes(q)) return true;
-  if (typeof edge.dirMeta?.ba?.label === 'string' && edge.dirMeta.ba.label.toLowerCase().includes(q)) return true;
-  return false;
+  const hit = text => typeof text === 'string' && text.toLowerCase().includes(q);
+  return hit(edge.label) || hit(edge.labelAB) || hit(edge.labelBA)
+    || hit(edge.dirMeta?.ab?.label) || hit(edge.dirMeta?.ba?.label);
 }
 
 /**
@@ -7659,37 +7582,26 @@ const KNOWN_FILE_EXT_RE = /\.(nodal\.json|netexp\.json|nodal|json|csv|tsv|xlsx|x
 // eslint-disable-next-line no-control-regex
 const UNSAFE_FILENAME_RE = /[/\\:*?"<>|\u0000-\u001f]/g;
 const MAX_FILENAME_STEM = 120;
-const MAX_LOCAL_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_LOCAL_FILE_MB = 25;
+const MAX_LOCAL_FILE_BYTES = MAX_LOCAL_FILE_MB * 1024 * 1024;
 const COPY_HINT = 'Try File › Save As… or Export to keep your work.';
 
 // --- Pure Filename Helpers (Zero DOM, Unit-Testable) ---
 
-function isProjectFilename(name) {
-  return /\.(nodal|json)$/i.test(String(name || '').trim());
-}
-
-function isExcelFilename(name) {
-  return /\.xlsx$/i.test(String(name || '').trim());
-}
-
-function isLegacyXlsFilename(name) {
-  return /\.xls$/i.test(String(name || '').trim());
-}
-
-function isMatrixFilename(name) {
-  return /\.(csv|tsv|txt)$/i.test(String(name || '').trim());
-}
-
-function isZipFilename(name) {
-  return /\.zip$/i.test(String(name || '').trim());
-}
+// First matching extension wins; anything else is 'unsupported'.
+const FILE_KIND_RULES = [
+  [/\.(nodal|json)$/i, 'project'],
+  [/\.xlsx$/i, 'xlsx'],
+  [/\.xls$/i, 'xls'],
+  [/\.(csv|tsv|txt)$/i, 'matrix'],
+  [/\.zip$/i, 'zip'],
+];
 
 function classifyLocalFileKind(name) {
-  if (isProjectFilename(name)) return 'project';
-  if (isExcelFilename(name)) return 'xlsx';
-  if (isLegacyXlsFilename(name)) return 'xls';
-  if (isMatrixFilename(name)) return 'matrix';
-  if (isZipFilename(name)) return 'zip';
+  const trimmed = String(name || '').trim();
+  for (const [re, kind] of FILE_KIND_RULES) {
+    if (re.test(trimmed)) return kind;
+  }
   return 'unsupported';
 }
 
@@ -9337,13 +9249,16 @@ class SvgContext {
       shape = `path d="${this.path.map(cmd => cmd.join(' ')).join(' ')}"`;
     }
     if (!shape) return;
-    const sw = Number.isFinite(this.lineWidth) && this.lineWidth > 0 ? fmtNum(this.lineWidth) : '1';
-    this.lines.push(`<${shape} ${svgColor('fill', this.fillColor)} ${svgColor('stroke', this.strokeStyle)} stroke-width="${sw}"/>`);
+    this.lines.push(`<${shape} ${svgColor('fill', this.fillColor)} ${svgColor('stroke', this.strokeStyle)} stroke-width="${this._strokeWidth()}"/>`);
+  }
+
+  // Guard against zero/NaN line widths, which some SVG consumers reject.
+  _strokeWidth() {
+    return Number.isFinite(this.lineWidth) && this.lineWidth > 0 ? fmtNum(this.lineWidth) : '1';
   }
 
   strokeText() {
-    const sw = Number.isFinite(this.lineWidth) && this.lineWidth > 0 ? fmtNum(this.lineWidth) : '1';
-    this.halo = { strokeStyle: this.strokeStyle, strokeWidth: sw };
+    this.halo = { strokeStyle: this.strokeStyle, strokeWidth: this._strokeWidth() };
   }
   fillText(text, x, y) {
     const [, weight, size, family] = /^(\d+) ([\d.]+)px (.+)$/.exec(this.font);
@@ -9470,14 +9385,6 @@ function computePrintFrameDimensions(doc, physics, visibleMask = null) {
   return { width, height };
 }
 
-/**
- * Generate a crisp vector SVG sized to the visible graph's natural aspect ratio.
- */
-function buildPrintSvgString(doc, physics, visibleMask = null, { measureLabel = null } = {}) {
-  const { width, height } = computePrintFrameDimensions(doc, physics, visibleMask);
-  return buildSvgString(doc, physics, width, height, visibleMask, { frameTight: true, measureLabel });
-}
-
 function paintCanvasBackground(ctx, pxW, pxH, isTwilight) {
   if (isTwilight) {
     const grad = ctx.createLinearGradient(0, 0, 0, pxH);
@@ -9507,6 +9414,7 @@ function buildPrintCanvas(
   const framedView = computeFigureFrame(doc, physics, cssW, cssH, visibleMask, measureLabel);
   const isTwilight = Boolean(doc?.view?.twilight);
   const longCss = Math.max(cssW, cssH);
+  const drawRenderer = renderer || new CanvasRenderer(null);
 
   // Try 600 DPI first (~6000 px long edge), falling back cleanly to 300 DPI if canvas memory is constrained.
   const candidates = targetLongEdgePx > 3000 ? [targetLongEdgePx, 3000] : [targetLongEdgePx];
@@ -9521,7 +9429,6 @@ function buildPrintCanvas(
     if (!ctx) continue;
 
     paintCanvasBackground(ctx, pxW, pxH, isTwilight);
-    const drawRenderer = renderer || new CanvasRenderer(null);
     drawRenderer.draw(
       doc,
       physics,
@@ -10820,7 +10727,7 @@ class ScoreEditor {
       const inp = ev.target.closest('.matrix-input');
       if (!inp) return;
       inp.select();
-      this._selectCell(Number(inp.dataset.r), Number(inp.dataset.c));
+      this.selectCell(Number(inp.dataset.r), Number(inp.dataset.c));
     });
 
     wrap.addEventListener('focusout', ev => {
@@ -10952,7 +10859,7 @@ class ScoreEditor {
       const nextR = this.selected.c;
       const nextC = this.selected.r;
       if (!this._cellRefs.has(`${nextR}:${nextC}`)) return;
-      this._selectCell(nextR, nextC);
+      this.selectCell(nextR, nextC);
       this._focusScoreCell(nextR, nextC, { center: true });
     });
   }
@@ -10968,7 +10875,7 @@ class ScoreEditor {
 
   clearSelection() {
     if (!this.selected) return false;
-    this._selectCell(-1, -1);
+    this.selectCell(-1, -1);
     const active = document.activeElement;
     if (active && (this.els.tableWrap.contains(active) || this.els.formulaBar?.contains(active))) {
       active.blur?.();
@@ -10976,7 +10883,14 @@ class ScoreEditor {
     return true;
   }
 
-  _selectCell(r, c) {
+  // Drop a stale selection (hidden table or removed cell) and clear the map's pair highlight.
+  _releaseSelection() {
+    if (!this.selected) return;
+    this.selected = null;
+    this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
+  }
+
+  selectCell(r, c) {
     if (this.selected) {
       const prev = this._cellRefs.get(`${this.selected.r}:${this.selected.c}`);
       prev?.td.classList.remove('is-cell-selected');
@@ -11000,10 +10914,7 @@ class ScoreEditor {
     const visible = Boolean(doc && this.store.ui.sidebarOpen && this.store.ui.scoresOpen && this.store.model.canShowScores);
     e.formulaBar.classList.toggle('hidden', !visible);
     if (!visible) {
-      if (this.selected) {
-        this.selected = null;
-        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
-      }
+      this._releaseSelection();
       this.onSelectionChange(null);
       return;
     }
@@ -11022,11 +10933,7 @@ class ScoreEditor {
     );
 
     if (!valid) {
-      const hadSelected = Boolean(this.selected);
-      this.selected = null;
-      if (hadSelected) {
-        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
-      }
+      this._releaseSelection();
       e.formulaPair.textContent = 'Select a score cell';
       e.formulaPair.title = '';
       e.formulaPair.classList.add('is-empty');
@@ -11171,6 +11078,10 @@ function scoreTintBackground(score, isTwilight, inRange) {
     ? (0.14 + score * 0.42).toFixed(3)
     : (0.08 + score * 0.34).toFixed(3);
   return `rgba(232, 124, 62, ${alpha})`;
+}
+
+function rowHeaderTitle(label, isPinned) {
+  return `${label} — double-click to rename · Shift-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
 }
 
 function sameIntArray(a, b) {
@@ -11430,29 +11341,19 @@ class InspectorPanel {
         const r = Number(cellTd.dataset.r);
         const c = Number(cellTd.dataset.c);
         if (Number.isInteger(r) && Number.isInteger(c) && r !== c) {
-          this.editor._selectCell(r, c);
+          this.editor.selectCell(r, c);
           this.onEditEdge(r, c, ev.clientX, ev.clientY);
         }
         return;
       }
-      const rowTh = ev.target.closest('th[data-row]');
-      if (rowTh) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        const idx = Number(rowTh.dataset.row);
-        if (Number.isInteger(idx)) {
-          this.onEditItem(idx, ev.clientX, ev.clientY);
-        }
-        return;
-      }
-      const colTh = ev.target.closest('th[data-col]');
-      if (colTh) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        const idx = Number(colTh.dataset.col);
-        if (Number.isInteger(idx)) {
-          this.onEditItem(idx, ev.clientX, ev.clientY);
-        }
+      // Row or column header: open the item popover
+      const hdr = ev.target.closest('th[data-row], th[data-col]');
+      if (!hdr) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const idx = Number(hdr.dataset.row ?? hdr.dataset.col);
+      if (Number.isInteger(idx)) {
+        this.onEditItem(idx, ev.clientX, ev.clientY);
       }
     });
 
@@ -11758,7 +11659,7 @@ class InspectorPanel {
       ref.tr.classList.toggle('is-pinned', isPinned);
       ref.tr.classList.toggle('is-related', isRelated);
       ref.dot.style.background = getNodeHex(node, doc.view);
-      ref.th.title = `${node.label} — double-click to rename · Shift-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
+      ref.th.title = rowHeaderTitle(node.label, isPinned);
       if (this._editingLabelIdx !== i) {
         ref.labelEl.textContent = node.label;
       }
@@ -11890,7 +11791,7 @@ class InspectorPanel {
         const rowTh = document.createElement('th');
         rowTh.className = 'sidebar-row-hdr';
         rowTh.dataset.row = String(i);
-        rowTh.title = `${node.label} — double-click to rename · Shift-click to ${isPinned ? 'unpin' : 'pin'} · right-click to edit`;
+        rowTh.title = rowHeaderTitle(node.label, isPinned);
 
         const inner = document.createElement('div');
         inner.className = 'sidebar-row-inner';
@@ -12325,6 +12226,14 @@ const COMPATIBLE_FORMATS_GUIDE = [
   '• CSV or TSV table (.csv, .tsv, .txt) — a square grid of 0–1 scores, or a link list (From, To, Weight)',
 ].join('\n');
 
+// File kinds rejected before reading, mapped to the reason shown in the notice.
+const REJECTED_KIND_REASONS = {
+  unsupported: name => `“${name}” isn’t a file format Nodal can read.`,
+  zip: name => `Unzip “${name}” first, then drop the matrix or links .csv file.`,
+  xls: () => 'Legacy .xls files aren’t supported directly — re-save as .xlsx or .csv in Excel.',
+  'too-large': name => `“${name}” is too large to open in Nodal (${MAX_LOCAL_FILE_MB} MB max).`,
+};
+
 function formatRawNumber(v) {
   if (!Number.isFinite(v)) return '0';
   return Number(v.toFixed(3)).toString();
@@ -12465,47 +12374,23 @@ class SessionController {
     const name = payload.name || 'this file';
     const failTitle = `Can’t open “${name}”`;
 
-    if (payload.kind === 'unsupported') {
-      await this._reportIncompatibleFile(failTitle, `“${name}” isn’t a file format Nodal can read.`);
-      return false;
-    }
-    if (payload.kind === 'zip') {
-      await this._reportIncompatibleFile(
-        failTitle,
-        `Unzip “${name}” first, then drop the matrix or links .csv file.`
-      );
-      return false;
-    }
-    if (payload.kind === 'xls') {
-      await this._reportIncompatibleFile(
-        failTitle,
-        'Legacy .xls files aren’t supported directly — re-save as .xlsx or .csv in Excel.'
-      );
-      return false;
-    }
-    if (payload.kind === 'too-large') {
-      await this._reportIncompatibleFile(
-        failTitle,
-        `“${name}” is too large to open in Nodal (25 MB max).`
-      );
+    const rejectReason = REJECTED_KIND_REASONS[payload.kind];
+    if (rejectReason) {
+      await this._reportIncompatibleFile(failTitle, rejectReason(name));
       return false;
     }
 
     try {
+      // Project and CSV/TSV payloads arrive as text; Excel arrives as a buffer.
+      if (payload.kind !== 'xlsx' && !payload.text?.trim()) {
+        throw new Error('This file is empty.');
+      }
+
       if (payload.kind === 'project') {
-        if (!payload.text || !payload.text.trim()) {
-          throw new Error('This file is empty.');
-        }
         const loaded = deserializeDocument(payload.text, name);
         if (version !== this.store.editVersion && !await this.confirmUnsavedChanges(`open "${name}"`)) return false;
         this.store.loadDocument(loaded, name, { warmStart: false, isDirty: false });
-        if (payload.handle) {
-          this._setFileLink({
-            handle: payload.handle,
-            lastModified: payload.lastModified ?? null,
-            size: payload.size ?? null,
-          });
-        }
+        if (payload.handle) this._setFileLink(payload);
         this.onWhisper(`Opened ${name}`);
         return true;
       }
@@ -12526,9 +12411,6 @@ class SessionController {
         return await this._importGrid(sheet.rows, name, { sheet: sheet.name, version, companions });
       }
 
-      if (!payload.text || !payload.text.trim()) {
-        throw new Error('This file is empty.');
-      }
       if (payload.text.includes('\u0000')) {
         throw new Error('This file appears to contain binary data rather than a plain-text table.');
       }
@@ -12562,7 +12444,7 @@ class SessionController {
     try {
       const targetFile = file || await handle.getFile();
       const payload = await readPickedFilePayload(targetFile);
-      if (payload.kind === 'project' && handle && handle.kind !== 'directory') {
+      if (payload.kind === 'project' && handle) {
         payload.handle = handle;
       }
       await this.importFilePayload(payload);
@@ -12651,11 +12533,7 @@ class SessionController {
           this.onWhisper('Document changed before save completed — please save again.', { isError: true });
           return false;
         }
-        this._setFileLink({
-          handle: res.handle,
-          lastModified: res.meta?.lastModified ?? null,
-          size: res.meta?.size ?? null,
-        });
+        this._setFileLink({ handle: res.handle, ...res.meta });
         if (commit.stillDirty) {
           this.onWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
           return false;
@@ -13703,20 +13581,7 @@ class ChromeController {
     if (e.scSave) e.scSave.disabled = off;
     if (e.scSaveAs) e.scSaveAs.disabled = off;
     if (e.scPrint) e.scPrint.disabled = off;
-    if (e.btnUnpinAll) {
-      e.btnUnpinAll.disabled = off;
-      if (off) {
-        const span = e.btnUnpinAll.querySelector('span');
-        if (span) span.textContent = 'Pin all';
-      }
-    }
-    if (e.btnBarUnpinAll) {
-      e.btnBarUnpinAll.disabled = off;
-      if (off) {
-        e.btnBarUnpinAll.textContent = 'Pin all';
-        e.btnBarUnpinAll.title = 'Pin all items (U)';
-      }
-    }
+    if (off) this._syncPinAllButtons(false);
     if (e.chkTable) e.chkTable.disabled = off;
     for (const binding of this._viewToggles) {
       for (const el of binding.els) {
@@ -13812,18 +13677,7 @@ class ChromeController {
 
     if (e.scUndo) e.scUndo.disabled = !this.store.history.canUndo();
 
-    const hasPinned = this.store.model.pinned.length > 0;
-    const pinLabel = hasPinned ? 'Unpin all' : 'Pin all';
-    if (e.btnUnpinAll) {
-      e.btnUnpinAll.disabled = false;
-      const span = e.btnUnpinAll.querySelector('span');
-      if (span) span.textContent = pinLabel;
-    }
-    if (e.btnBarUnpinAll) {
-      e.btnBarUnpinAll.disabled = false;
-      e.btnBarUnpinAll.textContent = pinLabel;
-      e.btnBarUnpinAll.title = hasPinned ? 'Unpin all pinned items (U)' : 'Pin all items (U)';
-    }
+    this._syncPinAllButtons(true, this.store.model.pinned.length > 0);
     this._syncFiltersUI();
 
     document.body.classList.toggle('twilight', v.twilight);
@@ -13836,6 +13690,25 @@ class ChromeController {
       nextShow ? 'Showing edge directionality' : 'Directionality hidden — showing Simple averaged view',
       { ms: 2200 }
     );
+  }
+
+  /**
+   * Help-panel and bottom-bar buttons toggle between "Pin all" and "Unpin all"
+   * (Unpin when anything is pinned); both are disabled with no document open.
+   */
+  _syncPinAllButtons(hasDoc, hasPinned = false) {
+    const { btnUnpinAll: helpBtn, btnBarUnpinAll: barBtn } = this.els;
+    const label = hasPinned ? 'Unpin all' : 'Pin all';
+    if (helpBtn) {
+      helpBtn.disabled = !hasDoc;
+      const span = helpBtn.querySelector('span');
+      if (span) span.textContent = label;
+    }
+    if (barBtn) {
+      barBtn.disabled = !hasDoc;
+      barBtn.textContent = label;
+      barBtn.title = hasPinned ? 'Unpin all pinned items (U)' : 'Pin all items (U)';
+    }
   }
 
   _togglePinAll() {
@@ -14028,9 +13901,18 @@ class ChromeController {
     e.aboutClose?.focus();
   }
 
+  _isAboutOpen() {
+    return Boolean(this.els.aboutOverlay && !this.els.aboutOverlay.classList.contains('hidden'));
+  }
+
+  // True while a studio dialog or the About modal is up (drops, pastes, and shortcuts are trapped).
+  _isModalOpen() {
+    return this.dialogs.hasOpenModal() || this._isAboutOpen();
+  }
+
   _closeAbout() {
     const e = this.els;
-    if (!e.aboutOverlay || e.aboutOverlay.classList.contains('hidden')) return false;
+    if (!this._isAboutOpen()) return false;
     e.aboutOverlay.classList.add('hidden');
     return true;
   }
@@ -14261,7 +14143,7 @@ class ChromeController {
 
     window.addEventListener('dragenter', ev => {
       if (!dataTransferHasFiles(ev.dataTransfer)) return;
-      if (this.dialogs.hasOpenModal() || !e.aboutOverlay?.classList.contains('hidden')) return;
+      if (this._isModalOpen()) return;
       ev.preventDefault();
       this._dragDepth++;
       e.dropOverlay.classList.remove('hidden');
@@ -14280,26 +14162,21 @@ class ChromeController {
       ev.preventDefault();
       this._dragDepth = 0;
       e.dropOverlay.classList.add('hidden');
-      if (this.dialogs.hasOpenModal() || !e.aboutOverlay?.classList.contains('hidden')) return;
-      // Inspect directory & handle synchronously before any await (browsers clear DataTransfer after yield)
-      const droppedDir = isDroppedDirectory(ev.dataTransfer);
-      const handlePromise = droppedDir ? null : startDroppedFileHandleCapture(ev.dataTransfer);
-      const fallbackFile = ev.dataTransfer?.files?.[0] || null;
-      if (droppedDir) {
+      if (this._isModalOpen()) return;
+      // Read everything from DataTransfer before the first await (browsers clear it after yield)
+      if (isDroppedDirectory(ev.dataTransfer)) {
         await this.session.reportDroppedDirectory();
         return;
       }
+      const handlePromise = startDroppedFileHandleCapture(ev.dataTransfer);
+      const file = ev.dataTransfer?.files?.[0] || null;
       const handle = handlePromise ? await handlePromise : null;
-      let file = fallbackFile;
-      if (!file && handle) {
-        try { file = await handle.getFile(); } catch { file = null; }
-      }
-      if (file) await this.session.handleDroppedFile(file, handle);
+      await this.session.handleDroppedFile(file, handle);
     });
 
     window.addEventListener('paste', ev => {
       if (isEditableElement(document.activeElement)) return;
-      if (this.dialogs.hasOpenModal() || !e.aboutOverlay?.classList.contains('hidden')) return;
+      if (this._isModalOpen()) return;
       const text = ev.clipboardData?.getData('text/plain');
       if (text) this.session.handlePastedText(text);
     });
@@ -14339,9 +14216,8 @@ class ChromeController {
         return;
       }
 
-      const aboutOpen = Boolean(e.aboutOverlay && !e.aboutOverlay.classList.contains('hidden'));
-      if (this.dialogs.hasOpenModal() || aboutOpen) {
-        if (aboutOpen && ev.key === 'Tab') {
+      if (this._isModalOpen()) {
+        if (this._isAboutOpen() && ev.key === 'Tab') {
           ev.preventDefault();
           e.aboutClose?.focus();
           return;

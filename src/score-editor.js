@@ -80,7 +80,7 @@ export class ScoreEditor {
       const inp = ev.target.closest('.matrix-input');
       if (!inp) return;
       inp.select();
-      this._selectCell(Number(inp.dataset.r), Number(inp.dataset.c));
+      this.selectCell(Number(inp.dataset.r), Number(inp.dataset.c));
     });
 
     wrap.addEventListener('focusout', ev => {
@@ -212,7 +212,7 @@ export class ScoreEditor {
       const nextR = this.selected.c;
       const nextC = this.selected.r;
       if (!this._cellRefs.has(`${nextR}:${nextC}`)) return;
-      this._selectCell(nextR, nextC);
+      this.selectCell(nextR, nextC);
       this._focusScoreCell(nextR, nextC, { center: true });
     });
   }
@@ -228,7 +228,7 @@ export class ScoreEditor {
 
   clearSelection() {
     if (!this.selected) return false;
-    this._selectCell(-1, -1);
+    this.selectCell(-1, -1);
     const active = document.activeElement;
     if (active && (this.els.tableWrap.contains(active) || this.els.formulaBar?.contains(active))) {
       active.blur?.();
@@ -236,7 +236,14 @@ export class ScoreEditor {
     return true;
   }
 
-  _selectCell(r, c) {
+  // Drop a stale selection (hidden table or removed cell) and clear the map's pair highlight.
+  _releaseSelection() {
+    if (!this.selected) return;
+    this.selected = null;
+    this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
+  }
+
+  selectCell(r, c) {
     if (this.selected) {
       const prev = this._cellRefs.get(`${this.selected.r}:${this.selected.c}`);
       prev?.td.classList.remove('is-cell-selected');
@@ -260,10 +267,7 @@ export class ScoreEditor {
     const visible = Boolean(doc && this.store.ui.sidebarOpen && this.store.ui.scoresOpen && this.store.model.canShowScores);
     e.formulaBar.classList.toggle('hidden', !visible);
     if (!visible) {
-      if (this.selected) {
-        this.selected = null;
-        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
-      }
+      this._releaseSelection();
       this.onSelectionChange(null);
       return;
     }
@@ -282,11 +286,7 @@ export class ScoreEditor {
     );
 
     if (!valid) {
-      const hadSelected = Boolean(this.selected);
-      this.selected = null;
-      if (hadSelected) {
-        this.store.setRuntime({ editorFocusIndex: -1, editorPairIndex: -1 });
-      }
+      this._releaseSelection();
       e.formulaPair.textContent = 'Select a score cell';
       e.formulaPair.title = '';
       e.formulaPair.classList.add('is-empty');

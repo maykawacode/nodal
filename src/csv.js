@@ -643,6 +643,17 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
   };
 }
 
+const GENERIC_CORNER_TITLE_RE = /^(item|items|name|names|from|node|nodes|id|label|labels|relationship|relationships|rel|score|scores|weight|weights|matrix|from\s*\/\s*to)$/i;
+
+/**
+ * Strip generic spreadsheet corner headers (e.g. "Items", "Name", "From", "Relationship")
+ * so only meaningful descriptions become the graph subtitle.
+ */
+export function cleanMatrixTitle(raw) {
+  const t = String(raw ?? '').trim();
+  return !t || GENERIC_CORNER_TITLE_RE.test(t) ? '' : t;
+}
+
 /**
  * Build a square relationship matrix from a pre-parsed 2D array of cell strings
  * (shared by CSV/TSV text parsing, clipboard paste, and Excel .xlsx import so
@@ -659,17 +670,6 @@ function buildMatrixFromEdgeList(rows, { normalize = false } = {}) {
  * Returns:
  *   { title, labels, rawMatrix, isAsymmetric, maxAsymmetry, format, trimmedRows, scale }
  */
-const GENERIC_CORNER_TITLE_RE = /^(item|items|name|names|from|node|nodes|id|label|labels|relationship|relationships|rel|score|scores|weight|weights|matrix|from\s*\/\s*to)$/i;
-
-/**
- * Strip generic spreadsheet corner headers (e.g. "Items", "Name", "From", "Relationship")
- * so only meaningful descriptions become the graph subtitle.
- */
-export function cleanMatrixTitle(raw) {
-  const t = String(raw ?? '').trim();
-  return !t || GENERIC_CORNER_TITLE_RE.test(t) ? '' : t;
-}
-
 export function buildMatrixFromGrid(rows, { normalize = false } = {}) {
   if (!Array.isArray(rows) || rows.length < 2) {
     throw new Error('Table needs a header row and at least 2 element rows (or an edge list).');

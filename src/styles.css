@@ -672,7 +672,6 @@ body.is-resizing-drawer * {
   flex: 0 1 auto;
 }
 .formula-pair.is-empty {
-  font-weight: 400;
   color: var(--fg-subtle);
   white-space: nowrap;
   overflow: hidden;

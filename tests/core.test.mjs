@@ -66,7 +66,7 @@ import { HistoryStack } from '../src/history.js';
 import { SessionController } from '../src/session.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
-import { buildSvgString, buildPrintSvgString, buildPrintCanvas, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
+import { buildSvgString, buildPrintCanvas, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
 import { computeFitView, CanvasRenderer, obbIntersects } from '../src/renderer.js';
 import {
   CanvasController,
@@ -77,16 +77,18 @@ import {
 } from '../src/canvas-controller.js';
 import { ScoreEditor, sanitizeMatrixScoreInput } from '../src/score-editor.js';
 import {
-  STARTER_DATASET_CSV,
-  STARTER_DATASET_NAME,
-  BLANK_TEMPLATE_CSV,
   SAMPLE_DATASET_CSV,
   SAMPLE_DATASET_NAME,
   KITCHEN_DIRECTED_CSV,
   KITCHEN_DIRECTED_NAME,
+} from '../src/sample-data.js';
+import {
+  STARTER_DATASET_CSV,
+  STARTER_DATASET_NAME,
+  BLANK_TEMPLATE_CSV,
   DIRECTED_SAMPLE_CSV,
   DIRECTED_SAMPLE_NAME,
-} from '../src/sample-data.js';
+} from './fixtures.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, '..');
@@ -273,11 +275,6 @@ test('CSV export and vector SVG export produce valid output', () => {
   assert.ok(svg.includes('<circle '));
   assert.ok(svg.includes('<line '));
   assert.ok(svg.includes('lay out plans'));
-
-  const printSvg = buildPrintSvgString(doc, physics);
-  assert.ok(printSvg.includes('preserveAspectRatio="xMidYMid meet"'));
-  assert.ok(printSvg.includes('lay out plans'));
-  assert.doesNotMatch(printSvg, /\bNaN\b/);
 
   doc.view.twilight = true;
   const twilightSvg = buildSvgString(doc, physics, 1000, 700);

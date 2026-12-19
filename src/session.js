@@ -15,6 +15,7 @@ import {
   displayFileStem,
   isUntitledFileName,
   readPickedFilePayload,
+  MAX_LOCAL_FILE_MB,
   persistTabFileLink,
   readPersistedTabFileLink,
   clearPersistedTabFileLink,
@@ -33,6 +34,14 @@ const COMPATIBLE_FORMATS_GUIDE = [
   '• Excel workbook (.xlsx)',
   '• CSV or TSV table (.csv, .tsv, .txt) — a square grid of 0–1 scores, or a link list (From, To, Weight)',
 ].join('\n');
+
+// File kinds rejected before reading, mapped to the reason shown in the notice.
+const REJECTED_KIND_REASONS = {
+  unsupported: name => `“${name}” isn’t a file format Nodal can read.`,
+  zip: name => `Unzip “${name}” first, then drop the matrix or links .csv file.`,
+  xls: () => 'Legacy .xls files aren’t supported directly — re-save as .xlsx or .csv in Excel.',
+  'too-large': name => `“${name}” is too large to open in Nodal (${MAX_LOCAL_FILE_MB} MB max).`,
+};
 
 function formatRawNumber(v) {
   if (!Number.isFinite(v)) return '0';
@@ -174,47 +183,23 @@ export class SessionController {
     const name = payload.name || 'this file';
     const failTitle = `Can’t open “${name}”`;
 
-    if (payload.kind === 'unsupported') {
-      await this._reportIncompatibleFile(failTitle, `“${name}” isn’t a file format Nodal can read.`);
-      return false;
-    }
-    if (payload.kind === 'zip') {
-      await this._reportIncompatibleFile(
-        failTitle,
-        `Unzip “${name}” first, then drop the matrix or links .csv file.`
-      );
-      return false;
-    }
-    if (payload.kind === 'xls') {
-      await this._reportIncompatibleFile(
-        failTitle,
-        'Legacy .xls files aren’t supported directly — re-save as .xlsx or .csv in Excel.'
-      );
-      return false;
-    }
-    if (payload.kind === 'too-large') {
-      await this._reportIncompatibleFile(
-        failTitle,
-        `“${name}” is too large to open in Nodal (25 MB max).`
-      );
+    const rejectReason = REJECTED_KIND_REASONS[payload.kind];
+    if (rejectReason) {
+      await this._reportIncompatibleFile(failTitle, rejectReason(name));
       return false;
     }
 
     try {
+      // Project and CSV/TSV payloads arrive as text; Excel arrives as a buffer.
+      if (payload.kind !== 'xlsx' && !payload.text?.trim()) {
+        throw new Error('This file is empty.');
+      }
+
       if (payload.kind === 'project') {
-        if (!payload.text || !payload.text.trim()) {
-          throw new Error('This file is empty.');
-        }
         const loaded = deserializeDocument(payload.text, name);
         if (version !== this.store.editVersion && !await this.confirmUnsavedChanges(`open "${name}"`)) return false;
         this.store.loadDocument(loaded, name, { warmStart: false, isDirty: false });
-        if (payload.handle) {
-          this._setFileLink({
-            handle: payload.handle,
-            lastModified: payload.lastModified ?? null,
-            size: payload.size ?? null,
-          });
-        }
+        if (payload.handle) this._setFileLink(payload);
         this.onWhisper(`Opened ${name}`);
         return true;
       }
@@ -235,9 +220,6 @@ export class SessionController {
         return await this._importGrid(sheet.rows, name, { sheet: sheet.name, version, companions });
       }
 
-      if (!payload.text || !payload.text.trim()) {
-        throw new Error('This file is empty.');
-      }
       if (payload.text.includes('\u0000')) {
         throw new Error('This file appears to contain binary data rather than a plain-text table.');
       }
@@ -271,7 +253,7 @@ export class SessionController {
     try {
       const targetFile = file || await handle.getFile();
       const payload = await readPickedFilePayload(targetFile);
-      if (payload.kind === 'project' && handle && handle.kind !== 'directory') {
+      if (payload.kind === 'project' && handle) {
         payload.handle = handle;
       }
       await this.importFilePayload(payload);
@@ -360,11 +342,7 @@ export class SessionController {
           this.onWhisper('Document changed before save completed — please save again.', { isError: true });
           return false;
         }
-        this._setFileLink({
-          handle: res.handle,
-          lastModified: res.meta?.lastModified ?? null,
-          size: res.meta?.size ?? null,
-        });
+        this._setFileLink({ handle: res.handle, ...res.meta });
         if (commit.stillDirty) {
           this.onWhisper(`Saved ${res.fileName} — newer edits are still unsaved`);
           return false;
