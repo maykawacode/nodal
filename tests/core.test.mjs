@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { APP_CONFIG, NODE_COLOR_RAMP, MAX_ZOOM, FIT_VIEW_DEFAULTS, CHROME_SIZE_PX } from '../src/config.js';
+import { APP_CONFIG, NODE_COLOR_RAMP, NODE_COLOR_SWATCHES, PALETTE, MAX_ZOOM, FIT_VIEW_DEFAULTS, CHROME_SIZE_PX } from '../src/config.js';
 import {
   hexToRgb,
   sampleColorRamp,
@@ -74,7 +74,7 @@ import { SessionController } from '../src/session.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString, buildPrintCanvas, computePrintFrameDimensions, PRINT_FALLBACK_LONG_EDGE_PX, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
-import { computeFitView, CanvasRenderer } from '../src/renderer.js';
+import { computeFitView, CanvasRenderer, LINK_LABEL_ALPHA_REST } from '../src/renderer.js';
 import { LabelBoxes, layoutNodeLabels, nodeLabelBoxWidth, obbIntersects, linkLabelSpanChars, placeCenteredLabel } from '../src/label-layout.js';
 import {
   CanvasController,
@@ -2000,12 +2000,18 @@ test('pinning fades unconnected node labels by the same ratio as their dots; hov
   store.loadDocument(doc, 'fade.nodal', { warmStart: false });
   [[-200, 0], [0, 0], [200, 150]].forEach(([x, y], i) => physics.setNodePosition(i, x, y));
 
+  const NAMES = ['Pinned', 'Linked', 'Elsewhere'];
+  let halos = {};
+  let ops = [];
   const labelStyle = (runtime, opts) => {
     const styles = {};
+    halos = {};
+    ops = [];
     const ctx = {
       save() {}, restore() {}, setTransform() {}, clearRect() {}, translate() {}, scale() {}, rotate() {},
       beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, quadraticCurveTo() {}, closePath() {},
-      strokeText() {}, fillText(text) { styles[text] = this.fillStyle; },
+      strokeText(text) { if (NAMES.includes(text)) { halos[text] = this.strokeStyle; ops.push('halo'); } },
+      fillText(text) { if (NAMES.includes(text)) { styles[text] = this.fillStyle; ops.push('text'); } },
       createLinearGradient() { return { addColorStop() {} }; },
       measureText(text) { return { width: text.length * 6 }; },
     };
@@ -2028,9 +2034,77 @@ test('pinning fades unconnected node labels by the same ratio as their dots; hov
   const ratio = Math.round((theme.nodeMutedAlpha / theme.nodeAlpha) * 1000) / 1000;
   assert.equal(styles.Elsewhere, `rgba(${theme.labelRgb},${ratio})`);
 
+  // Node-label halos fade with their text, and every halo is stroked before any node text is filled
+  const haloAt = (t, strength) => `rgba(${t.labelHaloRgb},${(t.nodeLabelHaloAlpha * strength).toFixed(3)})`;
+  assert.ok(theme.nodeLabelHaloAlpha > 0, 'light mode draws node-label halos');
+  assert.deepEqual([halos.Pinned, halos.Linked, halos.Elsewhere], [haloAt(theme, 1), haloAt(theme, 1), haloAt(theme, ratio)]);
+  assert.deepEqual(ops, ['halo', 'halo', 'halo', 'text', 'text', 'text'], 'no halo covers a neighboring label');
+
   // Hovering the unconnected item brings its label back to full strength
   styles = labelStyle({ ...store.runtime, hoveredIndex: 2 }, { hoverNodeIdx: 2, hoverMix: 1 });
   assert.equal(styles.Elsewhere, theme.labelFill);
+  assert.equal(halos.Elsewhere, haloAt(theme, 1));
+
+  // Each mode draws node halos only if its theme turns them on (alpha 0 skips the halo pass)
+  for (const isTwilight of [false, true]) {
+    const t = getThemeVisuals(isTwilight);
+    store.doc.view.twilight = isTwilight;
+    labelStyle(store.runtime);
+    assert.equal(Object.keys(halos).length, t.nodeLabelHaloAlpha > 0 ? 3 : 0, `${isTwilight ? 'twilight' : 'light'} node halos`);
+  }
+  store.doc.view.twilight = false;
+});
+
+test('label themes: light and twilight define the same settings, and labels clear a 4.5:1 contrast floor', async t => {
+  const light = getThemeVisuals(false);
+  const twilight = getThemeVisuals(true);
+  assert.deepEqual(Object.keys(twilight).sort(), Object.keys(light).sort(), 'neither mode is missing a setting');
+  for (const theme of [light, twilight]) {
+    assert.ok(theme.nodeLabelHaloAlpha >= 0 && theme.nodeLabelHaloAlpha <= 1);
+    assert.ok(theme.linkLabelHaloAlpha >= 0 && theme.linkLabelHaloAlpha <= 1);
+    assert.match(theme.labelHaloRgb, /^\d{1,3},\d{1,3},\d{1,3}$/);
+    assert.ok(theme.labelHaloWidthPx > 0 && theme.labelHaloWidthPx <= 6, 'halo stays a thin outline');
+  }
+
+  // WCAG contrast on composited colors, from the app's real palette and theme settings
+  const rgb = v => (v.includes(',') ? v.split(',').map(Number) : Object.values(hexToRgb(v)));
+  const over = (fg, alpha, bg) => fg.map((c, i) => c * alpha + bg[i] * (1 - alpha));
+  const luminance = c => {
+    const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const FLOOR = 4.5;
+  const dotHexes = [...NODE_COLOR_RAMP.map(([, hex]) => hex), ...NODE_COLOR_SWATCHES, PALETTE.neutralNode];
+  const canvases = theme => (theme === light ? [PALETTE.lightBg] : PALETTE.twilightStops.map(([, hex]) => hex)).map(rgb);
+  // Worst contrast of label text over its halo, laid over each canvas color and (for node labels) each dot color
+  const worst = (theme, textAlpha, haloAlpha, onDots) => {
+    let min = Infinity;
+    for (const canvas of canvases(theme)) {
+      const grounds = [canvas, ...(onDots ? dotHexes.map(hex => over(rgb(hex), theme.nodeAlpha, canvas)) : [])];
+      for (const ground of grounds) {
+        const under = over(rgb(theme.labelHaloRgb), haloAlpha, ground);
+        min = Math.min(min, contrast(over(rgb(theme.labelRgb), textAlpha, under), under));
+      }
+    }
+    return min;
+  };
+  for (const theme of [light, twilight]) {
+    const mode = theme === light ? 'light' : 'twilight';
+    const link = worst(theme, LINK_LABEL_ALPHA_REST, theme.linkLabelHaloAlpha, false);
+    assert.ok(link >= FLOOR, `${mode} link labels ${link.toFixed(1)}:1`);
+    const nodeOnCanvas = worst(theme, 1, theme.nodeLabelHaloAlpha, false);
+    assert.ok(nodeOnCanvas >= FLOOR, `${mode} node labels on the canvas ${nodeOnCanvas.toFixed(1)}:1`);
+  }
+  const lightOnDots = worst(light, 1, light.nodeLabelHaloAlpha, true);
+  assert.ok(lightOnDots >= FLOOR, `light node labels over their dots ${lightOnDots.toFixed(1)}:1`);
+  await t.test('twilight node labels over their dots', { todo: 'twilight node-label legibility pass' }, () => {
+    const v = worst(twilight, 1, twilight.nodeLabelHaloAlpha, true);
+    assert.ok(v >= FLOOR, `twilight node labels over their dots ${v.toFixed(1)}:1`);
+  });
 });
 
 test('link label fit: span limit, shared minimum, and centered shrink with a floor', () => {
@@ -2196,6 +2270,16 @@ test('SVG uses the same link gradients, direction marks and rotated labels as Ca
   assert.match(svg, /rotate\(/);
   assert.match(svg, />A &amp; B<\/text>/);
   assert.equal((svg.match(/<g /g) || []).length, (svg.match(/<\/g>/g) || []).length);
+  // Light mode: link text uses the theme label color, and every node label has a halo written before any node text
+  const theme = getThemeVisuals(false);
+  assert.match(svg, new RegExp(`fill="${theme.labelFill}" fill-opacity="${LINK_LABEL_ALPHA_REST.toFixed(3)}">A &amp; B<`));
+  const nodeTexts = svg.split('\n').filter(line => line.startsWith('<text') && line.includes('text-anchor="start"'));
+  const isHalo = line => line.includes('fill="none"');
+  assert.deepEqual(nodeTexts.map(line => (isHalo(line) ? 'halo' : line.match(/>([^<]*)<\/text>$/)[1])), ['halo', 'halo', 'A', 'B']);
+  assert.ok(nodeTexts.filter(isHalo).every(line => line.includes(`stroke-opacity="${theme.nodeLabelHaloAlpha.toFixed(3)}"`)
+    && line.includes(`stroke-width="${theme.labelHaloWidthPx}"`)), 'node halos use the theme opacity and width');
+  assert.ok(svg.split('\n').some(line => line.includes('>A &amp; B<') && isHalo(line) && line.includes(`stroke-width="${theme.labelHaloWidthPx}"`)),
+    'link halos use the same theme width');
   doc.view.showDirection = doc.view.showEdgeLabels = false;
   const simple = buildSvgString(doc, p, 640, 480);
   assert.doesNotMatch(simple, /<linearGradient|<path |A &amp; B/);

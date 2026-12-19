@@ -34,7 +34,6 @@ class SvgContext {
     this.defs = defs;
     this.gradientId = 0;
     this.transforms = [];
-    this.halo = null;
   }
 
   save() { this.transforms.push(0); }
@@ -102,19 +101,18 @@ class SvgContext {
     return Number.isFinite(this.lineWidth) && this.lineWidth > 0 ? fmtNum(this.lineWidth) : '1';
   }
 
-  strokeText() {
-    this.halo = { strokeStyle: this.strokeStyle, strokeWidth: this._strokeWidth() };
+  // Like Canvas, each call draws at once: a halo is its own stroked <text> under the filled one,
+  // so halos can be drawn for many labels before any text is filled.
+  strokeText(text, x, y) {
+    this.lines.push(`<text ${this._textAttrs(x, y)} fill="none" ${svgColor('stroke', this.strokeStyle)} stroke-width="${this._strokeWidth()}" stroke-linejoin="round">${xmlEscape(text)}</text>`);
   }
   fillText(text, x, y) {
+    this.lines.push(`<text ${this._textAttrs(x, y)} ${svgColor('fill', this.fillStyle)}>${xmlEscape(text)}</text>`);
+  }
+  _textAttrs(x, y) {
     const [, weight, size, family] = /^(\d+) ([\d.]+)px (.+)$/.exec(this.font);
     const anchor = this.textAlign === 'center' ? 'middle' : 'start';
-    const baseAttrs = `x="${fmtNum(x)}" y="${fmtNum(y)}" text-anchor="${anchor}" dominant-baseline="central" font-family="${xmlEscape(family)}" font-size="${fmtNum(Number(size))}" font-weight="${weight}"`;
-    const escaped = xmlEscape(text);
-    if (this.halo) {
-      this.lines.push(`<text ${baseAttrs} fill="none" ${svgColor('stroke', this.halo.strokeStyle)} stroke-width="${this.halo.strokeWidth}" stroke-linejoin="round">${escaped}</text>`);
-      this.halo = null;
-    }
-    this.lines.push(`<text ${baseAttrs} ${svgColor('fill', this.fillStyle)}>${escaped}</text>`);
+    return `x="${fmtNum(x)}" y="${fmtNum(y)}" text-anchor="${anchor}" dominant-baseline="central" font-family="${xmlEscape(family)}" font-size="${fmtNum(Number(size))}" font-weight="${weight}"`;
   }
 }
 

@@ -455,9 +455,20 @@ const LIGHT_THEME_VISUALS = {
   selectedBorderRgb: '0,0,0',
   selectedBorderAlpha: 1.00,
 
-  // Labels (labelRgb is labelFill as r,g,b for faded labels during focus)
+  // Labels (labelRgb is labelFill as r,g,b for faded labels during focus); node and link text share it
   labelFill: '#141414',
   labelRgb: '20,20,20',
+
+  // Label halo: a canvas-colored outline drawn behind label text so links and dots never run through it.
+  // Alphas are at full text strength and fade with the text; 0 turns that halo off.
+  labelHaloRgb: '255,255,255',
+  labelHaloWidthPx: 3.6,           // screen px, centered on the glyph edge (1.8px shows outside each stroke)
+  nodeLabelHaloAlpha: 0.50,        // lighter than links: separates crossing lines without washing out the dot
+  linkLabelHaloAlpha: 0.74,
+
+  // Link-label pill backdrop (EDGE_VISUAL_CONFIG.edgeLabelBackdrop === 'pill')
+  labelPillFill: 'rgba(255,255,255,0.88)',
+  labelPillStroke: 'rgba(20,20,20,0.12)',
 };
 
 const TWILIGHT_THEME_VISUALS = {
@@ -474,9 +485,20 @@ const TWILIGHT_THEME_VISUALS = {
   selectedBorderRgb: '255,255,255',
   selectedBorderAlpha: 1.00,
 
-  // Labels (labelRgb is labelFill as r,g,b for faded labels during focus)
+  // Labels (labelRgb is labelFill as r,g,b for faded labels during focus); node and link text share it
   labelFill: '#F4F1EA',
   labelRgb: '244,241,234',
+
+  // Label halo: a canvas-colored outline drawn behind label text so links and dots never run through it.
+  // Alphas are at full text strength and fade with the text; 0 turns that halo off.
+  labelHaloRgb: '26,30,42',
+  labelHaloWidthPx: 4.6,           // screen px, centered on the glyph edge (2.3px shows outside each stroke)
+  nodeLabelHaloAlpha: 0,           // off for now; twilight node-label legibility is a separate pass
+  linkLabelHaloAlpha: 0.70,
+
+  // Link-label pill backdrop (EDGE_VISUAL_CONFIG.edgeLabelBackdrop === 'pill')
+  labelPillFill: 'rgba(24,28,39,0.86)',
+  labelPillStroke: 'rgba(255,255,255,0.16)',
 };
 
 export function getThemeVisuals(isTwilight) {

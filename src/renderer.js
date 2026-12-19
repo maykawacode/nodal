@@ -23,10 +23,26 @@ import { LabelBoxes, layoutNodeLabels, linkLabelSpanChars, placeCenteredLabel } 
 const LABEL_ANGLE_STEP = Math.PI / 90;
 
 // Link-label text opacity at rest and when hovered/selected (high enough to read over gray link lines).
-const LINK_LABEL_ALPHA_REST = 0.9;
+export const LINK_LABEL_ALPHA_REST = 0.9;
 const LINK_LABEL_ALPHA_FOCUS = 1.0;
-// Link-label halo stroke width in screen px (the stroke is centered on the glyph edge, so each side gets half).
-const LINK_LABEL_HALO_WIDTH = 4.6;
+/**
+ * Halo stroke style for a label drawn at `textStrength` (1 = full strength, lower while faded):
+ * the theme's halo color at `fullAlpha`, faded in step with the text. '' when the theme turns the halo off.
+ */
+function labelHaloStyle(rgb, fullAlpha, textStrength) {
+  const alpha = fullAlpha * Math.min(1, textStrength);
+  return alpha > 0 ? `rgba(${rgb},${alpha.toFixed(3)})` : '';
+}
+
+/** Stroke a label's halo `widthPx` wide; the caller fills the text over it afterwards. Shared by node and link labels. */
+function strokeLabelHalo(ctx, style, widthPx, text, x, y) {
+  if (!style) return;
+  ctx.strokeStyle = style;
+  ctx.lineWidth = widthPx;
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+  ctx.strokeText(text, x, y);
+}
 
 /**
  * Compute a comfortable camera { zoom, xpan, ypan } that fits ONLY the currently
@@ -386,7 +402,6 @@ export class CanvasRenderer {
     ctx.scale(view.zoom, view.zoom);
 
     const { showEdges } = view;
-    const isTwilight = Boolean(view.twilight);
     const n = doc.nodes.length;
     const draggingIdx = runtime.draggingIndex ?? -1;
     const rawHoveredIdx = runtime.hoveredIndex ?? -1;
@@ -584,7 +599,7 @@ export class CanvasRenderer {
     }
 
     this._drawLabels(ctx, doc, physics, view, {
-      width, height, cull, theme, isTwilight, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
+      width, height, cull, theme, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
       effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
     });
     ctx.restore();
@@ -621,7 +636,7 @@ export class CanvasRenderer {
   }
 
   _drawLabels(ctx, doc, physics, view, {
-    width, height, cull, theme, isTwilight, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
+    width, height, cull, theme, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
     effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
   }) {
     const edgeCfg = EDGE_VISUAL_CONFIG;
@@ -645,7 +660,6 @@ export class CanvasRenderer {
       const normalFont = `400 ${nodeScreenPx}px ${NODE_LABEL_FONT_FAMILY}`;
       const pinnedFont = `600 ${nodeScreenPx}px ${NODE_LABEL_FONT_FAMILY}`;
       let activeFont = '';
-      let activeAlpha = -1;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
 
@@ -683,33 +697,51 @@ export class CanvasRenderer {
       slots.count = count;
       layoutNodeLabels(labelBoxes, slots, this._labelChars, { charW, halfH, allowHide });
 
+      // Unconnected labels fade by the same ratio as their dots and links while something is focused;
+      // hovering a neighbor brightens its label along with its dot.
+      const labelAlpha = idx => {
+        if (effDimMix <= 0.005 || this._focusKeep[idx] || hasSelectedBorder(idx)) return 1;
+        const alpha = hasHoverKeep && this._hoverKeep[idx] === 1
+          ? bgEdgeDimScale + (1 - bgEdgeDimScale) * effHoverMix
+          : bgEdgeDimScale;
+        return Math.round(alpha * 1000) / 1000;
+      };
+
+      // Pass 0 strokes every halo, pass 1 fills every label, so no halo ever covers a neighbor's text.
+      // A theme with the node halo off (alpha 0) skips pass 0 entirely.
       ctx.save();
       ctx.scale(1 / labelZoom, 1 / labelZoom);
-      for (let k = 0; k < count; k++) {
-        const chars = this._labelChars[k];
-        if (chars === 0) continue;
-        const idx = order[k];
-        const node = doc.nodes[idx];
-        const nextFont = node.locked ? pinnedFont : normalFont;
-        if (nextFont !== activeFont) {
-          ctx.font = nextFont;
-          activeFont = nextFont;
+      for (let pass = theme.nodeLabelHaloAlpha > 0 ? 0 : 1; pass < 2; pass++) {
+        let activeAlpha = -1;
+        let haloStyle = '';
+        for (let k = 0; k < count; k++) {
+          const chars = this._labelChars[k];
+          if (chars === 0) continue;
+          const idx = order[k];
+          const node = doc.nodes[idx];
+          const nextFont = node.locked ? pinnedFont : normalFont;
+          if (nextFont !== activeFont) {
+            ctx.font = nextFont;
+            activeFont = nextFont;
+          }
+          const alpha = labelAlpha(idx);
+          const text = chars >= node.label.length ? node.label : this._truncatedLabel(idx, node.label, chars);
+          const x = physics.x[idx] * labelZoom;
+          const y = physics.y[idx] * labelZoom;
+          if (pass === 0) {
+            if (alpha !== activeAlpha) {
+              haloStyle = labelHaloStyle(theme.labelHaloRgb, theme.nodeLabelHaloAlpha, alpha);
+              activeAlpha = alpha;
+            }
+            strokeLabelHalo(ctx, haloStyle, theme.labelHaloWidthPx, text, x, y);
+          } else {
+            if (alpha !== activeAlpha) {
+              ctx.fillStyle = alpha === 1 ? theme.labelFill : `rgba(${theme.labelRgb},${alpha})`;
+              activeAlpha = alpha;
+            }
+            ctx.fillText(text, x, y);
+          }
         }
-        // Unconnected labels fade by the same ratio as their dots and links while something is focused;
-        // hovering a neighbor brightens its label along with its dot.
-        let alpha = 1;
-        if (effDimMix > 0.005 && !this._focusKeep[idx] && !hasSelectedBorder(idx)) {
-          alpha = hasHoverKeep && this._hoverKeep[idx] === 1
-            ? bgEdgeDimScale + (1 - bgEdgeDimScale) * effHoverMix
-            : bgEdgeDimScale;
-          alpha = Math.round(alpha * 1000) / 1000;
-        }
-        if (alpha !== activeAlpha) {
-          ctx.fillStyle = alpha === 1 ? theme.labelFill : `rgba(${theme.labelRgb},${alpha})`;
-          activeAlpha = alpha;
-        }
-        const text = chars >= node.label.length ? node.label : this._truncatedLabel(idx, node.label, chars);
-        ctx.fillText(text, physics.x[idx] * labelZoom, physics.y[idx] * labelZoom);
       }
       ctx.restore();
     }
@@ -732,10 +764,6 @@ export class CanvasRenderer {
       ctx.font = edgeFont;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const haloRgb = isTwilight ? '26,30,42' : '255,255,255';
-      const haloBaseAlpha = isTwilight ? 0.70 : 0.74;
-      const pillFill = isTwilight ? 'rgba(24,28,39,0.86)' : 'rgba(255,255,255,0.88)';
-      const pillStroke = isTwilight ? 'rgba(255,255,255,0.16)' : 'rgba(20,20,20,0.12)';
 
       ctx.save();
       ctx.scale(1 / zClamped, 1 / zClamped);
@@ -809,8 +837,8 @@ export class CanvasRenderer {
             const rx = -bw * 0.5;
             const ry = -bh * 0.5;
             const rad = Math.min(3, bh * 0.5);
-            ctx.fillStyle = pillFill;
-            ctx.strokeStyle = pillStroke;
+            ctx.fillStyle = theme.labelPillFill;
+            ctx.strokeStyle = theme.labelPillStroke;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(rx + rad, ry);
@@ -826,17 +854,12 @@ export class CanvasRenderer {
             ctx.fill();
             ctx.stroke();
           } else if (backdrop === 'halo') {
-            const haloAlpha = haloBaseAlpha * Math.min(1, textAlpha / LINK_LABEL_ALPHA_REST);
-            ctx.strokeStyle = `rgba(${haloRgb},${haloAlpha.toFixed(3)})`;
-            ctx.lineWidth = LINK_LABEL_HALO_WIDTH;
-            ctx.lineJoin = 'round';
-            ctx.miterLimit = 2;
-            ctx.strokeText(text, 0, 0);
+            // Full-strength halo at the resting text alpha, fading with the text below it
+            const haloStyle = labelHaloStyle(theme.labelHaloRgb, theme.linkLabelHaloAlpha, textAlpha / LINK_LABEL_ALPHA_REST);
+            strokeLabelHalo(ctx, haloStyle, theme.labelHaloWidthPx, text, 0, 0);
           }
 
-          ctx.fillStyle = isTwilight
-            ? `rgba(244,241,234,${textAlpha.toFixed(3)})`
-            : `rgba(12,12,12,${textAlpha.toFixed(3)})`;
+          ctx.fillStyle = `rgba(${theme.labelRgb},${textAlpha.toFixed(3)})`;
           ctx.fillText(text, 0, 0);
           ctx.restore();
         }
