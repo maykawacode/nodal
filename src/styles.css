@@ -1431,7 +1431,7 @@ body.is-resizing-drawer * {
 
 .about-version {
   margin: -2px 0 14px 0;
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--fg-muted);
 }
 .about-copy {
