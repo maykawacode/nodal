@@ -122,9 +122,8 @@ Files listed in `build.py` topological order, followed by shell, build, test, an
 | `App/src/styles.css` | Styles | Light & `body.twilight` CSS custom properties, layout, controls, `@media print` |
 | `App/build.py` | Single-file assembler | Produces `App/dist/nodal.html` |
 | `App/dist/nodal.html` | Built artifact | Standalone zero-dependency HTML bundle |
-| `App/tests/fixtures.mjs` | Test-only datasets | `STARTER_DATASET_CSV` (30 items), `BLANK_TEMPLATE_CSV` (4 items), `DIRECTED_SAMPLE_CSV` (12 items), `SAMPLE_DATASET_CSV` (Shop, 32 items) — not shipped in `dist/` |
 | `App/tests/fixtures/shop.xlsx` | Excel fixture | Real Excel-authored workbook (from `Project Demo/Shop.xlsx`, thumbnail removed) — the only test of Excel's shared-strings layout |
-| `App/tests/core.test.mjs` | Unit tests | Tests covering codecs, document, physics, store, file-io, renderer, exporter, sound, widgets. Self-contained: reads nothing outside `App/`; large-graph tests generate a seeded 200-item graph (`LARGE_GRAPH_ITEMS`, a test size, not an import cap) |
+| `App/tests/core.test.mjs` | Unit tests | Tests covering codecs, document, physics, store, file-io, renderer, exporter, sound, widgets. Self-contained: reads nothing outside `App/`. Each test builds its data inline (`matrixCsv`, `itemLabels`); large-graph tests generate a seeded 200-item graph (`LARGE_GRAPH_ITEMS`, a test size, not an import cap); the score-table cap comes from `APP_CONFIG.maxInlineEditorItems` |
 | `App/site/` | Static marketing site | `index.html`, `backstory.html`, `site.css`, `README.md` (GitHub Pages landing; not bundled into `nodal.html`) |
 
 ---

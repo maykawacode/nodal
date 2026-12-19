@@ -69,7 +69,7 @@ import { HistoryStack } from '../src/history.js';
 import { SessionController } from '../src/session.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
-import { buildSvgString, buildPrintCanvas, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
+import { buildSvgString, buildPrintCanvas, computePrintFrameDimensions, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
 import { computeFitView, CanvasRenderer, obbIntersects } from '../src/renderer.js';
 import {
   CanvasController,
@@ -85,15 +85,6 @@ import {
   MOVIES_8090_CSV,
   MOVIES_8090_NAME,
 } from '../src/sample-data.js';
-import {
-  STARTER_DATASET_CSV,
-  STARTER_DATASET_NAME,
-  BLANK_TEMPLATE_CSV,
-  DIRECTED_SAMPLE_CSV,
-  DIRECTED_SAMPLE_NAME,
-  SAMPLE_DATASET_CSV,
-  SAMPLE_DATASET_NAME,
-} from './fixtures.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, '..');
@@ -102,6 +93,10 @@ const FIXTURES_DIR = path.join(__dirname, 'fixtures');
 // Largest graph the tests exercise. This is a test size, not an app cap:
 // files with more items still import (see the 205-item test).
 const LARGE_GRAPH_ITEMS = 200;
+
+// Item cap for the inline score table and built-in editor (APP_CONFIG.maxInlineEditorItems).
+const SCORE_CAP = APP_CONFIG.maxInlineEditorItems;
+const itemLabels = n => Array.from({ length: n }, (_, i) => `Item ${i + 1}`);
 
 /** Square score-matrix CSV. score(i, j) is the row i -> column j score; the diagonal is 1. */
 function matrixCsv(labels, score, { title = 'How related?', eol = '\n' } = {}) {
@@ -161,12 +156,15 @@ test('import has no item cap: a file above the 200-item test size loads fully', 
   assert.equal(doc.nodes.length, LARGE_GRAPH_ITEMS + 5);
 });
 
-test('parses Shop fixture and TSV clipboard paste from Excel', () => {
-  const shop = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
-  assert.equal(shop.nodes.length, 32);
-  assert.equal(shop.isAsymmetric, false);
-  assert.equal(shop.edges.length, (32 * 31) / 2);
-  assert.match(shop.title, /activities similar/i);
+test('parses a titled square matrix CSV and TSV clipboard paste from Excel', () => {
+  const sym = [[1, 0.8, 0.2, 0], [0.8, 1, 0.5, 0.1], [0.2, 0.5, 1, 0.9], [0, 0.1, 0.9, 1]];
+  const matrix = createDocumentFromMatrixText(
+    matrixCsv(['plan', 'cut', 'sand', 'paint'], (i, j) => sym[i][j], { title: 'How similar are these steps?' }), 'steps.csv');
+  assert.equal(matrix.nodes.length, 4);
+  assert.equal(matrix.isAsymmetric, false);
+  assert.equal(matrix.edges.length, (4 * 3) / 2);
+  assert.equal(matrix.title, 'How similar are these steps?');
+  assert.equal(getEdgeScore(matrix, 2, 3), 0.9);
 
   const tsv = 'How related?\tAlpha\tBeta\tGamma\nAlpha\t1\t0.9\t0.1\nBeta\t0.9\t1\t0.4\nGamma\t0.1\t0.4\t1\n';
   const doc = createDocumentFromMatrixText(tsv, 'Pasted.tsv');
@@ -208,7 +206,7 @@ test('VerletEngine pulls strongly linked nodes closer and respects hard locks', 
 });
 
 test('JSON project round-trip preserves positions, locks, custom colors, labels, and view', () => {
-  const doc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
+  const doc = createDocumentFromMatrixText(matrixCsv(['plan', 'cut', 'sand', 'paint'], (i, j) => ((i + j) % 3) / 3), 'steps.csv');
   const physics = new VerletEngine();
   physics.load(doc.nodes, doc.edges);
   for (let i = 0; i < 10; i++) physics.step();
@@ -225,10 +223,10 @@ test('JSON project round-trip preserves positions, locks, custom colors, labels,
   // Simulate a legacy file carrying the retired commonOnly key
   const withLegacyKey = JSON.parse(json);
   withLegacyKey.view.commonOnly = true;
-  const restored = deserializeDocument(JSON.stringify(withLegacyKey), 'Shop.nodal.json');
+  const restored = deserializeDocument(JSON.stringify(withLegacyKey), 'steps.nodal.json');
 
-  assert.equal(restored.nodes.length, 32);
-  assert.equal(restored.edges.length, (32 * 31) / 2);
+  assert.equal(restored.nodes.length, 4);
+  assert.equal(restored.edges.length, (4 * 3) / 2);
   assert.equal(restored.nodes[0].label, 'Draft shop plans');
   assert.equal(restored.nodes[0].locked, true);
   assert.equal(restored.nodes[0].customColor, '#E07A38');
@@ -297,14 +295,14 @@ test('normalizeViewState enforces invariants and visuals.js keeps Canvas and SVG
 });
 
 test('CSV export and vector SVG export produce valid output', () => {
-  const doc = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
+  const doc = createDocumentFromMatrixText(matrixCsv(['lay out plans', 'cut', 'sand', 'paint'], (i, j) => ((i + j) % 3) / 3), 'steps.csv');
   const physics = new VerletEngine();
   physics.load(doc.nodes, doc.edges);
   physics.step();
 
   const csvOut = serializeMatrixToCsv(doc.title, doc.nodes.map(n => n.label), doc.edges);
   const reparsed = parseMatrixText(csvOut);
-  assert.equal(reparsed.labels.length, 32);
+  assert.deepEqual(reparsed.labels, doc.nodes.map(n => n.label));
 
   const svg = buildSvgString(doc, physics, 1000, 700);
   assert.ok(svg.startsWith('<?xml'));
@@ -369,21 +367,25 @@ test('inline editor document APIs enforce <=30 item cap, min 2 items, and re-ind
   assert.equal(getEdgeScore(doc, 0, 2), 0.5);  // Alpha - Delta preserved
   assert.equal(getEdgeScore(doc, 1, 2), 0);    // Gamma - Delta preserved
 
-  // Fill up to 30 items, verify 31st throws
-  while (doc.nodes.length < 30) {
+  // Fill up to the cap, verify one more throws
+  while (doc.nodes.length < SCORE_CAP) {
     addNode(doc, `Extra ${doc.nodes.length + 1}`);
   }
-  assert.equal(doc.nodes.length, 30);
-  assert.equal(doc.edges.length, (30 * 29) / 2);
-  assert.throws(() => addNode(doc, 'Overflow'), /capped at 30/);
+  assert.equal(doc.nodes.length, SCORE_CAP);
+  assert.equal(doc.edges.length, (SCORE_CAP * (SCORE_CAP - 1)) / 2);
+  assert.throws(() => addNode(doc, 'Overflow'), new RegExp(`capped at ${SCORE_CAP}`));
 
   // Removing down to 2 items works; removing below 2 throws
   while (doc.nodes.length > 2) removeNode(doc, doc.nodes.length - 1);
   assert.throws(() => removeNode(doc, 0), /at least 2/);
 
-  // Over-cap check on Shop (32 items)
-  const shop = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
-  assert.equal(buildInspectorModel(shop).canShowScores, false);
+  // Score table shows at exactly the cap and hides one over (imported files may exceed the editor cap)
+  const atCap = createDocumentFromMatrixText(matrixCsv(itemLabels(SCORE_CAP), () => 0.5), 'at-cap.csv');
+  const overCap = createDocumentFromMatrixText(matrixCsv(itemLabels(SCORE_CAP + 1), () => 0.5), 'over-cap.csv');
+  assert.equal(atCap.nodes.length, SCORE_CAP);
+  assert.equal(buildInspectorModel(atCap).canShowScores, true);
+  assert.equal(overCap.nodes.length, SCORE_CAP + 1);
+  assert.equal(buildInspectorModel(overCap).canShowScores, false);
 });
 
 test('VerletEngine.updateEdgeScore updates spring rest length live without resetting node positions', () => {
@@ -504,18 +506,6 @@ test('sanitizeMatrixScoreInput constrains spreadsheet cell values to [0, 1]', ()
   assert.deepEqual(sanitizeMatrixScoreInput('abc'), { text: '', score: 0, valid: false, clamped: false });
 });
 
-test('starter example (Kitchen Staples) and blank CSV template parse cleanly and fit inline editor', () => {
-  const starter = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME);
-  assert.equal(starter.nodes.length, 30);
-  assert.equal(starter.isAsymmetric, false);
-  assert.equal(buildInspectorModel(starter).canShowScores, true);
-
-  const tpl = createDocumentFromMatrixText(BLANK_TEMPLATE_CSV, 'nodal-template.csv');
-  assert.equal(tpl.nodes.length, 4);
-  assert.equal(tpl.isAsymmetric, false);
-  assert.equal(buildInspectorModel(tpl).canShowScores, true);
-});
-
 test('HistoryStack supports bounded undo, redo, coalescing, and branch truncation', () => {
   const h = new HistoryStack(3);
   h.reset('s0');
@@ -569,7 +559,7 @@ test('SpotlightBell maps node importance onto a warm pentatonic scale and degrad
 });
 
 test('computeVisibleMask matches sidebar visibility strictly and SVG honors it', () => {
-  const doc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME);
+  const doc = createDocumentFromMatrixText(matrixCsv(['Espresso', 'Milk', 'Olive Oil', 'Garlic', 'Basil'], () => 0.5), 'kitchen.csv');
   // Empty query returns null fast-path (all visible)
   assert.equal(computeVisibleMask(doc, ''), null);
   assert.equal(computeVisibleMask(doc, '   '), null);
@@ -583,7 +573,7 @@ test('computeVisibleMask matches sidebar visibility strictly and SVG honors it',
   assert.equal(mask[0], 0, 'non-matching pinned item collapses out of map & sidebar when filtered');
   assert.equal(mask[oliveIdx], 1, 'matching item is visible');
   assert.equal(mask[1], 0, 'unpinned non-matching item is hidden');
-  assert.equal(mask[7], 0, 'unpinned non-matching item is hidden');
+  assert.equal(mask[4], 0, 'unpinned non-matching item is hidden');
 
   const physics = new VerletEngine();
   physics.load(doc.nodes, doc.edges);
@@ -701,17 +691,18 @@ test('buildInspectorModel keeps stable row order, highlights pinned/related in p
   assert.equal(m.showUnpinAll, true);
   assert.deepEqual([...m.relatedSet].sort(), [2, 3, 4]);
 
-  // Over-30 dataset (Shop = 32 items): unfiltered blocks scores; filtering to <=30 unlocks scores
-  const shop = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
-  const shopAll = buildInspectorModel(shop, '');
-  assert.equal(shopAll.rows.length, 32);
-  assert.equal(shopAll.overScoreCap, true);
-  assert.equal(shopAll.canShowScores, false);
+  // Over-cap dataset: unfiltered blocks scores; filtering to <= cap unlocks scores
+  const big = createDocumentFromMatrixText(
+    matrixCsv([...itemLabels(SCORE_CAP - 2), 'plan A', 'plan B', 'plan C'], () => 0.5), 'big.csv');
+  const bigAll = buildInspectorModel(big, '');
+  assert.equal(bigAll.rows.length, SCORE_CAP + 1);
+  assert.equal(bigAll.overScoreCap, true);
+  assert.equal(bigAll.canShowScores, false);
 
-  const shopFiltered = buildInspectorModel(shop, 'plan');
-  assert.ok(shopFiltered.rows.length > 0 && shopFiltered.rows.length <= 30);
-  assert.equal(shopFiltered.overScoreCap, false);
-  assert.equal(shopFiltered.canShowScores, true);
+  const bigFiltered = buildInspectorModel(big, 'plan');
+  assert.equal(bigFiltered.rows.length, 3);
+  assert.equal(bigFiltered.overScoreCap, false);
+  assert.equal(bigFiltered.canShowScores, true);
 });
 
 test('computeFitView fits only displayed items comfortably and respects open chrome insets', () => {
@@ -807,8 +798,9 @@ test('sampleColorRamp and autoColor map importance across cerulean -> indigo -> 
   assert.equal(sampleColorRamp(NODE_COLOR_RAMP, -0.5), NODE_COLOR_RAMP[0][1]);
   assert.equal(sampleColorRamp(NODE_COLOR_RAMP, 1.5), NODE_COLOR_RAMP[NODE_COLOR_RAMP.length - 1][1]);
 
-  const shop = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
-  for (const node of shop.nodes) {
+  // A varied graph spreads importance across the whole ramp
+  const varied = createDocumentFromMatrixText(largeGraphCsv(40), 'varied.csv');
+  for (const node of varied.nodes) {
     assert.match(node.autoColor, /^#[0-9a-f]{6}$/i);
     const { r, g, b } = hexToRgb(node.autoColor);
     assert.ok(g < Math.max(r, b), `expected non-green-dominant autoColor for ${node.label}, got ${node.autoColor}`);
@@ -961,7 +953,7 @@ test('WorkspaceStore guards mid-save edits and document replacement', () => {
   assert.equal(store.fileName, 'Fresh.nodal');
 });
 
-test('parses a real Excel-authored workbook (shared strings) and matches the Shop fixture', async () => {
+test('parses a real Excel-authored workbook (shared strings) into the expected 32-item matrix', async () => {
   // fixtures/shop.xlsx: Project Demo/Shop.xlsx as saved by Excel in 2016, with only its
   // docProps/thumbnail.jpeg entry removed (zip -d); every other entry is byte-identical.
   // It is the one test of Excel's sharedStrings layout, which Nodal's own exporter never writes.
@@ -973,18 +965,25 @@ test('parses a real Excel-authored workbook (shared strings) and matches the Sho
   assert.deepEqual(sel, { autoIndex: 0, needsPicker: false });
 
   const fromXlsx = createDocumentFromMatrixGrid(workbook.sheets[0].rows, 'Shop.xlsx', 'average');
-  const fromCsv = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME, 'average');
   assert.equal(fromXlsx.nodes.length, 32);
-  assert.match(fromXlsx.title, /activities similar/i);
+  assert.equal(fromXlsx.isAsymmetric, false);
+  assert.equal(fromXlsx.title, 'to what degree are these activities similar?');
+  assert.deepEqual(fromXlsx.nodes.slice(0, 3).map(n => n.label), ['lay out plans', 'modify plans', 'confirm plans']);
+  assert.equal(fromXlsx.nodes[31].label, 'test tools');
+  assert.equal(getEdgeScore(fromXlsx, 0, 1), 0.76);
+  assert.equal(getEdgeScore(fromXlsx, 5, 6), 0.26);
+  // Whole-matrix checksum: every one of the 496 pairs is linked and the scores sum to 53.21
+  let sum = 0;
+  let linked = 0;
   for (let i = 0; i < 32; i++) {
-    assert.equal(fromXlsx.nodes[i].label, fromCsv.nodes[i].label);
     for (let j = i + 1; j < 32; j++) {
-      assert.ok(
-        Math.abs(getEdgeScore(fromXlsx, i, j) - getEdgeScore(fromCsv, i, j)) < 1e-4,
-        `Shop.xlsx score mismatch at (${i},${j})`
-      );
+      const v = getEdgeScore(fromXlsx, i, j);
+      sum += v;
+      if (v > 0) linked++;
     }
   }
+  assert.equal(linked, 496);
+  assert.ok(Math.abs(sum - 53.21) < 1e-6, `score checksum ${sum}`);
 
   // Zip entries too small to compress are stored uncompressed (method 0) and must read back too
   const stored = await writeZipEntries([{ name: 'tiny.txt', text: 'x' }]);
@@ -993,7 +992,8 @@ test('parses a real Excel-authored workbook (shared strings) and matches the Sho
 });
 
 test('Excel (.xlsx) export writes Matrix + Items sheets and round-trips back into Nodal identically', async () => {
-  const doc = createDocumentFromMatrixText(STARTER_DATASET_CSV, STARTER_DATASET_NAME);
+  const sym = [[1, 0.9, 0.35, 0], [0.9, 1, 0.6, 0.15], [0.35, 0.6, 1, 0.75], [0, 0.15, 0.75, 1]];
+  const doc = createDocumentFromMatrixText(matrixCsv(['Espresso', 'Milk', 'Oats', 'Honey'], (i, j) => sym[i][j]), 'kitchen.csv');
   // Include XML special characters in a label to verify escaping round-trip
   renameNode(doc, 0, 'Espresso & "Crema" <1>');
   doc.nodes[0].locked = true;
@@ -1022,7 +1022,7 @@ test('Excel (.xlsx) export writes Matrix + Items sheets and round-trips back int
   assert.equal(itemsRows[1][4], 'Yes');
   assert.equal(itemsRows[1][5], '#E07A38');
 
-  const roundTripped = createDocumentFromMatrixGrid(wb.sheets[sel.autoIndex].rows, 'Kitchen Staples.xlsx');
+  const roundTripped = createDocumentFromMatrixGrid(wb.sheets[sel.autoIndex].rows, 'kitchen.xlsx');
   assert.equal(roundTripped.title, doc.title);
   assert.equal(roundTripped.nodes.length, doc.nodes.length);
   for (let i = 0; i < doc.nodes.length; i++) {
@@ -1253,9 +1253,16 @@ test('computeEdgeHistogram, figure-framed SVG, live scrubber fast-path, and Spot
 });
 
 test('mixed directional & non-directional edges, 4-col labeled edge lists, auto-0.5 label seeding, and zero-jolt Simple view', () => {
-  // 1. Bundled Product Studio 4-col edge list parses mixed one-way, asymmetric two-way, and symmetric pairs
-  const doc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME, 'average');
-  assert.equal(doc.nodes.length, 12);
+  // 1. A 4-col edge list parses one-way, asymmetric two-way (two labels -> one shared label), and symmetric pairs
+  const doc = createDocumentFromMatrixText([
+    'From,To,Score,Label',
+    'Prototype,Usability Test,0.95,validates interaction flow',
+    'Usability Test,Prototype,0.45,surfaces friction points',
+    'Design System,Engineering,0.9,shared component spec',
+    'Engineering,Design System,0.9,shared component spec',
+    'Design System,Prototype,0.75,supplies UI tokens',
+  ].join('\n'), 'studio.csv', 'average');
+  assert.equal(doc.nodes.length, 4);
   assert.equal(doc.isAsymmetric, true);
   assert.equal(doc.hasDirectionalEdges, true);
   assert.equal(doc.hasEdgeLabels, true);
@@ -1273,16 +1280,8 @@ test('mixed directional & non-directional edges, 4-col labeled edge lists, auto-
   assert.equal(getDirectedEdgeLabel(doc, testIdx, proto), 'validates interaction flow');
   assert.equal(resolveEdgeDisplayLabel(getEdgePair(doc, proto, testIdx)), 'validates interaction flow');
   assert.equal(isDirectionalEdge(getEdgePair(doc, proto, testIdx)), true);
-
-  // Bundled 30-item Kitchen Staples experimental dataset
-  const kd = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'average');
-  assert.equal(kd.nodes.length, 30);
-  assert.equal(kd.hasDirectionalEdges, true);
-  assert.equal(kd.hasEdgeLabels, true);
-  const kdSymCount = kd.activeEdges.filter(e => !isDirectionalEdge(e)).length;
-  const kdDirCount = kd.activeEdges.filter(e => isDirectionalEdge(e)).length;
-  const kdLblCount = kd.activeEdges.filter(e => Boolean(e.label)).length;
-  assert.ok(kdSymCount >= 20 && kdDirCount >= 20 && kdLblCount >= 20, 'Kitchen Staples mixes symmetric, directional, and labeled edges');
+  assert.equal(getDirectedEdgeScore(doc, ds, proto), 0.75);
+  assert.equal(getDirectedEdgeScore(doc, proto, ds), 0, 'one-way link has no reverse score');
 
   // Symmetric (non-directional) pair inside the exact same document
   assert.equal(getDirectedEdgeScore(doc, ds, eng), 0.9);
@@ -1346,6 +1345,11 @@ test('mixed directional & non-directional edges, 4-col labeled edge lists, auto-
   assert.equal(seg.rimBx, 70);
   assert.equal(seg.span, 50);
   assert.equal(seg.midX, 45);
+  // Overlapping circles leave no visible span; the link collapses to the midpoint
+  const overlap = computeRimSegment(0, 0, 20, 30, 0, 20);
+  assert.equal(overlap.span, 0);
+  assert.equal(overlap.midX, 15);
+  assert.equal(computeRimSegment(5, 5, 10, 5, 5, 10).dist, 0, 'coincident centers');
 });
 
 test('composable filter registry filters pinned nodes and directed links across map, histogram, sidebar, and SVG', () => {
@@ -1488,10 +1492,13 @@ test('selective pureCanvas view fast-path, direct link.edge pointers, deep-clone
 });
 
 test('VerletEngine.solveBalancedLayout and WorkspaceStore.resetLayout unpin, lower stress, expand live, and undo cleanly', async () => {
-  const doc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV, DIRECTED_SAMPLE_NAME);
+  // Eight items (above the 7-item threshold where reset tries extra candidate layouts) in a loop with cross links
+  const doc = createDocumentFromMatrixText([
+    'From,To,Score', 'A,B,0.9', 'B,C,0.8', 'C,D,0.7', 'D,E,0.9', 'E,F,0.6', 'F,G,0.8', 'G,H,0.7', 'H,A,0.8', 'A,E,0.5', 'C,G,0.4',
+  ].join('\n'), 'loop.csv');
   const physics = new VerletEngine();
   const store = new WorkspaceStore(physics);
-  store.loadDocument(doc, DIRECTED_SAMPLE_NAME, { warmStart: true, isDirty: false });
+  store.loadDocument(doc, 'loop.csv', { warmStart: true, isDirty: false });
   while (!physics.isSleeping()) physics.step();
 
   // Scramble & pin multiple nodes far away from equilibrium
@@ -1837,7 +1844,7 @@ test('rectangular matrices do not silently lose rows or columns', () => {
 
 test('label edits reuse metrics and leave springs and filters alone', () => {
   const store = new WorkspaceStore(new VerletEngine());
-  const doc = createDocumentFromMatrixText(DIRECTED_SAMPLE_CSV);
+  const doc = createDocumentFromMatrixText(matrixCsv(['A', 'B', 'C'], (i, j) => (i + j === 1 ? 0.8 : 0.3)));
   store.loadDocument(deserializeDocument(serializeDocument(doc)), 'example.nodal', { warmStart: false });
   const edge = store.doc.activeEdges[0];
   const { i, j } = edge;
@@ -1897,6 +1904,18 @@ test('a stale layout solve cannot clear pins or overwrite an edit', async () => 
   assert.equal(store.doc.nodes[0].label, 'changed');
   store.undo();
   assert.equal(store.doc.nodes[0].label, 'Item 1');
+});
+
+test('crossing link labels: the one that would overprint is skipped, and both show once apart', () => {
+  const doc = createBlankDocument('', ['A', 'B', 'C', 'D']);
+  for (const [a, b, label] of [[0, 1, 'crossing one'], [2, 3, 'crossing two']]) {
+    setDirectedEdge(doc, a, b, { score: 0.8, label });
+    setDirectedEdge(doc, b, a, { score: 0.8, label });
+  }
+  const crossed = buildSvgString(doc, { n: 4, x: [-150, 150, -150, 150], y: [-150, 150, 150, -150] }, 640, 480);
+  assert.equal(['crossing one', 'crossing two'].filter(l => crossed.includes(l)).length, 1);
+  const apart = buildSvgString(doc, { n: 4, x: [-150, 150, -150, 150], y: [-150, -150, 150, 150] }, 640, 480);
+  assert.ok(apart.includes('crossing one') && apart.includes('crossing two'));
 });
 
 test('SVG uses the same link gradients, direction marks and rotated labels as Canvas', () => {
@@ -2565,7 +2584,9 @@ test('CSV bundle export (.zip) packages Matrix, Links, and Items CSVs matching E
 });
 
 test('SVG export places all gradients inside <defs> without paint-order, and 600 DPI print canvas flattens cleanly', t => {
-  const doc = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME);
+  const doc = createDocumentFromMatrixText([
+    'From,To,Score,Label', 'Milk,Espresso,0.9,softens', 'Espresso,Milk,0.35,', 'Sugar,Espresso,0.65,', 'Oats,Honey,0.7,', 'Honey,Oats,0.7,',
+  ].join('\n'), 'kitchen.csv');
   const physics = new VerletEngine();
   physics.load(doc.nodes, doc.edges, { initialAlpha: 1 });
   for (let i = 0; i < 40; i++) physics.step({ cool: false });
@@ -2605,6 +2626,13 @@ test('SVG export places all gradients inside <defs> without paint-order, and 600
     },
   };
   t.after(() => { globalThis.document = origDoc; });
+
+  // Print page orientation follows the layout: wide graphs print landscape, tall graphs portrait
+  const pair = createBlankDocument('', ['A', 'B']);
+  const wide = computePrintFrameDimensions(pair, { n: 2, x: [-400, 400], y: [0, 0] });
+  const tall = computePrintFrameDimensions(pair, { n: 2, x: [0, 0], y: [-400, 400] });
+  assert.ok(wide.width === 1050 && wide.height < wide.width, 'wide layout prints landscape');
+  assert.ok(tall.height === 1050 && tall.width < tall.height, 'tall layout prints portrait');
 
   const hi = buildPrintCanvas(doc, physics, { targetLongEdgePx: 6000 });
   assert.ok(hi);
@@ -2711,6 +2739,17 @@ test('generic matrix corner words are ignored as subtitles while custom subtitle
   assert.equal(store.redo(), true);
   assert.equal(store.doc.title, 'Flavor pairings');
   assert.equal(store.dirty, true);
+});
+
+test('Kitchen Staples example: 30 items mixing symmetric, one-way, and labeled links', () => {
+  const kd = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'average');
+  assert.equal(kd.nodes.length, 30);
+  assert.equal(kd.hasDirectionalEdges, true);
+  assert.equal(kd.hasEdgeLabels, true);
+  const symCount = kd.activeEdges.filter(e => !isDirectionalEdge(e)).length;
+  const dirCount = kd.activeEdges.filter(e => isDirectionalEdge(e)).length;
+  const lblCount = kd.activeEdges.filter(e => Boolean(e.label)).length;
+  assert.ok(symCount >= 20 && dirCount >= 20 && lblCount >= 20, 'Kitchen Staples mixes symmetric, directional, and labeled edges');
 });
 
 test('Favorite Movies example: 100 films, strong shared-lead links, older-to-newer influence arrows, contemporaries non-directional, searchable leads', () => {
