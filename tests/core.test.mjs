@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { APP_CONFIG, NODE_COLOR_RAMP } from '../src/config.js';
+import { APP_CONFIG, NODE_COLOR_RAMP, MAX_ZOOM, FIT_VIEW_DEFAULTS, CHROME_SIZE_PX } from '../src/config.js';
 import {
   hexToRgb,
   sampleColorRamp,
@@ -56,6 +56,7 @@ import {
   classifyLocalFileKind,
   startDroppedFileHandleCapture,
   isDroppedDirectory,
+  MAX_LOCAL_FILE_MB,
 } from '../src/file-io.js';
 import {
   parseXlsxWorkbook,
@@ -69,7 +70,7 @@ import { HistoryStack } from '../src/history.js';
 import { SessionController } from '../src/session.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
-import { buildSvgString, buildPrintCanvas, computePrintFrameDimensions, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
+import { buildSvgString, buildPrintCanvas, computePrintFrameDimensions, PRINT_FALLBACK_LONG_EDGE_PX, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
 import { computeFitView, CanvasRenderer, obbIntersects } from '../src/renderer.js';
 import {
   CanvasController,
@@ -97,6 +98,11 @@ const LARGE_GRAPH_ITEMS = 200;
 // Item cap for the inline score table and built-in editor (APP_CONFIG.maxInlineEditorItems).
 const SCORE_CAP = APP_CONFIG.maxInlineEditorItems;
 const itemLabels = n => Array.from({ length: n }, (_, i) => `Item ${i + 1}`);
+
+// Viewport insets for the app chrome, from the app's own sizes (kept equal to styles.css by a test)
+const { topBar: TOP_BAR, bottomBar: BOTTOM_BAR, inspector: INSPECTOR } = CHROME_SIZE_PX;
+const chromeInsets = ({ inspector = false, bottomBar = true } = {}) =>
+  ({ top: TOP_BAR, right: 0, bottom: bottomBar ? BOTTOM_BAR : 0, left: inspector ? INSPECTOR : 0 });
 
 /** Square score-matrix CSV. score(i, j) is the row i -> column j score; the diagonal is 1. */
 function matrixCsv(labels, score, { title = 'How related?', eol = '\n' } = {}) {
@@ -248,7 +254,7 @@ test('normalizeViewState enforces invariants and visuals.js keeps Canvas and SVG
 
   assert.equal(doc.view.pinnedOnly, false, 'pinnedOnly clears when zero items are pinned');
   assert.ok(doc.view.edgeLower <= doc.view.edgeUpper, 'edgeLower never exceeds edgeUpper');
-  assert.equal(doc.view.zoom, 6.0, 'zoom clamped to upper bound');
+  assert.equal(doc.view.zoom, MAX_ZOOM, 'zoom clamped to upper bound');
 
   assert.equal(upperTriangleIndex(4, 0, 1), 0);
   assert.equal(upperTriangleIndex(4, 1, 0), 0);
@@ -718,12 +724,10 @@ test('computeFitView fits only displayed items comfortably and respects open chr
   const vw = 1200;
   const vh = 800;
 
-  // 1. Full graph fit with Top Bar (36) and Bottom Bar (38) open, Inspector closed
-  const fitAllClosed = computeFitView(doc, physics, {
-    width: vw,
-    height: vh,
-    insets: { top: 36, right: 0, bottom: 38, left: 0 },
-  });
+  const margin = FIT_VIEW_DEFAULTS.minMarginPx;
+
+  // 1. Full graph fit with Top Bar and Bottom Bar open, Inspector closed
+  const fitAllClosed = computeFitView(doc, physics, { width: vw, height: vh, insets: chromeInsets() });
   assert.ok(fitAllClosed);
 
   // Verify every node circle and right-extending label fits inside usable area with comfortable margin
@@ -732,30 +736,22 @@ test('computeFitView fits only displayed items comfortably and respects open chr
     const sy = physics.y[i] * fitAllClosed.zoom + vh * 0.5 + fitAllClosed.ypan;
     const r = (doc.nodes[i].autoDiameter * 0.5) * fitAllClosed.zoom;
     const lw = doc.nodes[i].label.length * 6.5;
-    assert.ok(sx - r >= 20, `node ${i} left edge has clean margin (${sx - r})`);
-    assert.ok(sx + Math.max(r, lw) <= vw - 20, `node ${i} right edge + label inside viewport`);
-    assert.ok(sy - r >= 36 + 20, `node ${i} top edge below top bar`);
-    assert.ok(sy + r <= vh - 38 - 20, `node ${i} bottom edge above bottom bar`);
+    assert.ok(sx - r >= margin, `node ${i} left edge has clean margin (${sx - r})`);
+    assert.ok(sx + Math.max(r, lw) <= vw - margin, `node ${i} right edge + label inside viewport`);
+    assert.ok(sy - r >= TOP_BAR + margin, `node ${i} top edge below top bar`);
+    assert.ok(sy + r <= vh - BOTTOM_BAR - margin, `node ${i} bottom edge above bottom bar`);
   }
 
-  // 2. Open Inspector (left: 236): zoom shrinks / pans right so nothing overlaps the sidebar
-  const fitInspectorOpen = computeFitView(doc, physics, {
-    width: vw,
-    height: vh,
-    insets: { top: 36, right: 0, bottom: 38, left: 236 },
-  });
+  // 2. Open Inspector: zoom shrinks / pans right so nothing overlaps the sidebar
+  const fitInspectorOpen = computeFitView(doc, physics, { width: vw, height: vh, insets: chromeInsets({ inspector: true }) });
   assert.ok(fitInspectorOpen.zoom < fitAllClosed.zoom, 'opening inspector reduces fit zoom on wide graph');
   assert.ok(fitInspectorOpen.xpan > fitAllClosed.xpan, 'opening inspector shifts graph right');
   const leftMostX = physics.x[0] * fitInspectorOpen.zoom + vw * 0.5 + fitInspectorOpen.xpan
     - (doc.nodes[0].autoDiameter * 0.5) * fitInspectorOpen.zoom;
-  assert.ok(leftMostX >= 236 + 20, `leftmost node clears open inspector (${leftMostX.toFixed(1)})`);
+  assert.ok(leftMostX >= INSPECTOR + margin, `leftmost node clears open inspector (${leftMostX.toFixed(1)})`);
 
   // 3. Closing bottom control bar frees vertical height for taller graphs
-  const fitBarHidden = computeFitView(doc, physics, {
-    width: vw,
-    height: vh,
-    insets: { top: 36, right: 0, bottom: 0, left: 0 },
-  });
+  const fitBarHidden = computeFitView(doc, physics, { width: vw, height: vh, insets: chromeInsets({ bottomBar: false }) });
   assert.ok(fitBarHidden.ypan > fitAllClosed.ypan, 'hiding bottom bar shifts vertical center downward');
 
   // 4. Pinned Only (only nodes 0 & 1 visible): zooms in significantly on just A & B and centers them
@@ -766,14 +762,15 @@ test('computeFitView fits only displayed items comfortably and respects open chr
   const fitPinned = computeFitView(
     doc,
     physics,
-    { width: vw, height: vh, insets: { top: 36, right: 0, bottom: 38, left: 236 } },
+    { width: vw, height: vh, insets: chromeInsets({ inspector: true }) },
     { visibleMask: pinnedMask }
   );
   assert.ok(fitPinned.zoom > fitInspectorOpen.zoom * 1.5, 'fitting 2 pinned items zooms in substantially');
-  assert.ok(fitPinned.zoom <= 2.2, 'multi-item fit respects maxZoom ceiling');
-  // Center of A & B should land near the center of the open canvas [236..1200] -> ~718
+  assert.ok(fitPinned.zoom <= FIT_VIEW_DEFAULTS.maxZoom, 'multi-item fit respects maxZoom ceiling');
+  // Center of A & B lands near the center of the open canvas (right of the inspector)
+  const openCenterX = INSPECTOR + (vw - INSPECTOR) / 2;
   const midABx = ((physics.x[0] + physics.x[1]) * 0.5) * fitPinned.zoom + vw * 0.5 + fitPinned.xpan;
-  assert.ok(Math.abs(midABx - 718) < 40, `pinned pair centered in open canvas (got ${midABx.toFixed(1)})`);
+  assert.ok(Math.abs(midABx - openCenterX) < 40, `pinned pair centered in open canvas (got ${midABx.toFixed(1)}, center ${openCenterX})`);
   // World positions were NOT mutated
   assert.equal(physics.x[0], -400);
 
@@ -782,10 +779,10 @@ test('computeFitView fits only displayed items comfortably and respects open chr
   const fitOne = computeFitView(
     doc,
     physics,
-    { width: vw, height: vh, insets: { top: 36, right: 0, bottom: 38, left: 0 } },
+    { width: vw, height: vh, insets: chromeInsets() },
     { visibleMask: singleMask }
   );
-  assert.equal(fitOne.zoom, 1.25);
+  assert.equal(fitOne.zoom, FIT_VIEW_DEFAULTS.singleItemZoom);
 
   // 6. Zero visible items returns null safely
   const noneMask = new Uint8Array([0, 0, 0, 0]);
@@ -1034,6 +1031,20 @@ test('Excel (.xlsx) export writes Matrix + Items sheets and round-trips back int
       );
     }
   }
+});
+
+test('fallback chrome sizes in config.js match styles.css', () => {
+  const css = fs.readFileSync(path.join(APP_ROOT, 'src', 'styles.css'), 'utf8');
+  const cssPx = (selector, prop) => {
+    const block = new RegExp(`^${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`, 'm').exec(css);
+    assert.ok(block, `${selector} rule found in styles.css`);
+    const m = new RegExp(`(?:^|;|\\s)${prop}:\\s*(\\d+)px`).exec(block[1]);
+    assert.ok(m, `${selector} declares ${prop} in px`);
+    return Number(m[1]);
+  };
+  assert.equal(cssPx('.top-bar', 'height'), CHROME_SIZE_PX.topBar);
+  assert.equal(cssPx('.bottom-bar', 'height'), CHROME_SIZE_PX.bottomBar);
+  assert.equal(cssPx('.inspector', 'width'), CHROME_SIZE_PX.inspector);
 });
 
 test('production HTML matches source, excludes tuning panels and contains valid inline JS', () => {
@@ -1484,7 +1495,7 @@ test('selective pureCanvas view fast-path, direct link.edge pointers, deep-clone
   assert.equal(isPointerOutsideWindow(600, 805, 1200, 800), true);
   assert.equal(isPointerOutsideWindow(600, 400, 1200, 800), false);
 
-  const insets = { top: 36, right: 0, bottom: 38, left: 236 };
+  const insets = chromeInsets({ inspector: true });
   assert.equal(isPointerInOpenCanvas(500, 400, 1200, 800, insets), true);
   assert.equal(isPointerInOpenCanvas(100, 400, 1200, 800, insets), false, 'behind open sidebar');
   assert.equal(isPointerInOpenCanvas(500, 20, 1200, 800, insets), false, 'behind top bar');
@@ -1705,7 +1716,7 @@ test('inline EdgePopover backend: setEdgePair live preview/commit/orientation an
   const zOut = computeLabelFontPx(0.25, 'node');
   const zMid = computeLabelFontPx(1.0, 'node');
   const zIn = computeLabelFontPx(2.0, 'node');
-  const zMax = computeLabelFontPx(6.0, 'node');
+  const zMax = computeLabelFontPx(MAX_ZOOM, 'node');
   assert.ok(zOut >= LABEL_ZOOM_CONFIG.nodeMinPx && zOut < zMid, 'zoom-out gently tapers while honoring minPx floor');
   assert.equal(zMid, LABEL_ZOOM_CONFIG.nodeBasePx, 'zoom=1.0 hits exact nodeBasePx');
   assert.ok(zIn > zMid && zIn < zMax, 'zoom-in grows label size smoothly');
@@ -1871,12 +1882,13 @@ test('Fit and figure exports frame every item of a settled large graph', () => {
   store.loadDocument(doc, 'large.csv');
   for (let s = 0; s < 2000 && !physics.isSleeping(); s++) physics.step();
   assert.equal(physics.isSleeping(), true, 'large graph settles before framing');
-  const viewport = { width: 1440, height: 900, insets: { top: 36, bottom: 38, left: 240 } };
+  const viewport = { width: 1440, height: 900, insets: chromeInsets({ inspector: true }) };
   const fitted = computeFitView(doc, physics, viewport);
   const figure = computeFigureFrame(doc, physics, 1440, 900);
   // Every item lands inside the usable area, and the view is not needlessly zoomed out:
   // the graph spans at least 75% of the usable width or height (whichever limits the fit).
-  for (const [camera, area] of [[fitted, { left: 240, top: 36, right: 1440, bottom: 862 }], [figure, { left: 0, top: 0, right: 1440, bottom: 900 }]]) {
+  const usable = { left: INSPECTOR, top: TOP_BAR, right: 1440, bottom: 900 - BOTTOM_BAR };
+  for (const [camera, area] of [[fitted, usable], [figure, { left: 0, top: 0, right: 1440, bottom: 900 }]]) {
     const xs = [], ys = [];
     for (let i = 0; i < physics.n; i++) {
       xs.push(720 + camera.xpan + physics.x[i] * camera.zoom);
@@ -2690,7 +2702,7 @@ test('SVG export places all gradients inside <defs> without paint-order, and 600
   failFirstCtx = true;
   const fallback = buildPrintCanvas(doc, physics, { targetLongEdgePx: 6000 });
   assert.ok(fallback);
-  assert.equal(Math.max(fallback.width, fallback.height), 3000, 'falls back to 300 DPI cleanly when 600 DPI allocation fails');
+  assert.equal(Math.max(fallback.width, fallback.height), PRINT_FALLBACK_LONG_EDGE_PX, 'falls back to 300 DPI cleanly when 600 DPI allocation fails');
 });
 
 test('errant dropped files (images, zip, folders, oversized, binary txt, malformed csv) are trapped with a clear format guide', async () => {
@@ -2731,10 +2743,10 @@ test('errant dropped files (images, zip, folders, oversized, binary txt, malform
   assert.match(notices.at(-1).message, /Unzip/i);
   assert.match(notices.at(-1).message, /Compatible formats:/);
 
-  // Oversized file (>25 MB) rejected without reading
-  await session.handleDroppedFile({ name: 'huge.csv', size: 30 * 1024 * 1024, text: async () => { readCalled = true; return ''; } });
+  // Oversized file (just over MAX_LOCAL_FILE_MB) rejected without reading
+  await session.handleDroppedFile({ name: 'huge.csv', size: MAX_LOCAL_FILE_MB * 1024 * 1024 + 1, text: async () => { readCalled = true; return ''; } });
   assert.equal(readCalled, false);
-  assert.match(notices.at(-1).message, /25 MB/i);
+  assert.match(notices.at(-1).message, new RegExp(`${MAX_LOCAL_FILE_MB} MB`, 'i'));
 
   // Dropped directory handle
   await session.handleDroppedFile(null, { kind: 'directory', name: 'My Folder' });

@@ -2005,6 +2005,18 @@ const APP_CONFIG = {
 const MIN_ZOOM = 0.001;
 const MAX_ZOOM = 6;
 
+// Fit-to-view framing defaults (computeFitView in renderer.js)
+const FIT_VIEW_DEFAULTS = {
+  fillRatio: 0.90,      // graph fills up to 90% of the usable area
+  minMarginPx: 22,      // minimum clear margin around the framed graph
+  maxZoom: 2.2,         // fit never zooms in past this, even for tight clusters
+  singleItemZoom: 1.25, // zoom used when exactly one item is displayed
+};
+
+// Fallback chrome sizes used before the DOM can be measured.
+// Must match styles.css (.top-bar height, .bottom-bar height, .inspector width); a test enforces this.
+const CHROME_SIZE_PX = { topBar: 36, bottomBar: 38, inspector: 236 };
+
 function clampZoom(zoom) {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
 }
@@ -8801,11 +8813,11 @@ function computeFitView(doc, physics, viewport, options = {}) {
   const usableCenterX = insetLeft + usableW * 0.5;
   const usableCenterY = insetTop + usableH * 0.5;
 
-  const fillRatio = options.fillRatio ?? 0.90;
-  const minMarginPx = options.minMarginPx ?? 22;
+  const fillRatio = options.fillRatio ?? FIT_VIEW_DEFAULTS.fillRatio;
+  const minMarginPx = options.minMarginPx ?? FIT_VIEW_DEFAULTS.minMarginPx;
   const minZoom = options.minZoom ?? MIN_ZOOM;
-  const maxZoom = options.maxZoom ?? 2.2;
-  const singleItemZoom = options.singleItemZoom ?? 1.25;
+  const maxZoom = options.maxZoom ?? FIT_VIEW_DEFAULTS.maxZoom;
+  const singleItemZoom = options.singleItemZoom ?? FIT_VIEW_DEFAULTS.singleItemZoom;
   const measureLabel = options.measureLabel || null;
 
   const targetW = Math.max(36, Math.min(usableW * fillRatio, usableW - minMarginPx * 2));
@@ -9837,6 +9849,9 @@ function paintCanvasBackground(ctx, pxW, pxH, isTwilight) {
  * translucent SVG gradient strokes and stroked text glyph outlines, while staying pixel-identical
  * to screen output and 100% synchronous inside window's beforeprint event.
  */
+// Long-edge size of the 300 DPI print canvas used when the 600 DPI canvas cannot be allocated
+const PRINT_FALLBACK_LONG_EDGE_PX = 3000;
+
 function buildPrintCanvas(
   doc,
   physics,
@@ -9850,7 +9865,7 @@ function buildPrintCanvas(
   const drawRenderer = renderer || new CanvasRenderer(null);
 
   // Try 600 DPI first (~6000 px long edge), falling back cleanly to 300 DPI if canvas memory is constrained.
-  const candidates = targetLongEdgePx > 3000 ? [targetLongEdgePx, 3000] : [targetLongEdgePx];
+  const candidates = targetLongEdgePx > PRINT_FALLBACK_LONG_EDGE_PX ? [targetLongEdgePx, PRINT_FALLBACK_LONG_EDGE_PX] : [targetLongEdgePx];
   for (const longPx of candidates) {
     const dpr = longPx / longCss;
     const pxW = Math.max(1, Math.round(cssW * dpr));
@@ -13925,14 +13940,14 @@ class ChromeController {
 
   getViewportInsets() {
     const e = this.els;
-    const top = e.topBar ? Math.ceil(e.topBar.getBoundingClientRect().height) : 36;
+    const top = e.topBar ? Math.ceil(e.topBar.getBoundingClientRect().height) : CHROME_SIZE_PX.topBar;
     let left = 0;
     if (this.store.ui.sidebarOpen && e.inspectorEl) {
-      left = Math.ceil(e.inspectorEl.getBoundingClientRect().width) || 236;
+      left = Math.ceil(e.inspectorEl.getBoundingClientRect().width) || CHROME_SIZE_PX.inspector;
     }
     let bottom = 0;
     if (this.store.ui.controlsVisible && e.bottomBar) {
-      bottom += Math.ceil(e.bottomBar.getBoundingClientRect().height) || 38;
+      bottom += Math.ceil(e.bottomBar.getBoundingClientRect().height) || CHROME_SIZE_PX.bottomBar;
     }
     if (this.store.ui.helpOpen && e.helpOverlay && !e.helpOverlay.classList.contains('hidden')) {
       bottom += Math.ceil(e.helpOverlay.getBoundingClientRect().height);
@@ -14880,7 +14895,7 @@ function bootApp() {
   });
 
   const canvasCtrl = new CanvasController(canvas, renderer, store, spotlightBell, {
-    getInsets: () => chrome ? chrome.getViewportInsets() : { top: 36, right: 0, bottom: 38, left: 0 },
+    getInsets: () => chrome ? chrome.getViewportInsets() : { top: CHROME_SIZE_PX.topBar, right: 0, bottom: CHROME_SIZE_PX.bottomBar, left: 0 },
     onOpenPopover: (idx, x, y) => chrome?.openPopover(idx, x, y),
     onOpenEdgePopover: (i, j, x, y) => chrome?.openEdgePopover(i, j, x, y),
     onDismissPopups: () => chrome?.dismissPopups(),

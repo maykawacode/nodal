@@ -3,7 +3,7 @@
 // Self-contained widgets, modals, and async file orchestration live in widgets.js,
 // dialogs.js, and session.js.
 
-import { APP_CONFIG } from './config.js';
+import { APP_CONFIG, CHROME_SIZE_PX } from './config.js';
 import { GRAPH_FILTERS } from './visuals.js';
 import {
   detectInPlaceSaving,
@@ -229,14 +229,14 @@ export class ChromeController {
 
   getViewportInsets() {
     const e = this.els;
-    const top = e.topBar ? Math.ceil(e.topBar.getBoundingClientRect().height) : 36;
+    const top = e.topBar ? Math.ceil(e.topBar.getBoundingClientRect().height) : CHROME_SIZE_PX.topBar;
     let left = 0;
     if (this.store.ui.sidebarOpen && e.inspectorEl) {
-      left = Math.ceil(e.inspectorEl.getBoundingClientRect().width) || 236;
+      left = Math.ceil(e.inspectorEl.getBoundingClientRect().width) || CHROME_SIZE_PX.inspector;
     }
     let bottom = 0;
     if (this.store.ui.controlsVisible && e.bottomBar) {
-      bottom += Math.ceil(e.bottomBar.getBoundingClientRect().height) || 38;
+      bottom += Math.ceil(e.bottomBar.getBoundingClientRect().height) || CHROME_SIZE_PX.bottomBar;
     }
     if (this.store.ui.helpOpen && e.helpOverlay && !e.helpOverlay.classList.contains('hidden')) {
       bottom += Math.ceil(e.helpOverlay.getBoundingClientRect().height);

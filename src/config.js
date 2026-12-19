@@ -16,6 +16,18 @@ export const APP_CONFIG = {
 export const MIN_ZOOM = 0.001;
 export const MAX_ZOOM = 6;
 
+// Fit-to-view framing defaults (computeFitView in renderer.js)
+export const FIT_VIEW_DEFAULTS = {
+  fillRatio: 0.90,      // graph fills up to 90% of the usable area
+  minMarginPx: 22,      // minimum clear margin around the framed graph
+  maxZoom: 2.2,         // fit never zooms in past this, even for tight clusters
+  singleItemZoom: 1.25, // zoom used when exactly one item is displayed
+};
+
+// Fallback chrome sizes used before the DOM can be measured.
+// Must match styles.css (.top-bar height, .bottom-bar height, .inspector width); a test enforces this.
+export const CHROME_SIZE_PX = { topBar: 36, bottomBar: 38, inspector: 236 };
+
 export function clampZoom(zoom) {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
 }

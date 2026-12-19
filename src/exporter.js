@@ -249,6 +249,9 @@ function paintCanvasBackground(ctx, pxW, pxH, isTwilight) {
  * translucent SVG gradient strokes and stroked text glyph outlines, while staying pixel-identical
  * to screen output and 100% synchronous inside window's beforeprint event.
  */
+// Long-edge size of the 300 DPI print canvas used when the 600 DPI canvas cannot be allocated
+export const PRINT_FALLBACK_LONG_EDGE_PX = 3000;
+
 export function buildPrintCanvas(
   doc,
   physics,
@@ -262,7 +265,7 @@ export function buildPrintCanvas(
   const drawRenderer = renderer || new CanvasRenderer(null);
 
   // Try 600 DPI first (~6000 px long edge), falling back cleanly to 300 DPI if canvas memory is constrained.
-  const candidates = targetLongEdgePx > 3000 ? [targetLongEdgePx, 3000] : [targetLongEdgePx];
+  const candidates = targetLongEdgePx > PRINT_FALLBACK_LONG_EDGE_PX ? [targetLongEdgePx, PRINT_FALLBACK_LONG_EDGE_PX] : [targetLongEdgePx];
   for (const longPx of candidates) {
     const dpr = longPx / longCss;
     const pxW = Math.max(1, Math.round(cssW * dpr));

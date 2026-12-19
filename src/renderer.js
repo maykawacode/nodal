@@ -1,5 +1,5 @@
 import { EdgePainter } from './edge-painter.js';
-import { MIN_ZOOM, PHYSICS_DEFAULTS } from './config.js';
+import { MIN_ZOOM, PHYSICS_DEFAULTS, FIT_VIEW_DEFAULTS } from './config.js';
 import {
   EDGE_VISUAL_CONFIG,
   NODE_LABEL_FONT_FAMILY,
@@ -55,11 +55,11 @@ export function computeFitView(doc, physics, viewport, options = {}) {
   const usableCenterX = insetLeft + usableW * 0.5;
   const usableCenterY = insetTop + usableH * 0.5;
 
-  const fillRatio = options.fillRatio ?? 0.90;
-  const minMarginPx = options.minMarginPx ?? 22;
+  const fillRatio = options.fillRatio ?? FIT_VIEW_DEFAULTS.fillRatio;
+  const minMarginPx = options.minMarginPx ?? FIT_VIEW_DEFAULTS.minMarginPx;
   const minZoom = options.minZoom ?? MIN_ZOOM;
-  const maxZoom = options.maxZoom ?? 2.2;
-  const singleItemZoom = options.singleItemZoom ?? 1.25;
+  const maxZoom = options.maxZoom ?? FIT_VIEW_DEFAULTS.maxZoom;
+  const singleItemZoom = options.singleItemZoom ?? FIT_VIEW_DEFAULTS.singleItemZoom;
   const measureLabel = options.measureLabel || null;
 
   const targetW = Math.max(36, Math.min(usableW * fillRatio, usableW - minMarginPx * 2));

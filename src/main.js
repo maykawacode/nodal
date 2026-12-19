@@ -3,7 +3,7 @@
 // InspectorPanel, StudioDialogs, SessionController, ChromeController,
 // and sessionStorage reload recovery.
 
-import { APP_CONFIG } from './config.js';
+import { APP_CONFIG, CHROME_SIZE_PX } from './config.js';
 import { VerletEngine } from './physics.js';
 import { deserializeDocument } from './project-codec.js';
 import { WorkspaceStore } from './store.js';
@@ -44,7 +44,7 @@ function bootApp() {
   });
 
   const canvasCtrl = new CanvasController(canvas, renderer, store, spotlightBell, {
-    getInsets: () => chrome ? chrome.getViewportInsets() : { top: 36, right: 0, bottom: 38, left: 0 },
+    getInsets: () => chrome ? chrome.getViewportInsets() : { top: CHROME_SIZE_PX.topBar, right: 0, bottom: CHROME_SIZE_PX.bottomBar, left: 0 },
     onOpenPopover: (idx, x, y) => chrome?.openPopover(idx, x, y),
     onOpenEdgePopover: (i, j, x, y) => chrome?.openEdgePopover(i, j, x, y),
     onDismissPopups: () => chrome?.dismissPopups(),
