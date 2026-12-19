@@ -450,8 +450,9 @@ const LIGHT_THEME_VISUALS = {
   selectedBorderRgb: '0,0,0',
   selectedBorderAlpha: 1.00,
 
-  // Labels
+  // Labels (labelRgb is labelFill as r,g,b for faded labels during focus)
   labelFill: '#141414',
+  labelRgb: '20,20,20',
 };
 
 const TWILIGHT_THEME_VISUALS = {
@@ -468,8 +469,9 @@ const TWILIGHT_THEME_VISUALS = {
   selectedBorderRgb: '255,255,255',
   selectedBorderAlpha: 1.00,
 
-  // Labels
+  // Labels (labelRgb is labelFill as r,g,b for faded labels during focus)
   labelFill: '#F4F1EA',
+  labelRgb: '244,241,234',
 };
 
 export function getThemeVisuals(isTwilight) {

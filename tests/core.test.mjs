@@ -15,6 +15,7 @@ import {
   edgeWeightZoomBoost,
   getNodeHex,
   truncateLabel,
+  getThemeVisuals,
   LABEL_MIN_CHARS,
   resolveEdgeDisplayLabel,
   isDirectionalEdge,
@@ -1982,6 +1983,53 @@ test('node label layout: labels yield to the next stub, stubs collide only in la
   // A pinned/hovered/focused label keeps its full text and reserves all of it
   assert.deepEqual(run([{ ...hub, priority: true }, neighbor], true), [hub.text.length, 0]);
   assert.equal(nodeLabelBoxWidth(2, charW), 30, 'tiny labels keep a 24px minimum box plus padding');
+});
+
+test('pinning fades unconnected node labels by the same ratio as their dots; hover restores them', () => {
+  for (const isTwilight of [false, true]) {
+    const theme = getThemeVisuals(isTwilight);
+    const { r, g, b } = hexToRgb(theme.labelFill);
+    assert.equal(theme.labelRgb, `${r},${g},${b}`, 'labelRgb matches labelFill');
+  }
+  const theme = getThemeVisuals(false);
+  const doc = createBlankDocument('', ['Pinned', 'Linked', 'Elsewhere']);
+  setEdgeScore(doc, 0, 1, 0.9); // Elsewhere has no link to Pinned
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(doc, 'fade.nodal', { warmStart: false });
+  [[-200, 0], [0, 0], [200, 150]].forEach(([x, y], i) => physics.setNodePosition(i, x, y));
+
+  const labelStyle = (runtime, opts) => {
+    const styles = {};
+    const ctx = {
+      save() {}, restore() {}, setTransform() {}, clearRect() {}, translate() {}, scale() {}, rotate() {},
+      beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, quadraticCurveTo() {}, closePath() {},
+      strokeText() {}, fillText(text) { styles[text] = this.fillStyle; },
+      createLinearGradient() { return { addColorStop() {} }; },
+      measureText(text) { return { width: text.length * 6 }; },
+    };
+    const renderer = new CanvasRenderer({ getContext: () => ctx });
+    renderer.width = 800;
+    renderer.height = 600;
+    renderer.draw(store.doc, physics, runtime, opts);
+    return styles;
+  };
+
+  // Nothing pinned: every label is the solid theme color
+  let styles = labelStyle(store.runtime);
+  assert.deepEqual([styles.Pinned, styles.Linked, styles.Elsewhere], [theme.labelFill, theme.labelFill, theme.labelFill]);
+
+  // Pinned and its neighbor stay solid; the unconnected label fades to nodeMutedAlpha / nodeAlpha
+  store.setItemPinned(0, true);
+  styles = labelStyle({ ...store.runtime, hoveredIndex: -1 }, { hoverNodeIdx: -1, hoverMix: 0 });
+  assert.equal(styles.Pinned, theme.labelFill);
+  assert.equal(styles.Linked, theme.labelFill);
+  const ratio = Math.round((theme.nodeMutedAlpha / theme.nodeAlpha) * 1000) / 1000;
+  assert.equal(styles.Elsewhere, `rgba(${theme.labelRgb},${ratio})`);
+
+  // Hovering the unconnected item brings its label back to full strength
+  styles = labelStyle({ ...store.runtime, hoveredIndex: 2 }, { hoverNodeIdx: 2, hoverMix: 1 });
+  assert.equal(styles.Elsewhere, theme.labelFill);
 });
 
 test('map node labels: an overlapping label is truncated rather than hidden, and pinned labels stay whole', () => {

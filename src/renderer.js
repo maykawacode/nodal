@@ -638,9 +638,9 @@ export class CanvasRenderer {
       const normalFont = `400 ${nodeScreenPx}px ${NODE_LABEL_FONT_FAMILY}`;
       const pinnedFont = `600 ${nodeScreenPx}px ${NODE_LABEL_FONT_FAMILY}`;
       let activeFont = '';
+      let activeAlpha = -1;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillStyle = theme.labelFill;
 
       // Large graphs hide labels whose stub cannot fit; small graphs never hide a label
       const allowHide = visibleCount > 40;
@@ -687,6 +687,19 @@ export class CanvasRenderer {
         if (nextFont !== activeFont) {
           ctx.font = nextFont;
           activeFont = nextFont;
+        }
+        // Unconnected labels fade by the same ratio as their dots and links while something is focused;
+        // hovering a neighbor brightens its label along with its dot.
+        let alpha = 1;
+        if (effDimMix > 0.005 && !this._focusKeep[idx] && !hasSelectedBorder(idx)) {
+          alpha = hasHoverKeep && this._hoverKeep[idx] === 1
+            ? bgEdgeDimScale + (1 - bgEdgeDimScale) * effHoverMix
+            : bgEdgeDimScale;
+          alpha = Math.round(alpha * 1000) / 1000;
+        }
+        if (alpha !== activeAlpha) {
+          ctx.fillStyle = alpha === 1 ? theme.labelFill : `rgba(${theme.labelRgb},${alpha})`;
+          activeAlpha = alpha;
         }
         const text = chars >= node.label.length ? node.label : this._truncatedLabel(idx, node.label, chars);
         ctx.fillText(text, physics.x[idx] * labelZoom, physics.y[idx] * labelZoom);
