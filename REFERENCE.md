@@ -106,7 +106,8 @@ Files listed in `build.py` topological order, followed by shell, build, test, an
 | `App/src/store.js` | Workspace state & commands | `WorkspaceStore` (state, save-version guards, invariants, command methods, history integration) |
 | `App/src/file-io.js` | Local file I/O & recovery | Filename helpers (`classifyLocalFileKind`, `displayFileStem`, `isUntitledFileName`, `sanitizeProjectFilename`, `suggestProjectFilename`), `detectInPlaceSaving()`, `openLocalFile`, `saveProjectInPlace`, `downloadProjectFile`, `downloadBlob`, `writeRecoverySnapshot`, `readRecoverySnapshot` |
 | `App/src/edge-painter.js` | Link drawing | Strokes, gradients, direction marks and offscreen checks |
-| `App/src/renderer.js` | Shared renderer | Camera fit, hit testing, focus, nodes and label placement |
+| `App/src/label-layout.js` | Label placement | `LabelBoxes` (per-frame box registry, overlap and free-room queries), `layoutNodeLabels` (node labels reserve a `LABEL_MIN_CHARS` stub in importance order, then extend right and truncate with `…` before the next stub; priority labels stay full; over 40 visible items a colliding stub hides its label, at 40 or fewer nothing hides). Pure geometry shared by map, SVG and print |
+| `App/src/renderer.js` | Shared renderer | Camera fit, hit testing, focus, nodes; draws labels placed by `label-layout.js` |
 | `App/src/exporter.js` | Export generators | `computeFigureFrame`, `buildSvgString`, `buildPrintCanvas` (600 DPI print sheet), `exportSvg`, `exportPng`, `exportCsvBundle` (Matrix/Links/Items `.zip`), `exportXlsx` |
 | `App/src/sound.js` | Audio feedback | `BELL_PENTATONIC_HZ`, `importanceToBellFreq`, `SpotlightBell` (Web Audio pentatonic chime) |
 | `App/src/canvas-controller.js` | Canvas gestures & rAF loop | `classifyWheelEvent`, `nextSpotlightTourStep`, `CanvasController` (pointer/pinch/wheel state machine, 60 Hz physics loop, ping-pong Spotlight, hover/dim easing, Fit tween, load spiral-bloom) |

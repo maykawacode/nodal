@@ -359,18 +359,22 @@ export function visibleEdgeScore(doc, edge, mask = null, useRange = true) {
   return useRange && (score < edgeLower || score > edgeUpper) ? 0 : score;
 }
 
+// Shortest truncated label, ellipsis included ("Blade…"). Below this a label is hidden instead.
+export const LABEL_MIN_CHARS = 6;
+
 /**
- * Compress a free-text relationship label cleanly with either end ellipsis
+ * Compress a node or link label cleanly with either end ellipsis
  * ("supplies raw…") or macOS-style middle ellipsis ("supplies r…al to").
+ * Never shortens below LABEL_MIN_CHARS.
  */
-export function truncateEdgeLabel(
+export function truncateLabel(
   text,
   maxChars = EDGE_VISUAL_CONFIG.edgeLabelMaxChars,
   mode = EDGE_VISUAL_CONFIG.edgeLabelTruncate
 ) {
   const clean = String(text ?? '').trim();
   if (!clean) return '';
-  const limit = Math.max(6, Math.round(maxChars || 20));
+  const limit = Math.max(LABEL_MIN_CHARS, Math.round(maxChars || 20));
   if (clean.length <= limit) return clean;
   if (mode === 'middle') {
     const budget = limit - 1;

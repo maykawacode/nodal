@@ -27,6 +27,7 @@ MODULE_ORDER = [
     "store.js",
     "file-io.js",
     "edge-painter.js",
+    "label-layout.js",
     "renderer.js",
     "exporter.js",
     "sound.js",

@@ -13,8 +13,9 @@ import {
   fillFocusKeepMask,
   resolveEdgeDisplayLabel,
   scoreToEdgeWeight,
-  truncateEdgeLabel,
+  truncateLabel,
 } from './visuals.js';
+import { LabelBoxes, layoutNodeLabels } from './label-layout.js';
 
 // Link-label rotation step (2 degrees): invisible offset, but lets the glyph cache hit while nodes move.
 const LABEL_ANGLE_STEP = Math.PI / 90;
@@ -168,23 +169,6 @@ function pointToSegmentDistSq(px, py, ax, ay, bx, by) {
   return ex * ex + ey * ey;
 }
 
-/**
- * 2D Oriented Bounding Box (OBB) overlap test via the Separating Axis Theorem (SAT).
- * Each box is defined by center (cx, cy), unit local X axis (ux, uy), and half-extents (hw, hh).
- */
-export function obbIntersects(cx1, cy1, ux1, uy1, hw1, hh1, cx2, cy2, ux2, uy2, hw2, hh2) {
-  const dx = cx2 - cx1;
-  const dy = cy2 - cy1;
-  const c = Math.abs(ux1 * ux2 + uy1 * uy2);
-  const s = Math.abs(-ux1 * uy2 + uy1 * ux2);
-
-  if (Math.abs(dx * ux1 + dy * uy1) >= hw1 + hw2 * c + hh2 * s) return false;
-  if (Math.abs(-dx * uy1 + dy * ux1) >= hh1 + hw2 * s + hh2 * c) return false;
-  if (Math.abs(dx * ux2 + dy * uy2) >= hw2 + hw1 * c + hh1 * s) return false;
-  if (Math.abs(-dx * uy2 + dy * ux2) >= hh2 + hw1 * s + hh1 * c) return false;
-  return true;
-}
-
 export class CanvasRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -205,8 +189,11 @@ export class CanvasRenderer {
     this._hoverKeep = new Uint8Array(0);
     this._hoverFocusArr = [0];
     this._nodeRadii = new Float32Array(0);
-    this._placedBoxes = new Float32Array(64 * 7); // flat 7-stride OBBs: [cx, cy, ux, uy, hw, hh, radius, ...]
-    this._placedCount = 0;
+    this._labelBoxes = new LabelBoxes(); // node + link label boxes placed this frame
+    this._labelSlots = { count: 0, left: new Float32Array(0), cy: new Float32Array(0), fullChars: new Int32Array(0), priority: new Uint8Array(0) };
+    this._labelOrder = new Int32Array(0); // node index per label slot
+    this._labelChars = new Int32Array(0); // characters shown per label slot (0 = hidden)
+    this._labelTextCache = []; // per node: { label, chars, text } so truncated strings are reused across frames
     this._labelWidthCache = new Map();
     this._rimScratch = { rimAx: 0, rimAy: 0, rimBx: 0, rimBy: 0, midX: 0, midY: 0, span: 0, dist: 0 };
     this._edgePainter = new EdgePainter();
@@ -596,6 +583,36 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
+  /** Grow per-frame label scratch arrays to hold n labels (no allocation once large enough). */
+  _ensureLabelSlots(n) {
+    const slots = this._labelSlots;
+    if (slots.left.length < n) {
+      const cap = Math.max(n, slots.left.length * 2, 64);
+      slots.left = new Float32Array(cap);
+      slots.cy = new Float32Array(cap);
+      slots.fullChars = new Int32Array(cap);
+      slots.priority = new Uint8Array(cap);
+      this._labelOrder = new Int32Array(cap);
+      this._labelChars = new Int32Array(cap);
+    }
+    return slots;
+  }
+
+  /** Node label truncated to `chars` (ellipsis included), cached per node until label or length changes. */
+  _truncatedLabel(idx, label, chars) {
+    let entry = this._labelTextCache[idx];
+    if (!entry) {
+      entry = { label: '', chars: -1, text: '' };
+      this._labelTextCache[idx] = entry;
+    }
+    if (entry.label !== label || entry.chars !== chars) {
+      entry.label = label;
+      entry.chars = chars;
+      entry.text = truncateLabel(label, chars, 'end');
+    }
+    return entry.text;
+  }
+
   _drawLabels(ctx, doc, physics, view, {
     width, height, cull, theme, isTwilight, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
     effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
@@ -605,44 +622,9 @@ export class CanvasRenderer {
     const layers = this._labelLayers;
     const labelCount = layers[0].length + layers[1].length + layers[2].length;
 
-    // Flat zero-GC oriented bounding-box (OBB) registry (7-stride Float32Array: [cx, cy, ux, uy, hw, hh, r, ...])
-    // Uses a fast bounding-circle reject followed by exact 4-axis 2D SAT so diagonal link labels
-    // only block their actual tight text strip instead of an inflated axis-aligned square.
-    this._placedCount = 0;
-    const isBoxBlocked = (cx, cy, ux, uy, hw, hh) => {
-      const boxes = this._placedBoxes;
-      const end = this._placedCount * 7;
-      const r1 = Math.hypot(hw, hh);
-      for (let p = 0; p < end; p += 7) {
-        const bx = boxes[p];
-        const by = boxes[p + 1];
-        const dx = bx - cx;
-        const dy = by - cy;
-        const rSum = r1 + boxes[p + 6];
-        if (dx * dx + dy * dy >= rSum * rSum) continue;
-        if (obbIntersects(cx, cy, ux, uy, hw, hh, bx, by, boxes[p + 2], boxes[p + 3], boxes[p + 4], boxes[p + 5])) {
-          return true;
-        }
-      }
-      return false;
-    };
-    const pushBox = (cx, cy, ux, uy, hw, hh) => {
-      const off = this._placedCount * 7;
-      if (off + 7 > this._placedBoxes.length) {
-        const grown = new Float32Array(this._placedBoxes.length * 2);
-        grown.set(this._placedBoxes);
-        this._placedBoxes = grown;
-      }
-      const boxes = this._placedBoxes;
-      boxes[off] = cx;
-      boxes[off + 1] = cy;
-      boxes[off + 2] = ux;
-      boxes[off + 3] = uy;
-      boxes[off + 4] = hw;
-      boxes[off + 5] = hh;
-      boxes[off + 6] = Math.hypot(hw, hh);
-      this._placedCount++;
-    };
+    // Label boxes placed this frame: node labels first, then link labels avoid them
+    const labelBoxes = this._labelBoxes;
+    labelBoxes.reset();
 
     // Labels draw in screen pixels (scale(1/zoom) around the pan origin) with fonts snapped to
     // half-pixel steps, so zoom animations reuse the browser's glyph cache instead of
@@ -660,60 +642,54 @@ export class CanvasRenderer {
       ctx.textAlign = 'left';
       ctx.fillStyle = theme.labelFill;
 
-      const useDecollision = visibleCount > 40;
+      // Large graphs hide labels whose stub cannot fit; small graphs never hide a label
+      const allowHide = visibleCount > 40;
       const charW = nodeScreenPx * 0.62;
       const halfH = nodeScreenPx * 0.6;
+      const isPriorityLabel = idx =>
+        hasSelectedBorder(idx) ||
+        (effDimMix > 0.005 && this._focusKeep[idx] === 1) ||
+        (hasHoverKeep && this._hoverKeep[idx] === 1);
 
-      const drawOneLabel = (idx, priority) => {
-        const node = doc.nodes[idx];
-        const nx = physics.x[idx];
-        const ny = physics.y[idx];
-        const sx = nx * view.zoom + width * 0.5 + view.xpan;
-        const sy = ny * view.zoom + height * 0.5 + view.ypan;
-        const estW = Math.max(24, node.label.length * charW);
-        const hw = (estW + 6) * 0.5;
-        const cx = sx - 2 + hw;
-        if (cull && (sx > width + 2 || sx + estW < -2 || sy + halfH < 0 || sy - halfH > height)) return;
-
-        if (useDecollision && !priority && isBoxBlocked(cx, sy, 1, 0, hw, halfH)) {
-          return;
+      // Collect on-screen labels in placement order: priority (pinned, focused, hovered) first, then by importance
+      const slots = this._ensureLabelSlots(doc.nodes.length);
+      const order = this._labelOrder;
+      let count = 0;
+      for (let pass = 0; pass < 2; pass++) {
+        for (let k = 0; k < doc.drawOrder.length; k++) {
+          const idx = doc.drawOrder[k];
+          if (visibleMask && !visibleMask[idx]) continue;
+          const isPriority = isPriorityLabel(idx);
+          if (isPriority !== (pass === 0)) continue;
+          const sx = physics.x[idx] * view.zoom + width * 0.5 + view.xpan;
+          const sy = physics.y[idx] * view.zoom + height * 0.5 + view.ypan;
+          const fullChars = doc.nodes[idx].label.length;
+          if (cull && (sx > width + 2 || sx + Math.max(24, fullChars * charW) < -2 || sy + halfH < 0 || sy - halfH > height)) continue;
+          order[count] = idx;
+          slots.left[count] = sx;
+          slots.cy[count] = sy;
+          slots.fullChars[count] = fullChars;
+          slots.priority[count] = isPriority ? 1 : 0;
+          count++;
         }
-        // Always record node label boxes so edge labels never paint over item names
-        pushBox(cx, sy, 1, 0, hw, halfH);
+      }
+      slots.count = count;
+      layoutNodeLabels(labelBoxes, slots, this._labelChars, { charW, halfH, allowHide });
 
+      ctx.save();
+      ctx.scale(1 / labelZoom, 1 / labelZoom);
+      for (let k = 0; k < count; k++) {
+        const chars = this._labelChars[k];
+        if (chars === 0) continue;
+        const idx = order[k];
+        const node = doc.nodes[idx];
         const nextFont = node.locked ? pinnedFont : normalFont;
         if (nextFont !== activeFont) {
           ctx.font = nextFont;
           activeFont = nextFont;
         }
-        ctx.fillText(node.label, nx * labelZoom, ny * labelZoom);
-      };
-
-      ctx.save();
-      ctx.scale(1 / labelZoom, 1 / labelZoom);
-
-      // Priority pass: pinned, dragged, hovered, drawer-focused, and connected focus/hover neighbors render first
-      if (useDecollision) {
-        const isPriorityLabel = idx =>
-          hasSelectedBorder(idx) ||
-          (effDimMix > 0.005 && this._focusKeep[idx] === 1) ||
-          (hasHoverKeep && this._hoverKeep[idx] === 1);
-        for (let k = 0; k < doc.drawOrder.length; k++) {
-          const idx = doc.drawOrder[k];
-          if (visibleMask && !visibleMask[idx]) continue;
-          if (isPriorityLabel(idx)) drawOneLabel(idx, true);
-        }
-        for (let k = 0; k < doc.drawOrder.length; k++) {
-          const idx = doc.drawOrder[k];
-          if (visibleMask && !visibleMask[idx]) continue;
-          if (!isPriorityLabel(idx)) drawOneLabel(idx, false);
-        }
-      } else {
-        for (let k = 0; k < doc.drawOrder.length; k++) {
-          const idx = doc.drawOrder[k];
-          if (visibleMask && !visibleMask[idx]) continue;
-          drawOneLabel(idx, true);
-        }
+        const text = chars >= node.label.length ? node.label : this._truncatedLabel(idx, node.label, chars);
+        ctx.fillText(text, physics.x[idx] * labelZoom, physics.y[idx] * labelZoom);
       }
       ctx.restore();
     }
@@ -760,7 +736,7 @@ export class CanvasRenderer {
             if (fitChars < 5) continue;
             charBudget = Math.min(charBudget, fitChars);
           }
-          const text = truncateEdgeLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
+          const text = truncateLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
           if (!text) continue;
 
           // Edge angle clamped to [-PI/2, +PI/2] so rotated text always reads upright left-to-right,
@@ -786,10 +762,10 @@ export class CanvasRenderer {
           const halfW = text.length * (edgeFontPx * 0.30) + (isPill ? 5 : 2);
           const halfH = edgeFontPx * 0.5 + (isPill ? 2.5 : 1.5);
 
-          if (!isPairHit && isBoxBlocked(sx, sy, cosA, sinA, halfW, halfH)) {
+          if (!isPairHit && labelBoxes.isBlocked(sx, sy, cosA, sinA, halfW, halfH)) {
             continue;
           }
-          pushBox(sx, sy, cosA, sinA, halfW, halfH);
+          labelBoxes.push(sx, sy, cosA, sinA, halfW, halfH);
 
           ctx.save();
           ctx.translate(anchorX * zClamped, anchorY * zClamped);

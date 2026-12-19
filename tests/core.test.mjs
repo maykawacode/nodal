@@ -14,7 +14,8 @@ import {
   scoreToEdgeWeight,
   edgeWeightZoomBoost,
   getNodeHex,
-  truncateEdgeLabel,
+  truncateLabel,
+  LABEL_MIN_CHARS,
   resolveEdgeDisplayLabel,
   isDirectionalEdge,
   computeRimSegment,
@@ -71,7 +72,8 @@ import { SessionController } from '../src/session.js';
 import { WorkspaceStore } from '../src/store.js';
 import { BELL_PENTATONIC_HZ, importanceToBellFreq, SpotlightBell } from '../src/sound.js';
 import { buildSvgString, buildPrintCanvas, computePrintFrameDimensions, PRINT_FALLBACK_LONG_EDGE_PX, computeFigureFrame, exportPng, buildCsvBundleBytes } from '../src/exporter.js';
-import { computeFitView, CanvasRenderer, obbIntersects } from '../src/renderer.js';
+import { computeFitView, CanvasRenderer } from '../src/renderer.js';
+import { LabelBoxes, layoutNodeLabels, nodeLabelBoxWidth, obbIntersects } from '../src/label-layout.js';
 import {
   CanvasController,
   classifyWheelEvent,
@@ -1346,8 +1348,8 @@ test('mixed directional & non-directional edges, 4-col labeled edge lists, auto-
   assert.equal(getDirectedEdgeScore(store.doc, 2, 1), 0);
 
   // 5. Truncation (end & middle) and rim-to-rim segment clipping
-  assert.equal(truncateEdgeLabel('validates interaction flow', 16, 'end'), 'validates inter…');
-  const midTrunc = truncateEdgeLabel('validates interaction flow', 16, 'middle');
+  assert.equal(truncateLabel('validates interaction flow', 16, 'end'), 'validates inter…');
+  const midTrunc = truncateLabel('validates interaction flow', 16, 'middle');
   assert.ok(midTrunc.includes('…') && midTrunc.length <= 16 && midTrunc.endsWith('flow'));
   assert.equal(resolveEdgeDisplayLabel(getEdgePair(doc, proto, testIdx)), 'validates interaction flow');
 
@@ -1928,6 +1930,96 @@ test('crossing link labels: the one that would overprint is skipped, and both sh
   assert.equal(['crossing one', 'crossing two'].filter(l => crossed.includes(l)).length, 1);
   const apart = buildSvgString(doc, { n: 4, x: [-150, 150, -150, 150], y: [-150, -150, 150, 150] }, 640, 480);
   assert.ok(apart.includes('crossing one') && apart.includes('crossing two'));
+});
+
+test('LabelBoxes.freeWidthRight measures room before the next label on the same row', () => {
+  const boxes = new LabelBoxes(1); // capacity 1 also exercises growth
+  boxes.push(130, 0, 1, 0, 20, 6, 7);   // spans x 110..150 on row 0, owned by label 7
+  boxes.push(300, 40, 1, 0, 20, 6, 8);  // a different row
+  assert.equal(boxes.count, 2);
+  assert.equal(boxes.freeWidthRight(0, 0, 6), 110, 'room up to the next box on the row');
+  assert.equal(boxes.freeWidthRight(120, 0, 6), 0, 'a box covering the start leaves no room');
+  assert.equal(boxes.freeWidthRight(160, 0, 6), Infinity, 'boxes to the left do not block');
+  assert.equal(boxes.freeWidthRight(0, 0, 6, 7), Infinity, "a label ignores its own boxes");
+  assert.equal(boxes.freeWidthRight(0, 20, 6), Infinity, 'boxes on other rows do not block');
+  boxes.reset();
+  assert.equal(boxes.count, 0);
+});
+
+test('node label layout: labels yield to the next stub, stubs collide only in large graphs, priority stays full', () => {
+  const charW = 6;
+  const halfH = 6;
+  const run = (items, allowHide) => {
+    const n = items.length;
+    const slots = {
+      count: n,
+      left: Float32Array.from(items.map(it => it.left)),
+      cy: new Float32Array(n),
+      fullChars: Int32Array.from(items.map(it => it.text.length)),
+      priority: Uint8Array.from(items.map(it => (it.priority ? 1 : 0))),
+    };
+    const out = new Int32Array(n);
+    layoutNodeLabels(new LabelBoxes(), slots, out, { charW, halfH, allowHide });
+    return Array.from(out);
+  };
+  const hub = { left: 0, text: 'Raiders of the Lost Ark' }; // placed first (more important)
+  const neighbor = { left: 60, text: 'Blade Runner' };
+
+  // The hub stops before its neighbor's reserved stub instead of covering it: room 62px -> 9 chars
+  const roomChars = Math.floor((neighbor.left - hub.left - 6) / charW);
+  assert.deepEqual(run([hub, neighbor], true), [roomChars, neighbor.text.length]);
+  assert.ok(roomChars >= LABEL_MIN_CHARS && roomChars < hub.text.length);
+
+  // With nothing in the way, every label shows in full; short labels are never cut
+  assert.deepEqual(run([hub, { left: 0, text: 'Oats' }].map((it, k) => ({ ...it, left: k * 400 })), true), [hub.text.length, 4]);
+
+  // Two stubs that collide. Large graphs hide the later label, so the hub has room again and shows in full.
+  // Small graphs never hide: with no room for even a stub, both draw in full (overlapping, as before).
+  const crowded = { left: 10, text: 'Blade Runner' };
+  assert.deepEqual(run([hub, crowded], true), [hub.text.length, 0]);
+  assert.deepEqual(run([hub, crowded], false), [hub.text.length, crowded.text.length]);
+
+  // A pinned/hovered/focused label keeps its full text and reserves all of it
+  assert.deepEqual(run([{ ...hub, priority: true }, neighbor], true), [hub.text.length, 0]);
+  assert.equal(nodeLabelBoxWidth(2, charW), 30, 'tiny labels keep a 24px minimum box plus padding');
+});
+
+test('map node labels: an overlapping label is truncated rather than hidden, and pinned labels stay whole', () => {
+  const doc = createBlankDocument('', ['Raiders of the Lost Ark', 'Blade Runner', 'Far Away']);
+  setEdgeScore(doc, 0, 1, 0.9); // Raiders and Blade Runner share importance; Far Away is the least important
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(doc, 'nodes.nodal', { warmStart: false });
+  [[-60, 0], [20, 0], [0, 200]].forEach(([x, y], i) => physics.setNodePosition(i, x, y));
+
+  let texts = [];
+  const ctx = {
+    save() {}, restore() {}, setTransform() {}, clearRect() {}, translate() {}, scale() {}, rotate() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, quadraticCurveTo() {}, closePath() {},
+    strokeText() {}, fillText(text) { texts.push(text); },
+    createLinearGradient() { return { addColorStop() {} }; },
+    measureText(text) { return { width: text.length * 6 }; },
+  };
+  const renderer = new CanvasRenderer({ getContext: () => ctx });
+  renderer.width = 800;
+  renderer.height = 600;
+  const draw = () => { texts = []; renderer.draw(store.doc, physics, store.runtime); };
+
+  draw();
+  const raiders = texts.find(t => t.startsWith('Raid'));
+  assert.ok(raiders && raiders.endsWith('…') && raiders.length >= LABEL_MIN_CHARS, `left label truncated before its neighbor (${raiders})`);
+  assert.ok(texts.includes('Blade Runner'), 'the neighbor keeps its whole label');
+  assert.ok(texts.includes('Far Away'), 'labels with room are untouched');
+
+  // Moving the neighbor a little further away gives the truncated label more characters next frame
+  physics.setNodePosition(1, 45, 0);
+  draw();
+  const roomier = texts.find(t => t.startsWith('Raid'));
+  assert.ok(roomier.endsWith('…') && roomier.length > raiders.length, `truncation follows the available room (${raiders} -> ${roomier})`);
+
+  store.setItemPinned(0, true);
+  draw();
+  assert.ok(texts.includes('Raiders of the Lost Ark'), 'a pinned label always shows in full');
 });
 
 test('map link labels: long labels truncate, short links hide theirs, text stays upright, crossings skip', () => {
