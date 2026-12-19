@@ -8765,6 +8765,9 @@ class EdgePainter {
 }
 
 // === renderer.js ===
+// Link-label rotation step (2 degrees): invisible offset, but lets the glyph cache hit while nodes move.
+const LABEL_ANGLE_STEP = Math.PI / 90;
+
 /**
  * Compute a comfortable camera { zoom, xpan, ypan } that fits ONLY the currently
  * displayed items (honoring visibleMask, node radii, and screen-space labels)
@@ -9384,13 +9387,17 @@ class CanvasRenderer {
       this._placedCount++;
     };
 
+    // Labels draw in screen pixels (scale(1/zoom) around the pan origin) with fonts snapped to
+    // half-pixel steps, so zoom animations reuse the browser's glyph cache instead of
+    // re-rasterizing every label at a new world-space font size each frame.
+    const labelZoom = view.zoom;
+    const snapFontPx = px => Math.round(px * 2) / 2;
+
     // 3. Draw Labels on top (drawer monospace stack, 400 normal / 600 bold when pinned, dampened zoom curve)
     if (view.showLabels) {
-      const zSafe = view.zoom;
-      const nodeScreenPx = computeLabelFontPx(zSafe, 'node');
-      const fontSize = (nodeScreenPx / zSafe).toFixed(2);
-      const normalFont = `400 ${fontSize}px ${NODE_LABEL_FONT_FAMILY}`;
-      const pinnedFont = `600 ${fontSize}px ${NODE_LABEL_FONT_FAMILY}`;
+      const nodeScreenPx = snapFontPx(computeLabelFontPx(labelZoom, 'node'));
+      const normalFont = `400 ${nodeScreenPx}px ${NODE_LABEL_FONT_FAMILY}`;
+      const pinnedFont = `600 ${nodeScreenPx}px ${NODE_LABEL_FONT_FAMILY}`;
       let activeFont = '';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
@@ -9422,8 +9429,11 @@ class CanvasRenderer {
           ctx.font = nextFont;
           activeFont = nextFont;
         }
-        ctx.fillText(node.label, nx, ny);
+        ctx.fillText(node.label, nx * labelZoom, ny * labelZoom);
       };
+
+      ctx.save();
+      ctx.scale(1 / labelZoom, 1 / labelZoom);
 
       // Priority pass: pinned, dragged, hovered, drawer-focused, and connected focus/hover neighbors render first
       if (useDecollision) {
@@ -9448,6 +9458,7 @@ class CanvasRenderer {
           drawOneLabel(idx, true);
         }
       }
+      ctx.restore();
     }
 
     // 4. Draw singular Edge Labels aligned along each edge at its rim-to-rim midpoint
@@ -9455,10 +9466,9 @@ class CanvasRenderer {
     if (view.showEdgeLabels !== false && labelCount > 0 && lblVis !== 'off') {
       const showNeutralLabels =
         lblVis === 'all' || (lblVis === 'auto' && labelCount <= edgeCfg.edgeLabelAutoMax);
-      const zClamped = view.zoom;
-      const edgeFontPx = computeLabelFontPx(zClamped, 'link');
-      const worldFontSize = edgeFontPx / zClamped;
-      const edgeFont = `400 ${worldFontSize.toFixed(2)}px ${NODE_LABEL_FONT_FAMILY}`;
+      const zClamped = labelZoom;
+      const edgeFontPx = snapFontPx(computeLabelFontPx(zClamped, 'link'));
+      const edgeFont = `400 ${edgeFontPx}px ${NODE_LABEL_FONT_FAMILY}`;
       const rotateAlongEdge = edgeCfg.edgeLabelAlign !== 'horizontal';
       const offsetPx = Number(edgeCfg.edgeLabelOffset) || 0;
 
@@ -9469,6 +9479,9 @@ class CanvasRenderer {
       const haloBaseAlpha = isTwilight ? 0.70 : 0.74;
       const pillFill = isTwilight ? 'rgba(24,28,39,0.86)' : 'rgba(255,255,255,0.88)';
       const pillStroke = isTwilight ? 'rgba(255,255,255,0.16)' : 'rgba(20,20,20,0.12)';
+
+      ctx.save();
+      ctx.scale(1 / zClamped, 1 / zClamped);
 
       for (let tier = 2; tier >= (showNeutralLabels ? 0 : 1); tier--) {
         for (const e of layers[tier]) {
@@ -9493,12 +9506,15 @@ class CanvasRenderer {
           const text = truncateEdgeLabel(rawText, charBudget, edgeCfg.edgeLabelTruncate);
           if (!text) continue;
 
-          // Edge angle clamped to [-PI/2, +PI/2] so rotated text always reads upright left-to-right
+          // Edge angle clamped to [-PI/2, +PI/2] so rotated text always reads upright left-to-right,
+          // then snapped to LABEL_ANGLE_STEP so moving graphs reuse cached rotated glyphs
+          // instead of re-rasterizing every label at a new angle each frame.
           let angle = 0;
           if (rotateAlongEdge && rim.dist > 1e-4) {
             angle = Math.atan2(physics.y[e.j] - physics.y[e.i], physics.x[e.j] - physics.x[e.i]);
             if (angle > Math.PI * 0.5) angle -= Math.PI;
             else if (angle < -Math.PI * 0.5) angle += Math.PI;
+            angle = Math.round(angle / LABEL_ANGLE_STEP) * LABEL_ANGLE_STEP;
           }
 
           const cosA = Math.cos(angle);
@@ -9519,7 +9535,7 @@ class CanvasRenderer {
           pushBox(sx, sy, cosA, sinA, halfW, halfH);
 
           ctx.save();
-          ctx.translate(anchorX, anchorY);
+          ctx.translate(anchorX * zClamped, anchorY * zClamped);
           if (angle !== 0) ctx.rotate(angle);
 
           const restingLabelAlpha = 0.68 * bgEdgeDimScale;
@@ -9528,16 +9544,16 @@ class CanvasRenderer {
 
           const backdrop = edgeCfg.edgeLabelBackdrop;
           if (backdrop === 'pill') {
-            const padX = 5 / zClamped;
-            const padY = 2.5 / zClamped;
-            const bw = (text.length * edgeFontPx * 0.61) / zClamped + padX * 2;
-            const bh = worldFontSize + padY * 2;
+            const padX = 5;
+            const padY = 2.5;
+            const bw = text.length * edgeFontPx * 0.61 + padX * 2;
+            const bh = edgeFontPx + padY * 2;
             const rx = -bw * 0.5;
             const ry = -bh * 0.5;
-            const rad = Math.min(3 / zClamped, bh * 0.5);
+            const rad = Math.min(3, bh * 0.5);
             ctx.fillStyle = pillFill;
             ctx.strokeStyle = pillStroke;
-            ctx.lineWidth = 1 / zClamped;
+            ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(rx + rad, ry);
             ctx.lineTo(rx + bw - rad, ry);
@@ -9554,7 +9570,7 @@ class CanvasRenderer {
           } else if (backdrop === 'halo') {
             const haloAlpha = haloBaseAlpha * Math.min(1, textAlpha / 0.68);
             ctx.strokeStyle = `rgba(${haloRgb},${haloAlpha.toFixed(3)})`;
-            ctx.lineWidth = 2.6 / zClamped;
+            ctx.lineWidth = 2.6;
             ctx.lineJoin = 'round';
             ctx.miterLimit = 2;
             ctx.strokeText(text, 0, 0);
@@ -9567,6 +9583,7 @@ class CanvasRenderer {
           ctx.restore();
         }
       }
+      ctx.restore();
     }
   }
 }
@@ -9613,7 +9630,8 @@ class SvgContext {
   }
   setTransform() {}
   translate(x, y) { this.transform(`translate(${fmtNum(x)} ${fmtNum(y)})`); }
-  scale(z) { this.transform(`scale(${fmtNum(z)})`); }
+  // Scale keeps 6 significant digits: labels un-scale with scale(1/zoom), so 2-decimal rounding would misplace them
+  scale(z) { this.transform(`scale(${Number.isFinite(z) ? Number(z.toPrecision(6)) : 1})`); }
   rotate(angle) { this.transform(`rotate(${fmtNum(angle * 180 / Math.PI)})`); }
 
   createLinearGradient(x1, y1, x2, y2) {

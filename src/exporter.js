@@ -45,7 +45,8 @@ class SvgContext {
   }
   setTransform() {}
   translate(x, y) { this.transform(`translate(${fmtNum(x)} ${fmtNum(y)})`); }
-  scale(z) { this.transform(`scale(${fmtNum(z)})`); }
+  // Scale keeps 6 significant digits: labels un-scale with scale(1/zoom), so 2-decimal rounding would misplace them
+  scale(z) { this.transform(`scale(${Number.isFinite(z) ? Number(z.toPrecision(6)) : 1})`); }
   rotate(angle) { this.transform(`rotate(${fmtNum(angle * 180 / Math.PI)})`); }
 
   createLinearGradient(x1, y1, x2, y2) {
