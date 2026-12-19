@@ -63,6 +63,7 @@ import {
   findCompanionSheets,
   buildXlsxWorkbookBytes,
   readZipEntries,
+  writeZipEntries,
 } from '../src/xlsx.js';
 import { HistoryStack } from '../src/history.js';
 import { SessionController } from '../src/session.js';
@@ -79,8 +80,6 @@ import {
 } from '../src/canvas-controller.js';
 import { ScoreEditor, sanitizeMatrixScoreInput } from '../src/score-editor.js';
 import {
-  SAMPLE_DATASET_CSV,
-  SAMPLE_DATASET_NAME,
   KITCHEN_DIRECTED_CSV,
   KITCHEN_DIRECTED_NAME,
   MOVIES_8090_CSV,
@@ -92,36 +91,77 @@ import {
   BLANK_TEMPLATE_CSV,
   DIRECTED_SAMPLE_CSV,
   DIRECTED_SAMPLE_NAME,
+  SAMPLE_DATASET_CSV,
+  SAMPLE_DATASET_NAME,
 } from './fixtures.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, '..');
-const PROJECT_ROOT = path.dirname(APP_ROOT);
-const DATA_COPY = path.join(PROJECT_ROOT, 'NetExplorer Old App', 'Distribution', 'NetworkExplorer Distribution Test', 'data copy');
+const FIXTURES_DIR = path.join(__dirname, 'fixtures');
 
-test('parses all legacy project CSV matrices including CR-only line endings', (t) => {
-  if (!fs.existsSync(DATA_COPY)) {
-    t.skip('External archival fixtures not present in standalone repo checkout');
-    return;
+// Largest graph the tests exercise. This is a test size, not an app cap:
+// files with more items still import (see the 205-item test).
+const LARGE_GRAPH_ITEMS = 200;
+
+/** Square score-matrix CSV. score(i, j) is the row i -> column j score; the diagonal is 1. */
+function matrixCsv(labels, score, { title = 'How related?', eol = '\n' } = {}) {
+  const rows = [[title, ...labels].join(',')];
+  labels.forEach((label, i) => rows.push([label, ...labels.map((_, j) => (i === j ? 1 : score(i, j)))].join(',')));
+  return rows.join(eol) + eol;
+}
+
+/** Seeded PRNG (mulberry32) so generated graphs are identical on every run. */
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Realistic sparse graph: about half the pairs unlinked, mostly weak scores, about 30% of links one-way. */
+function largeGraphCsv(n = LARGE_GRAPH_ITEMS, seed = 7) {
+  const rand = seededRandom(seed);
+  const m = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (rand() < 0.5) continue;
+      const s = Number((0.05 + 0.9 * rand() ** 2).toFixed(2));
+      const r = rand();
+      if (r < 0.15) m[i][j] = s;
+      else if (r < 0.3) m[j][i] = s;
+      else { m[i][j] = s; m[j][i] = s; }
+    }
   }
-  const fixtures = [
-    { file: path.join(DATA_COPY, 'SmallData.csv'), expectedNodes: 5, expectAsym: false },
-    { file: path.join(DATA_COPY, 'Ponies.csv'), expectedNodes: 6, expectAsym: false },
-    { file: path.join(DATA_COPY, 'perfect.csv'), expectedNodes: 10, expectAsym: false },
-    { file: path.join(DATA_COPY, 'sampleData.csv'), expectedNodes: 19, expectAsym: true },
-    { file: path.join(PROJECT_ROOT, 'NetExplorer Old App', 'Distribution', 'sampleData.csv'), expectedNodes: 49, expectAsym: true },
-    { file: path.join(DATA_COPY, 'firstTry.csv'), expectedNodes: 190, expectAsym: true },
-  ];
+  return matrixCsv(Array.from({ length: n }, (_, i) => `Item ${i + 1}`), (i, j) => m[i][j]);
+}
 
-  for (const fx of fixtures) {
-    const text = fs.readFileSync(fx.file, 'utf8');
-    const parsed = parseMatrixText(text);
-    assert.equal(parsed.labels.length, fx.expectedNodes, `${path.basename(fx.file)} node count`);
-    assert.equal(parsed.isAsymmetric, fx.expectAsym, `${path.basename(fx.file)} asymmetry`);
+test('matrix CSV parses identically with LF, CRLF, and legacy CR-only line endings', () => {
+  const labels = ['Alpha', 'Beta', 'Gamma'];
+  const scores = [[1, 0.8, 0.1], [0.4, 1, 0], [0.1, 0, 1]]; // Alpha->Beta 0.8 vs Beta->Alpha 0.4: asymmetric
+  const [lf, crlf, cr] = ['\n', '\r\n', '\r'].map(eol => parseMatrixText(matrixCsv(labels, (i, j) => scores[i][j], { eol })));
+  assert.deepEqual(lf.labels, labels);
+  assert.equal(lf.title, 'How related?');
+  assert.equal(lf.isAsymmetric, true);
+  assert.equal(lf.rawMatrix[1], 0.8);
+  assert.equal(lf.rawMatrix[3], 0.4);
+  for (const other of [crlf, cr]) {
+    assert.deepEqual(other.labels, lf.labels);
+    assert.equal(other.title, lf.title);
+    assert.equal(other.isAsymmetric, true);
+    assert.deepEqual(other.rawMatrix, lf.rawMatrix);
   }
 });
 
-test('parses bundled Shop example and TSV clipboard paste from Excel', () => {
+test('import has no item cap: a file above the 200-item test size loads fully', () => {
+  const doc = createDocumentFromMatrixText(largeGraphCsv(LARGE_GRAPH_ITEMS + 5), 'big.csv');
+  assert.equal(doc.nodes.length, LARGE_GRAPH_ITEMS + 5);
+});
+
+test('parses Shop fixture and TSV clipboard paste from Excel', () => {
   const shop = createDocumentFromMatrixText(SAMPLE_DATASET_CSV, SAMPLE_DATASET_NAME);
   assert.equal(shop.nodes.length, 32);
   assert.equal(shop.isAsymmetric, false);
@@ -165,22 +205,6 @@ test('VerletEngine pulls strongly linked nodes closer and respects hard locks', 
   const distAB = Math.hypot(physics.x[1] - physics.x[0], physics.y[1] - physics.y[0]);
   const distAC = Math.hypot(physics.x[2] - physics.x[0], physics.y[2] - physics.y[0]);
   assert.ok(distAB < distAC, `Expected strong pair AB (${distAB.toFixed(1)}) closer than weak pair AC (${distAC.toFixed(1)})`);
-});
-
-test('190-node stress test runs Verlet physics smoothly', (t) => {
-  if (!fs.existsSync(DATA_COPY)) {
-    t.skip('External archival fixtures not present in standalone repo checkout');
-    return;
-  }
-  const text = fs.readFileSync(path.join(DATA_COPY, 'firstTry.csv'), 'utf8');
-  const doc = createDocumentFromMatrixText(text, 'firstTry.csv');
-  const physics = new VerletEngine();
-  physics.load(doc.nodes, doc.edges);
-
-  const t0 = performance.now();
-  for (let i = 0; i < 10; i++) physics.step();
-  const msPerStep = (performance.now() - t0) / 10;
-  assert.ok(msPerStep < 25, `Expected 190-node Verlet step < 25ms, got ${msPerStep.toFixed(2)}ms`);
 });
 
 test('JSON project round-trip preserves positions, locks, custom colors, labels, and view', () => {
@@ -387,13 +411,8 @@ test('VerletEngine.updateEdgeScore updates spring rest length live without reset
   assert.ok(distAfter < distBefore * 0.6, `Expected live score increase to pull B closer (${distAfter.toFixed(1)} vs ${distBefore.toFixed(1)})`);
 });
 
-test('VerletEngine alpha cooling settles large graphs to a stationary sleep and wakes on edit', (t) => {
-  if (!fs.existsSync(DATA_COPY)) {
-    t.skip('External archival fixtures not present in standalone repo checkout');
-    return;
-  }
-  const text = fs.readFileSync(path.join(DATA_COPY, 'firstTry.csv'), 'utf8');
-  const doc = createDocumentFromMatrixText(text, 'firstTry.csv');
+test('VerletEngine alpha cooling settles large graphs to a stationary sleep and wakes on edit', () => {
+  const doc = createDocumentFromMatrixText(largeGraphCsv(), 'large.csv');
   const physics = new VerletEngine();
   physics.load(doc.nodes, doc.edges);
 
@@ -406,7 +425,7 @@ test('VerletEngine alpha cooling settles large graphs to a stationary sleep and 
       break;
     }
   }
-  assert.ok(settledStep > 0 && settledStep <= 300, `Expected 190-node graph to settle within 300 steps, got ${settledStep}`);
+  assert.ok(settledStep > 0 && settledStep <= 300, `Expected ${LARGE_GRAPH_ITEMS}-item graph to settle within 300 steps, got ${settledStep}`);
 
   // Once asleep, subsequent steps produce exact zero movement
   const snapX = physics.x[0];
@@ -942,13 +961,11 @@ test('WorkspaceStore guards mid-save edits and document replacement', () => {
   assert.equal(store.fileName, 'Fresh.nodal');
 });
 
-test('parses real Project Demo/Shop.xlsx cleanly and matches bundled Shop dataset', async (t) => {
-  const shopXlsxPath = path.join(PROJECT_ROOT, 'Project Demo', 'Shop.xlsx');
-  if (!fs.existsSync(shopXlsxPath)) {
-    t.skip('External Project Demo/Shop.xlsx fixture not present in standalone repo checkout');
-    return;
-  }
-  const buf = fs.readFileSync(shopXlsxPath);
+test('parses a real Excel-authored workbook (shared strings) and matches the Shop fixture', async () => {
+  // fixtures/shop.xlsx: Project Demo/Shop.xlsx as saved by Excel in 2016, with only its
+  // docProps/thumbnail.jpeg entry removed (zip -d); every other entry is byte-identical.
+  // It is the one test of Excel's sharedStrings layout, which Nodal's own exporter never writes.
+  const buf = fs.readFileSync(path.join(FIXTURES_DIR, 'shop.xlsx'));
   const workbook = await parseXlsxWorkbook(buf);
   assert.equal(workbook.sheets.length, 1);
 
@@ -968,6 +985,11 @@ test('parses real Project Demo/Shop.xlsx cleanly and matches bundled Shop datase
       );
     }
   }
+
+  // Zip entries too small to compress are stored uncompressed (method 0) and must read back too
+  const stored = await writeZipEntries([{ name: 'tiny.txt', text: 'x' }]);
+  const storedEntries = await readZipEntries(stored.buffer.slice(stored.byteOffset, stored.byteOffset + stored.byteLength));
+  assert.equal(new TextDecoder().decode(storedEntries.get('tiny.txt')), 'x');
 });
 
 test('Excel (.xlsx) export writes Matrix + Items sheets and round-trips back into Nodal identically', async () => {
@@ -1252,7 +1274,7 @@ test('mixed directional & non-directional edges, 4-col labeled edge lists, auto-
   assert.equal(resolveEdgeDisplayLabel(getEdgePair(doc, proto, testIdx)), 'validates interaction flow');
   assert.equal(isDirectionalEdge(getEdgePair(doc, proto, testIdx)), true);
 
-  // Bundled 30-item Kitchen Staples (Directed) experimental dataset
+  // Bundled 30-item Kitchen Staples experimental dataset
   const kd = createDocumentFromMatrixText(KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'average');
   assert.equal(kd.nodes.length, 30);
   assert.equal(kd.hasDirectionalEdges, true);
@@ -1260,7 +1282,7 @@ test('mixed directional & non-directional edges, 4-col labeled edge lists, auto-
   const kdSymCount = kd.activeEdges.filter(e => !isDirectionalEdge(e)).length;
   const kdDirCount = kd.activeEdges.filter(e => isDirectionalEdge(e)).length;
   const kdLblCount = kd.activeEdges.filter(e => Boolean(e.label)).length;
-  assert.ok(kdSymCount >= 20 && kdDirCount >= 20 && kdLblCount >= 20, 'Kitchen Staples (Directed) mixes symmetric, directional, and labeled edges');
+  assert.ok(kdSymCount >= 20 && kdDirCount >= 20 && kdLblCount >= 20, 'Kitchen Staples mixes symmetric, directional, and labeled edges');
 
   // Symmetric (non-directional) pair inside the exact same document
   assert.equal(getDirectedEdgeScore(doc, ds, eng), 0.9);
@@ -1835,27 +1857,28 @@ test('label edits reuse metrics and leave springs and filters alone', () => {
   assert.equal(store.editVersion, version);
 });
 
-test('Fit and figure exports include the settled firstTry network', (t) => {
-  if (!fs.existsSync(DATA_COPY)) {
-    t.skip('External archival fixtures not present in standalone repo checkout');
-    return;
-  }
-  const doc = createDocumentFromMatrixText(fs.readFileSync(path.join(DATA_COPY, 'firstTry.csv'), 'utf8'));
+test('Fit and figure exports frame every item of a settled large graph', () => {
+  const doc = createDocumentFromMatrixText(largeGraphCsv(), 'large.csv');
   const physics = new VerletEngine();
   const store = new WorkspaceStore(physics);
-  store.loadDocument(doc, 'firstTry.csv');
-  while (!physics.isSleeping()) physics.step();
+  store.loadDocument(doc, 'large.csv');
+  for (let s = 0; s < 2000 && !physics.isSleeping(); s++) physics.step();
+  assert.equal(physics.isSleeping(), true, 'large graph settles before framing');
   const viewport = { width: 1440, height: 900, insets: { top: 36, bottom: 38, left: 240 } };
   const fitted = computeFitView(doc, physics, viewport);
   const figure = computeFigureFrame(doc, physics, 1440, 900);
-  for (const camera of [fitted, figure]) {
-    assert.ok(camera.zoom < 0.12);
+  // Every item lands inside the usable area, and the view is not needlessly zoomed out:
+  // the graph spans at least 75% of the usable width or height (whichever limits the fit).
+  for (const [camera, area] of [[fitted, { left: 240, top: 36, right: 1440, bottom: 862 }], [figure, { left: 0, top: 0, right: 1440, bottom: 900 }]]) {
+    const xs = [], ys = [];
     for (let i = 0; i < physics.n; i++) {
-      const x = 720 + camera.xpan + physics.x[i] * camera.zoom;
-      const y = 450 + camera.ypan + physics.y[i] * camera.zoom;
-      assert.ok(x >= (camera === fitted ? 240 : 0) && x <= 1440);
-      assert.ok(y >= 0 && y <= 900);
+      xs.push(720 + camera.xpan + physics.x[i] * camera.zoom);
+      ys.push(450 + camera.ypan + physics.y[i] * camera.zoom);
     }
+    assert.ok(Math.min(...xs) >= area.left && Math.max(...xs) <= area.right, 'every item inside the usable width');
+    assert.ok(Math.min(...ys) >= area.top && Math.max(...ys) <= area.bottom, 'every item inside the usable height');
+    const fill = Math.max((Math.max(...xs) - Math.min(...xs)) / (area.right - area.left), (Math.max(...ys) - Math.min(...ys)) / (area.bottom - area.top));
+    assert.ok(fill >= 0.75, `graph fills ${(fill * 100).toFixed(0)}% of its limiting dimension`);
   }
   store.setCamera(fitted);
   const copy = deserializeDocument(store.serializeCurrent());
@@ -2690,7 +2713,7 @@ test('generic matrix corner words are ignored as subtitles while custom subtitle
   assert.equal(store.dirty, true);
 });
 
-test('80s & 90s Movies example: 100 films, strong shared-lead links, older-to-newer influence arrows, contemporaries non-directional, searchable leads', () => {
+test('Favorite Movies example: 100 films, strong shared-lead links, older-to-newer influence arrows, contemporaries non-directional, searchable leads', () => {
   const doc = createDocumentFromMatrixText(MOVIES_8090_CSV, MOVIES_8090_NAME);
   assert.equal(doc.nodes.length, 100);
   assert.equal(doc.hasDirectionalEdges, true);

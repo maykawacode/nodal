@@ -22,11 +22,11 @@ import {
 } from './file-io.js';
 import { parseXlsxWorkbook, selectMatrixSheet, findCompanionSheets } from './xlsx.js';
 import {
-  SAMPLE_DATASET_NAME,
-  SAMPLE_DATASET_CSV,
   KITCHEN_DIRECTED_NAME,
+  KITCHEN_DIRECTED_SUBTITLE,
   KITCHEN_DIRECTED_CSV,
   MOVIES_8090_NAME,
+  MOVIES_8090_SUBTITLE,
   MOVIES_8090_CSV,
 } from './sample-data.js';
 
@@ -381,23 +381,20 @@ export class SessionController {
     return true;
   }
 
-  async loadExample(name, text) {
+  async loadExample(name, text, subtitle = '') {
     if (!await this.confirmUnsavedChanges(`load ${displayFileStem(name)}`)) return;
     const doc = createDocumentFromMatrixText(text, name);
+    if (subtitle) doc.title = subtitle;
     this.store.loadDocument(doc, name, { fitFn: this.fitForWarmStart });
     this.onWhisper(this._buildImportSummary(`Loaded ${displayFileStem(name)}`, doc));
   }
 
   handleLoadKitchenDirected() {
-    return this.loadExample(KITCHEN_DIRECTED_NAME, KITCHEN_DIRECTED_CSV);
-  }
-
-  handleLoadSample() {
-    return this.loadExample(SAMPLE_DATASET_NAME, SAMPLE_DATASET_CSV);
+    return this.loadExample(KITCHEN_DIRECTED_NAME, KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_SUBTITLE);
   }
 
   handleLoadMovies() {
-    return this.loadExample(MOVIES_8090_NAME, MOVIES_8090_CSV);
+    return this.loadExample(MOVIES_8090_NAME, MOVIES_8090_CSV, MOVIES_8090_SUBTITLE);
   }
 
   startNewNetwork() {

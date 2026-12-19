@@ -1667,9 +1667,8 @@ body.is-resizing-drawer * {
           <div id="file-examples-sub" class="menu-sub">
             <button id="file-examples" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span>Example files</span><span class="menu-key">◂</span></button>
             <div id="file-examples-menu" class="dropdown-menu surface-card menu-sub-panel hidden" role="menu" aria-label="Example files">
-              <button id="file-ex-kitchen-dir" role="menuitem"><span>Kitchen Staples (Directed)</span><span class="menu-key">30</span></button>
-              <button id="file-ex-sample" role="menuitem"><span>Shop</span><span class="menu-key">32</span></button>
-              <button id="file-ex-movies" role="menuitem"><span>80s &amp; 90s Movies</span><span class="menu-key">100</span></button>
+              <button id="file-ex-kitchen-dir" role="menuitem"><span>Kitchen Staples</span><span class="menu-key">30</span></button>
+              <button id="file-ex-movies" role="menuitem"><span>Favorite Movies</span><span class="menu-key">100</span></button>
             </div>
           </div>
         </div>
@@ -2592,14 +2591,11 @@ function fillFocusKeepMask(doc, focusIndices, outMask = null) {
 }
 
 // === sample-data.js ===
-// Bundled larger example extracted from Project Demo/Shop.xlsx (32 workshop activities)
-const SAMPLE_DATASET_NAME = "Shop.csv";
-const SAMPLE_DATASET_CSV = "to what degree are these activities similar?,lay out plans,modify plans,confirm plans,measure materials,identify materials,cut materials,assemble parts,confirm assembly,prototype parts,secure parts,clean tools,adjust tools,clean up debris,finish parts,recycle waste material,store materials,store finished pieces,store prototypes,store tools,train workers,manage workers,assign workers to projects,prototype projects,refine projects,confirm project completion,review projects,store volatiles,store fasteners,locate fasteners,replenish fasteners,replenish materials,test tools\nlay out plans,0.76,0.76,0.51,0.26,0.01,0.51,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nmodify plans,0.76,0.76,0.76,0.26,0.26,0.51,0.51,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.51,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nconfirm plans,0.51,0.76,0.76,0.51,0.51,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nmeasure materials,0.26,0.26,0.51,0.76,0.51,0.76,0.51,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nidentify materials,0.01,0.26,0.51,0.51,0.76,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01\ncut materials,0.51,0.51,0.01,0.76,0.26,0.76,0.26,0.01,0.26,0.01,0.01,0.01,0.26,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nassemble parts,0.01,0.51,0.01,0.51,0.01,0.26,0.76,0.76,0.51,0.51,0.01,0.01,0.01,0.51,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.51,0.01,0.01,0.01,0.26,0.01,0.01,0.01\nconfirm assembly,0.26,0.51,0.26,0.26,0.01,0.01,0.76,0.76,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01\nprototype parts,0.01,0.26,0.26,0.26,0.26,0.26,0.51,0.51,0.76,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.51,0.26,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nsecure parts,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.76,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.51,0.01,0.01,0.01\nclean tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.26,0.51,0.01,0.26,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26\nadjust tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76\nclean up debris,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.51,0.01,0.76,0.01,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01\nfinish parts,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.26,0.26,0.01,0.01,0.01,0.76,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nrecycle waste material,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.76,0.01,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01\nstore materials,0.01,0.01,0.01,0.01,0.51,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.26,0.76,0.76,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.01,0.51,0.01\nstore finished pieces,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.76,0.76,0.76,0.51,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.26,0.26,0.01,0.01,0.01,0.01\nstore prototypes,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.76,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.01,0.01,0.01,0.01\nstore tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.01,0.01,0.76,0.51,0.26,0.76,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.01,0.01,0.01,0.26\ntrain workers,0.01,0.01,0.01,0.01,0.51,0.01,0.01,0.26,0.01,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.76,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nmanage workers,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01\nassign workers to projects,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.76,0.26,0.01,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01\nprototype projects,0.51,0.26,0.26,0.01,0.01,0.01,0.26,0.01,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.51,0.26,0.26,0.01,0.01,0.01,0.01,0.01,0.01\nrefine projects,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01\nconfirm project completion,0.01,0.01,0.26,0.01,0.01,0.01,0.51,0.51,0.01,0.26,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.26,0.26,0.51,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01\nreview projects,0.26,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.26,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.26,0.51,0.01,0.01,0.01,0.51,0.26,0.51,0.76,0.76,0.01,0.01,0.01,0.01,0.01,0.01\nstore volatiles,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76,0.51,0.01,0.01,0.01,0.01\nstore fasteners,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.26,0.26,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.51,0.01,0.01\nlocate fasteners,0.01,0.01,0.01,0.01,0.26,0.01,0.26,0.01,0.01,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.51,0.01,0.01\nreplenish fasteners,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.51,0.76,0.51,0.01\nreplenish materials,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.51,0.51,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.51,0.76,0.01\ntest tools,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.76,0.01,0.01,0.01,0.01,0.01,0.01,0.26,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.76\n";
-
 // Bundled 30-item experimental dataset built on Kitchen Staples with a full range
 // of edge weights (0.15-0.95), mixed directionality (one-way, asymmetric two-way,
 // and non-directional symmetric pairs), and selective singular relationship labels.
-const KITCHEN_DIRECTED_NAME = "Kitchen Staples (Directed).csv";
+const KITCHEN_DIRECTED_NAME = "Kitchen Staples.csv";
+const KITCHEN_DIRECTED_SUBTITLE = "used together often";
 const KITCHEN_DIRECTED_CSV = [
   "From,To,Score,Label",
   // Breakfast & coffee cluster
@@ -2855,7 +2851,8 @@ const KITCHEN_DIRECTED_CSV = [
 // 100 films (1980-1999) linked by shared leads, directors, genre, style, setting, and theme.
 // Arrows run from an older film to a newer one it plausibly influenced; films
 // released within 1 year of each other get a non-directional link.
-const MOVIES_8090_NAME = "80s & 90s Movies.csv";
+const MOVIES_8090_NAME = "Favorite Movies.csv";
+const MOVIES_8090_SUBTITLE = "commonalities in type and actors";
 const MOVIES_8090_CSV = [
   "From,To,Score,Label",
   "The Empire Strikes Back (1980),Raiders of the Lost Ark (1981),0.89,Harrison Ford",
@@ -13006,23 +13003,20 @@ class SessionController {
     return true;
   }
 
-  async loadExample(name, text) {
+  async loadExample(name, text, subtitle = '') {
     if (!await this.confirmUnsavedChanges(`load ${displayFileStem(name)}`)) return;
     const doc = createDocumentFromMatrixText(text, name);
+    if (subtitle) doc.title = subtitle;
     this.store.loadDocument(doc, name, { fitFn: this.fitForWarmStart });
     this.onWhisper(this._buildImportSummary(`Loaded ${displayFileStem(name)}`, doc));
   }
 
   handleLoadKitchenDirected() {
-    return this.loadExample(KITCHEN_DIRECTED_NAME, KITCHEN_DIRECTED_CSV);
-  }
-
-  handleLoadSample() {
-    return this.loadExample(SAMPLE_DATASET_NAME, SAMPLE_DATASET_CSV);
+    return this.loadExample(KITCHEN_DIRECTED_NAME, KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_SUBTITLE);
   }
 
   handleLoadMovies() {
-    return this.loadExample(MOVIES_8090_NAME, MOVIES_8090_CSV);
+    return this.loadExample(MOVIES_8090_NAME, MOVIES_8090_CSV, MOVIES_8090_SUBTITLE);
   }
 
   startNewNetwork() {
@@ -13797,7 +13791,6 @@ class ChromeController {
       fileExamples: document.getElementById('file-examples'),
       fileExamplesMenu: document.getElementById('file-examples-menu'),
       fileExKitchenDir: document.getElementById('file-ex-kitchen-dir'),
-      fileExSample: document.getElementById('file-ex-sample'),
       fileExMovies: document.getElementById('file-ex-movies'),
       btnExport: document.getElementById('btn-export'),
       exportMenu: document.getElementById('export-menu'),
@@ -14387,7 +14380,6 @@ class ChromeController {
       setExamplesOpen(e.fileExamplesMenu.classList.contains('hidden'));
     });
     e.fileExKitchenDir?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadKitchenDirected(); });
-    e.fileExSample.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadSample(); });
     e.fileExMovies?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadMovies(); });
 
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());

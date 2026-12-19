@@ -1,5 +1,5 @@
 // Nodal landing-page live spring preview (zero dependencies, local-only).
-// Renders a 17-node slice of the built-in Kitchen Staples (Directed) set
+// Renders a 17-node slice of the built-in Kitchen Staples set
 // using Nodal's cerulean -> indigo -> plum -> tangerine palette and live springs.
 
 (function () {
@@ -69,7 +69,7 @@
     n.vy = 0;
   });
 
-  // Mixed symmetric (dir: 0) and directed (dir: 1 means a -> b) links from Kitchen Staples (Directed)
+  // Mixed symmetric (dir: 0) and directed (dir: 1 means a -> b) links from Kitchen Staples
   const EDGES = [
     // Morning cluster
     { a: 'milk',      b: 'espresso',  w: 0.90, dir: 0 },

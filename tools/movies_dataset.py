@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the bundled "80s & 90s Movies" example (100 films, 1980-1999).
+"""Generate the bundled "Favorite Movies" example (100 films, 1980-1999).
 
 Links come from shared top-billed leads, directors, and tags (genre, style, setting,
 theme). A shared lead alone is a strong link (LEAD_FLOOR), a shared director a solid
@@ -24,7 +24,8 @@ SAMPLE_DATA = ROOT / "src" / "sample-data.js"
 BEGIN = "// BEGIN GENERATED: movies (App/tools/movies_dataset.py)"
 END = "// END GENERATED: movies"
 
-DATASET_NAME = "80s & 90s Movies.csv"
+DATASET_NAME = "Favorite Movies.csv"
+DATASET_SUBTITLE = "commonalities in type and actors"
 
 # Tag similarity weights (rarity-weighted overlap per tag family, summed)
 W_GENRE, W_STYLE, W_SETTING, W_THEME = 0.20, 0.30, 0.25, 0.25
@@ -454,6 +455,7 @@ def to_js_block(rows):
         "// Arrows run from an older film to a newer one it plausibly influenced; films",
         f"// released within {MIN_INFLUENCE_GAP - 1} year of each other get a non-directional link.",
         f'export const MOVIES_8090_NAME = "{DATASET_NAME}";',
+        f'export const MOVIES_8090_SUBTITLE = "{DATASET_SUBTITLE}";',
         "export const MOVIES_8090_CSV = [",
     ]
     for r in rows:
