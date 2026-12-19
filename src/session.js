@@ -26,6 +26,8 @@ import {
   SAMPLE_DATASET_CSV,
   KITCHEN_DIRECTED_NAME,
   KITCHEN_DIRECTED_CSV,
+  MOVIES_8090_NAME,
+  MOVIES_8090_CSV,
 } from './sample-data.js';
 
 const COMPATIBLE_FORMATS_GUIDE = [
@@ -392,6 +394,10 @@ export class SessionController {
 
   handleLoadSample() {
     return this.loadExample(SAMPLE_DATASET_NAME, SAMPLE_DATASET_CSV);
+  }
+
+  handleLoadMovies() {
+    return this.loadExample(MOVIES_8090_NAME, MOVIES_8090_CSV);
   }
 
   startNewNetwork() {

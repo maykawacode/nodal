@@ -1,6 +1,6 @@
 import {
   EDGE_VISUAL_CONFIG, computeRimSegment, getEdgeDisplayScore, getNodeRgb,
-  hexToRgb, isDirectionalEdge, scoreToEdgeWeight,
+  hexToRgb, isDirectionalEdge, scoreToEdgeWeight, edgeWeightZoomBoost,
 } from './visuals.js';
 
 export class EdgePainter {
@@ -145,9 +145,11 @@ export class EdgePainter {
     };
 
     const arrowWidth = (Number(edgeCfg.chevronWidth) || 1.4) / zScale;
+    // Cached styles hold zoom-independent widths; the zoomed-out floor is added per draw.
+    const widthBoost = edgeWeightZoomBoost(view.zoom);
     // At overview scale thousands of background arrows share the same stroke.
     const batch = cull && showDirection && bgEdges.length > 1000 && !edgeCfg.edgeScoreAlpha &&
-      arrowWidth >= edgeCfg.maxEdgeWeight * 0.22 && typeof Path2D !== 'undefined';
+      arrowWidth >= (edgeCfg.maxEdgeWeight + widthBoost) * 0.22 && typeof Path2D !== 'undefined';
     const arrows = batch ? new Path2D() : null;
     let arrowColor;
 
@@ -160,7 +162,9 @@ export class EdgePainter {
       if (cull && ((xA < left && xB < left) || (xA > right && xB > right) ||
           (yA < top && yB < top) || (yA > bottom && yB > bottom))) return;
 
-      const { isDir, weakIsB, stopA, stopB, edgeWeight } = style(e, background);
+      const styled = style(e, background);
+      const { isDir, weakIsB, stopA, stopB } = styled;
+      const edgeWeight = styled.edgeWeight + widthBoost;
 
       const rA = nodeRadii[e.i];
       const rB = nodeRadii[e.j];

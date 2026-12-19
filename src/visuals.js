@@ -79,42 +79,61 @@ export function getNodeRgb(node, view) {
   return node.autoRgb || hexToRgb(node.autoColor || PALETTE.neutralNode);
 }
 
+// Below this zoom the smallest node and thinnest link keep their minimum on-screen size,
+// so large zoomed-out graphs never shrink to dots and hairlines.
+const SIZE_ZOOM_FLOOR = 0.55;
+
 /**
- * Resolve a node's world-space diameter honoring view.minNodeSize and uniform-size zoom floor.
+ * Resolve a node's world-space diameter honoring view.minNodeSize and the zoomed-out size floor.
+ * Uniform size draws every node at the floor; otherwise importance adds size on top of it.
  */
 export function getNodeDiameter(node, view) {
   const minSize = Number.isFinite(view?.minNodeSize)
     ? Math.max(6, Math.min(48, view.minNodeSize))
     : PHYSICS_DEFAULTS.minNodeSize;
-  if (view && view.uniformSize) {
-    const z = view.zoom || 1;
-    return z < 0.55 ? minSize / z : minSize;
-  }
+  const z = view?.zoom || 1;
+  const floor = z < SIZE_ZOOM_FLOOR ? minSize / z : minSize;
+  if (view && view.uniformSize) return floor;
   const maxSize = Number.isFinite(view?.maxNodeSize)
     ? Math.max(minSize, Math.min(240, view.maxNodeSize))
     : Math.max(minSize, PHYSICS_DEFAULTS.maxNodeSize);
   if (Number.isFinite(node.importanceNorm)) {
-    return minSize + node.importanceNorm * (maxSize - minSize);
+    return floor + node.importanceNorm * (maxSize - minSize);
   }
-  return Math.max(minSize, node.autoDiameter || minSize);
+  return floor + Math.max(0, (node.autoDiameter || minSize) - minSize);
+}
+
+function minEdgeWeight() {
+  return Number.isFinite(EDGE_VISUAL_CONFIG.minEdgeWeight)
+    ? EDGE_VISUAL_CONFIG.minEdgeWeight
+    : PHYSICS_DEFAULTS.minEdgeWeight;
+}
+
+/**
+ * Extra world-space width added to every link when zoomed out, so the thinnest link
+ * stays minEdgeWeight px on screen (matches the node-size floor). 0 at normal zoom.
+ */
+export function edgeWeightZoomBoost(zoom) {
+  const z = zoom || 1;
+  const minW = minEdgeWeight();
+  return z < SIZE_ZOOM_FLOOR ? minW / z - minW : 0;
 }
 
 /**
  * Map a normalized relationship score in [0, 1] to stroke width using
  * tunable min/max bounds and non-linear curve exponent (1.0 = linear, >1 = emphasizes strong links).
+ * Pass zoom to include the zoomed-out floor (edgeWeightZoomBoost).
  */
-export function scoreToEdgeWeight(score) {
+export function scoreToEdgeWeight(score, zoom = 1) {
   const s = Math.max(0, Math.min(1, Number(score) || 0));
-  const minW = Number.isFinite(EDGE_VISUAL_CONFIG.minEdgeWeight)
-    ? EDGE_VISUAL_CONFIG.minEdgeWeight
-    : PHYSICS_DEFAULTS.minEdgeWeight;
+  const minW = minEdgeWeight();
   const maxW = Number.isFinite(EDGE_VISUAL_CONFIG.maxEdgeWeight)
     ? EDGE_VISUAL_CONFIG.maxEdgeWeight
     : PHYSICS_DEFAULTS.maxEdgeWeight;
   const gamma = Number.isFinite(EDGE_VISUAL_CONFIG.edgeWeightCurve)
     ? Math.max(0.25, EDGE_VISUAL_CONFIG.edgeWeightCurve)
     : 1.0;
-  return minW + Math.pow(s, gamma) * (maxW - minW);
+  return minW + Math.pow(s, gamma) * (maxW - minW) + edgeWeightZoomBoost(zoom);
 }
 
 export const NODE_LABEL_FONT_FAMILY =

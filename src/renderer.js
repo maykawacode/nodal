@@ -306,7 +306,7 @@ export class CanvasRenderer {
       const sBx = rim.rimBx * zoom + offX;
       const sBy = rim.rimBy * zoom + offY;
 
-      const hitTol = Math.max(9, scoreToEdgeWeight(dispScore) * zoom * 0.5 + 5);
+      const hitTol = Math.max(9, scoreToEdgeWeight(dispScore, zoom) * zoom * 0.5 + 5);
       const dSq = pointToSegmentDistSq(sx, sy, sAx, sAy, sBx, sBy);
       if (dSq > hitTol * hitTol) continue;
 

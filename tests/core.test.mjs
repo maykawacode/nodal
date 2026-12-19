@@ -11,6 +11,8 @@ import {
   sampleColorRamp,
   lerpHex,
   getNodeDiameter,
+  scoreToEdgeWeight,
+  edgeWeightZoomBoost,
   getNodeHex,
   truncateEdgeLabel,
   resolveEdgeDisplayLabel,
@@ -81,6 +83,8 @@ import {
   SAMPLE_DATASET_NAME,
   KITCHEN_DIRECTED_CSV,
   KITCHEN_DIRECTED_NAME,
+  MOVIES_8090_CSV,
+  MOVIES_8090_NAME,
 } from '../src/sample-data.js';
 import {
   STARTER_DATASET_CSV,
@@ -245,6 +249,16 @@ test('normalizeViewState enforces invariants and visuals.js keeps Canvas and SVG
   doc.view.zoom = 1.0;
   assert.equal(getNodeDiameter({ importanceNorm: 1 }, doc.view), 180);
   assert.equal(getNodeDiameter({ importanceNorm: 0 }, doc.view), 24);
+  // Zoomed out, normal sizing keeps the uniform on-screen floor and adds importance on top
+  doc.view.zoom = 0.25;
+  assert.equal(getNodeDiameter({ importanceNorm: 0 }, doc.view), 24 / 0.25);
+  assert.equal(getNodeDiameter({ importanceNorm: 1 }, doc.view), 24 / 0.25 + (180 - 24));
+  doc.view.zoom = 1.0;
+  // Link widths get the same zoomed-out floor: the thinnest link stays minEdgeWeight px on screen
+  const thin = scoreToEdgeWeight(0);
+  assert.equal(scoreToEdgeWeight(0, 1), thin);
+  assert.equal(scoreToEdgeWeight(0, 0.25) * 0.25, thin);
+  assert.equal(scoreToEdgeWeight(1, 0.25) - scoreToEdgeWeight(1), edgeWeightZoomBoost(0.25));
   doc.view.minNodeSize = 200;
   doc.view.maxNodeSize = 20;
   normalizeViewState(doc);
@@ -2674,4 +2688,51 @@ test('generic matrix corner words are ignored as subtitles while custom subtitle
   assert.equal(store.redo(), true);
   assert.equal(store.doc.title, 'Flavor pairings');
   assert.equal(store.dirty, true);
+});
+
+test('80s & 90s Movies example: 100 films, strong shared-lead links, older-to-newer influence arrows, contemporaries non-directional, searchable leads', () => {
+  const doc = createDocumentFromMatrixText(MOVIES_8090_CSV, MOVIES_8090_NAME);
+  assert.equal(doc.nodes.length, 100);
+  assert.equal(doc.hasDirectionalEdges, true);
+  const idx = label => doc.nodes.findIndex(n => n.label === label);
+  const yearOf = i => Number(/\((\d{4})\)$/.exec(doc.nodes[i].label)[1]);
+  assert.ok(doc.nodes.every((_, i) => yearOf(i) >= 1980 && yearOf(i) <= 1999));
+
+  // Scores stay in 0.2-0.95, and a shared lead alone links at 0.6 or stronger
+  for (const e of doc.activeEdges) {
+    for (const s of [e.ab, e.ba]) assert.ok(s === 0 || (s >= 0.2 && s <= 0.95), `score ${s} outside 0.2-0.95`);
+  }
+  const fordFilms = doc.nodes.map((n, i) => i).filter(i => /^(Raiders|Blade Runner|The Fugitive|Air Force One)/.test(doc.nodes[i].label));
+  assert.equal(fordFilms.length, 4);
+  for (const a of fordFilms) {
+    for (const b of fordFilms) {
+      if (a < b) assert.ok(Math.max(getDirectedEdgeScore(doc, a, b), getDirectedEdgeScore(doc, b, a)) >= 0.6, 'shared lead links at >= 0.6');
+    }
+  }
+
+  // Every film links to at least two others
+  const degree = new Array(100).fill(0);
+  for (const e of doc.activeEdges) { degree[e.i]++; degree[e.j]++; }
+  assert.ok(degree.every(d => d >= 2), 'no film is isolated or left with a single link');
+
+  // Direction follows release order: 2+ years apart points older -> newer; closer releases stay non-directional
+  for (const e of doc.activeEdges) {
+    const gap = Math.abs(yearOf(e.i) - yearOf(e.j));
+    const older = yearOf(e.i) <= yearOf(e.j) ? e.i : e.j;
+    const newer = older === e.i ? e.j : e.i;
+    if (gap >= 2) {
+      assert.ok(getDirectedEdgeScore(doc, older, newer) > 0, `${doc.nodes[older].label} influences ${doc.nodes[newer].label}`);
+      assert.equal(getDirectedEdgeScore(doc, newer, older), 0);
+    } else {
+      assert.equal(isDirectionalEdge(e), false, `${doc.nodes[e.i].label} and ${doc.nodes[e.j].label} are contemporaries`);
+    }
+  }
+
+  // Quoted multi-actor labels survive CSV parsing, and lead names are searchable link labels
+  const empire = idx('The Empire Strikes Back (1980)');
+  const jedi = idx('Return of the Jedi (1983)');
+  assert.equal(getDirectedEdgeLabel(doc, empire, jedi), 'Mark Hamill, Harrison Ford');
+  const mask = computeVisibleMask(doc, 'harrison ford');
+  assert.equal(mask[idx('Blade Runner (1982)')], 1);
+  assert.equal(mask[idx('Toy Story (1995)')], 0);
 });

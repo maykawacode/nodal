@@ -96,6 +96,7 @@ export class ChromeController {
       fileExamplesMenu: document.getElementById('file-examples-menu'),
       fileExKitchenDir: document.getElementById('file-ex-kitchen-dir'),
       fileExSample: document.getElementById('file-ex-sample'),
+      fileExMovies: document.getElementById('file-ex-movies'),
       btnExport: document.getElementById('btn-export'),
       exportMenu: document.getElementById('export-menu'),
       expXlsx: document.getElementById('exp-xlsx'),
@@ -685,6 +686,7 @@ export class ChromeController {
     });
     e.fileExKitchenDir?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadKitchenDirected(); });
     e.fileExSample.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadSample(); });
+    e.fileExMovies?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadMovies(); });
 
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
     e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadKitchenDirected());
