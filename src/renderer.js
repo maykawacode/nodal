@@ -16,6 +16,7 @@ import {
   truncateLabel,
   getEdgeDisplayScore,
   LABEL_CHAR_WIDTH_EM,
+  LABEL_HALO_WIDTH_PX,
 } from './visuals.js';
 import { LabelBoxes, layoutNodeLabels, linkLabelSpanChars, placeCenteredLabel } from './label-layout.js';
 
@@ -34,11 +35,11 @@ function labelHaloStyle(rgb, fullAlpha, textStrength) {
   return alpha > 0 ? `rgba(${rgb},${alpha.toFixed(3)})` : '';
 }
 
-/** Stroke a label's halo `widthPx` wide; the caller fills the text over it afterwards. Shared by node and link labels. */
-function strokeLabelHalo(ctx, style, widthPx, text, x, y) {
+/** Stroke a label's halo; the caller fills the text over it afterwards. Shared by node and link labels. */
+function strokeLabelHalo(ctx, style, text, x, y) {
   if (!style) return;
   ctx.strokeStyle = style;
-  ctx.lineWidth = widthPx;
+  ctx.lineWidth = LABEL_HALO_WIDTH_PX;
   ctx.lineJoin = 'round';
   ctx.miterLimit = 2;
   ctx.strokeText(text, x, y);
@@ -708,10 +709,9 @@ export class CanvasRenderer {
       };
 
       // Pass 0 strokes every halo, pass 1 fills every label, so no halo ever covers a neighbor's text.
-      // A theme with the node halo off (alpha 0) skips pass 0 entirely.
       ctx.save();
       ctx.scale(1 / labelZoom, 1 / labelZoom);
-      for (let pass = theme.nodeLabelHaloAlpha > 0 ? 0 : 1; pass < 2; pass++) {
+      for (let pass = 0; pass < 2; pass++) {
         let activeAlpha = -1;
         let haloStyle = '';
         for (let k = 0; k < count; k++) {
@@ -733,7 +733,7 @@ export class CanvasRenderer {
               haloStyle = labelHaloStyle(theme.labelHaloRgb, theme.nodeLabelHaloAlpha, alpha);
               activeAlpha = alpha;
             }
-            strokeLabelHalo(ctx, haloStyle, theme.labelHaloWidthPx, text, x, y);
+            strokeLabelHalo(ctx, haloStyle, text, x, y);
           } else {
             if (alpha !== activeAlpha) {
               ctx.fillStyle = alpha === 1 ? theme.labelFill : `rgba(${theme.labelRgb},${alpha})`;
@@ -856,7 +856,7 @@ export class CanvasRenderer {
           } else if (backdrop === 'halo') {
             // Full-strength halo at the resting text alpha, fading with the text below it
             const haloStyle = labelHaloStyle(theme.labelHaloRgb, theme.linkLabelHaloAlpha, textAlpha / LINK_LABEL_ALPHA_REST);
-            strokeLabelHalo(ctx, haloStyle, theme.labelHaloWidthPx, text, 0, 0);
+            strokeLabelHalo(ctx, haloStyle, text, 0, 0);
           }
 
           ctx.fillStyle = `rgba(${theme.labelRgb},${textAlpha.toFixed(3)})`;

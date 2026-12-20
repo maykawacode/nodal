@@ -41,7 +41,10 @@ export const PALETTE = {
     [0.82, '#312D38'], // soft horizon mauve-slate
     [1.0, '#463735'],  // mellow warm horizon glow
   ],
+  // Dot color with colors off. Twilight's is darker, at the colored dots' brightness, so a pinned dot's
+  // white ring stands out; light's black ring already does.
   neutralNode: '#DCDCDC',
+  neutralNodeTwilight: '#AAAAAA',
 };
 
 // Multi-stop node importance color ramp (peripheral -> strongest hub):

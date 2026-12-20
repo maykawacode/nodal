@@ -59,12 +59,13 @@ export function sampleColorRamp(ramp, t) {
 }
 
 const NEUTRAL_NODE_RGB = hexToRgb(PALETTE.neutralNode);
+const NEUTRAL_NODE_RGB_TWILIGHT = hexToRgb(PALETTE.neutralNodeTwilight);
 
 /**
  * Resolve a node's display hex color honoring view.showColors and customColor.
  */
 export function getNodeHex(node, view) {
-  if (view && view.showColors === false) return PALETTE.neutralNode;
+  if (view && view.showColors === false) return view.twilight ? PALETTE.neutralNodeTwilight : PALETTE.neutralNode;
   return node.customColor || node.autoColor || PALETTE.neutralNode;
 }
 
@@ -72,7 +73,7 @@ export function getNodeHex(node, view) {
  * Resolve a node's cached { r, g, b } color without per-frame hex parsing.
  */
 export function getNodeRgb(node, view) {
-  if (view && view.showColors === false) return NEUTRAL_NODE_RGB;
+  if (view && view.showColors === false) return view.twilight ? NEUTRAL_NODE_RGB_TWILIGHT : NEUTRAL_NODE_RGB;
   if (node.customColor) {
     return node.customRgb || hexToRgb(node.customColor);
   }
@@ -367,6 +368,9 @@ export const LABEL_MIN_CHARS = 6;
 // label estimate (node and link fit, collision boxes, pill backdrops) so layout and drawing agree.
 export const LABEL_CHAR_WIDTH_EM = 0.62;
 
+// Label halo stroke width in screen px, both modes (centered on the glyph edge, so 1.8px shows outside each stroke).
+export const LABEL_HALO_WIDTH_PX = 3.6;
+
 /**
  * Compress a node or link label cleanly with either end ellipsis
  * ("supplies raw…") or macOS-style middle ellipsis ("supplies r…al to").
@@ -460,9 +464,8 @@ const LIGHT_THEME_VISUALS = {
   labelRgb: '20,20,20',
 
   // Label halo: a canvas-colored outline drawn behind label text so links and dots never run through it.
-  // Alphas are at full text strength and fade with the text; 0 turns that halo off.
+  // Alphas are at full text strength and fade with the text.
   labelHaloRgb: '255,255,255',
-  labelHaloWidthPx: 3.6,           // screen px, centered on the glyph edge (1.8px shows outside each stroke)
   nodeLabelHaloAlpha: 0.50,        // lighter than links: separates crossing lines without washing out the dot
   linkLabelHaloAlpha: 0.74,
 
@@ -473,14 +476,14 @@ const LIGHT_THEME_VISUALS = {
 
 const TWILIGHT_THEME_VISUALS = {
   // Nodes (2 explicit fill alphas: normal/focused vs. muted background during focus)
-  nodeAlpha: 0.95,
-  nodeMutedAlpha: 0.50,
+  nodeAlpha: 0.90,
+  nodeMutedAlpha: 0.40,
 
-  // Node borders
+  // Node borders (default is canvas-colored like light's white, so it separates dots and vanishes on the canvas)
   borderWidth: 1.5,
-  defaultBorderHex: '#C0C0C0',
-  defaultBorderRgb: '192,192,192',
-  defaultBorderAlpha: 0.65,
+  defaultBorderHex: '#1E2330',
+  defaultBorderRgb: '30,35,48',
+  defaultBorderAlpha: 0.80,
   selectedBorderHex: '#FFFFFF',
   selectedBorderRgb: '255,255,255',
   selectedBorderAlpha: 1.00,
@@ -489,12 +492,12 @@ const TWILIGHT_THEME_VISUALS = {
   labelFill: '#F4F1EA',
   labelRgb: '244,241,234',
 
-  // Label halo: a canvas-colored outline drawn behind label text so links and dots never run through it.
-  // Alphas are at full text strength and fade with the text; 0 turns that halo off.
+  // Label halo: a dark outline drawn behind label text so links and dots never run through it.
+  // One fixed color (not the canvas gradient) keeps text readable over dots near the warm bottom.
+  // Alphas are at full text strength and fade with the text.
   labelHaloRgb: '26,30,42',
-  labelHaloWidthPx: 4.6,           // screen px, centered on the glyph edge (2.3px shows outside each stroke)
-  nodeLabelHaloAlpha: 0,           // off for now; twilight node-label legibility is a separate pass
-  linkLabelHaloAlpha: 0.70,
+  nodeLabelHaloAlpha: 0.55,        // above light's: the least that keeps cream text at 4.5:1 over every dot
+  linkLabelHaloAlpha: 0.74,
 
   // Link-label pill backdrop (EDGE_VISUAL_CONFIG.edgeLabelBackdrop === 'pill')
   labelPillFill: 'rgba(24,28,39,0.86)',
