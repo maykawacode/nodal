@@ -1206,6 +1206,15 @@ test('how-to site page keeps the local CSP, relative links and app wording', () 
     assert.ok(fs.existsSync(path.join(APP_ROOT, 'site', src)), `image exists: ${src}`);
     assert.match(tag, /alt="[^"]+"/, `alt text: ${src}`);
   }
+  // The guide opens in its own tab, so it can sit beside the app: every site link to it says so
+  const siteDir = path.join(APP_ROOT, 'site');
+  const guideLinks = fs.readdirSync(siteDir).filter(f => f.endsWith('.html'))
+    .flatMap(f => [...fs.readFileSync(path.join(siteDir, f), 'utf8').matchAll(/<a\b[^>]*href="how-to\.html[^"]*"[^>]*>/g)].map(m => [f, m[0]]));
+  assert.ok(guideLinks.length > 0, 'the landing page links to the guide');
+  for (const [file, tag] of guideLinks) {
+    assert.match(tag, /target="_blank"/, `${file}: guide link opens a new tab`);
+    assert.match(tag, /rel="noopener"/, `${file}: guide link uses rel="noopener"`);
+  }
 });
 
 test('landing demo builds its Kitchen Staples slice: every row names a real item', () => {

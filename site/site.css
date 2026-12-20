@@ -365,8 +365,10 @@ h1 {
 }
 
 .guide-intro {
-  padding: 44px 0 36px;
-  border-bottom: 1px solid var(--border);
+  padding: 44px 0 0;
+}
+.guide-intro h1 {
+  margin-bottom: 0;
 }
 .guide-intro .sub {
   max-width: 34em;
