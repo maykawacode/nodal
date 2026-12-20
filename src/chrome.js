@@ -148,6 +148,9 @@ export class ChromeController {
       btnWelcomeExMovies: document.getElementById('btn-welcome-ex-movies'),
       welcomeVersion: document.getElementById('welcome-version'),
       welcomeSite: document.getElementById('welcome-site'),
+      welcomeGuide: document.getElementById('welcome-guide'),
+      fileGuide: document.getElementById('file-guide'),
+      scGuide: document.getElementById('sc-guide'),
       btnWelcomeNew: document.getElementById('btn-welcome-new'),
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
       dropOverlay: document.getElementById('drop-overlay'),
@@ -160,6 +163,7 @@ export class ChromeController {
     if (this.els.aboutVersion) this.els.aboutVersion.textContent = versionText;
     this.els.welcomeVersion.textContent = versionText;
     this.els.welcomeSite.href = APP_CONFIG.siteUrl;
+    if (this.els.welcomeGuide) this.els.welcomeGuide.href = APP_CONFIG.guideUrl;
     this._filterRows = new Map();
     this._filterByShortcut = new Map();
     this._viewToggles = [
@@ -533,6 +537,11 @@ export class ChromeController {
     }
   }
 
+  // The Getting started guide opens in its own tab so the open network is never navigated away from.
+  _openGuide() {
+    window.open(APP_CONFIG.guideUrl, '_blank', 'noopener');
+  }
+
   // --- Dropdown Menus & Popups ---
   _closeMenus() {
     this.els.fileMenu.classList.add('hidden');
@@ -686,6 +695,7 @@ export class ChromeController {
     e.fileOpen.addEventListener('click', () => { this._closeMenus(); this.session.handleOpenFile(); });
     e.fileSave.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: false }); });
     e.fileSaveAs.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: true }); });
+    e.fileGuide?.addEventListener('click', () => { this._closeMenus(); this._openGuide(); });
 
     const setExamplesOpen = open => {
       e.fileExamplesMenu.classList.toggle('hidden', !open);
@@ -781,6 +791,7 @@ export class ChromeController {
 
     // Bottom bar & Shortcuts File/Workspace controls
     e.scOpen?.addEventListener('click', () => this.session.handleOpenFile());
+    e.scGuide?.addEventListener('click', () => this._openGuide());
     e.scSave?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
     e.scSaveAs?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: true }));
     e.scPrint?.addEventListener('click', () => this._printDocument());

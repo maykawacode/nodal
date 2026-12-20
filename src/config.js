@@ -5,6 +5,8 @@ export const APP_CONFIG = {
   version: '0.3.0',
   // Public site (landing page), linked from the Welcome card
   siteUrl: 'https://maykawacode.github.io/nodal/',
+  // The Getting started guide (site/how-to.html); opened in a new tab so the open network stays put
+  guideUrl: 'https://maykawacode.github.io/nodal/how-to.html',
   // Single-segment extension (UTF-8 JSON inside, matching Chora's .chora pattern)
   // so showSaveFilePicker natively enforces .nodal when users type a new filename.
   // Open still accepts legacy .nodal.json and .json files seamlessly.

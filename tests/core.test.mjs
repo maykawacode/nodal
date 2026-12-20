@@ -3428,3 +3428,18 @@ test('Favorite Movies example: 100 films, strong shared-lead links, older-to-new
   assert.equal(mask[idx('Blade Runner (1982)')], 1);
   assert.equal(mask[idx('Toy Story (1995)')], 0);
 });
+
+test('the app opens the Getting started guide in a new tab from the welcome screen, File menu and help panel', () => {
+  // The guide is a page on the site, next to it: one URL, absolute so it also works from a downloaded nodal.html
+  assert.equal(APP_CONFIG.guideUrl, new URL('how-to.html', APP_CONFIG.siteUrl).href);
+  assert.ok(fs.existsSync(path.join(APP_ROOT, 'site', 'how-to.html')), 'site/how-to.html exists');
+  const html = readSrc('template.html');
+  assert.match(html, /<a id="welcome-guide"[^>]*target="_blank"[^>]*rel="noopener"/);
+  assert.match(html, /<button id="file-guide" role="menuitem"/);
+  assert.match(html, /<button id="sc-guide" class="help-action"/);
+  const chrome = readSrc('chrome.js');
+  assert.match(chrome, /welcomeGuide\.href = APP_CONFIG\.guideUrl/);
+  assert.match(chrome, /window\.open\(APP_CONFIG\.guideUrl, '_blank', 'noopener'\)/);
+  assert.match(chrome, /fileGuide\?\.addEventListener\('click', \(\) => \{ this\._closeMenus\(\); this\._openGuide\(\); \}\)/);
+  assert.match(chrome, /scGuide\?\.addEventListener\('click', \(\) => this\._openGuide\(\)\)/);
+});

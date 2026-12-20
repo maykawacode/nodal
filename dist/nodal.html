@@ -1708,6 +1708,8 @@ body.is-resizing-drawer * {
               <button id="file-ex-movies" role="menuitem"><span>Favorite Movies</span><span class="menu-key">100</span></button>
             </div>
           </div>
+          <div class="menu-sep" role="separator"></div>
+          <button id="file-guide" role="menuitem" title="Opens in a new tab"><span>Getting started guide</span><span class="menu-key">↗</span></button>
         </div>
       </div>
       <div class="dropdown">
@@ -1776,6 +1778,7 @@ body.is-resizing-drawer * {
             <button id="sc-save" class="help-action" type="button" disabled><kbd data-mod-key="S">Cmd+S</kbd><span>Save</span></button>
             <button id="sc-save-as" class="help-action" type="button" disabled><kbd data-mod-key="Shift+S">Cmd+⇧+S</kbd><span>Save As</span></button>
             <button id="sc-print" class="help-action" type="button" disabled><kbd data-mod-key="P">Cmd+P</kbd><span>Print / PDF</span></button>
+            <button id="sc-guide" class="help-action" type="button" title="Opens in a new tab"><kbd>↗</kbd><span>Getting started guide</span></button>
           </div>
         </div>
 
@@ -1898,6 +1901,7 @@ body.is-resizing-drawer * {
       <p class="welcome-drop">Drop or paste a table from Excel, CSV or TSV, or a .nodal file.</p>
       <div class="welcome-hint about-footer">
         <p>Runs locally in your browser. Files stay on your computer.</p>
+        <p class="welcome-site"><a id="welcome-guide" class="btn-link" target="_blank" rel="noopener">Getting started guide</a></p>
         <p class="welcome-site"><a id="welcome-site" class="btn-link" target="_blank" rel="noopener">Visit the Nodal website</a></p>
         <p class="about-copyright">Copyright 2026 Matt Mayfield, MIT License</p>
       </div>
@@ -2040,6 +2044,8 @@ const APP_CONFIG = {
   version: '0.3.0',
   // Public site (landing page), linked from the Welcome card
   siteUrl: 'https://maykawacode.github.io/nodal/',
+  // The Getting started guide (site/how-to.html); opened in a new tab so the open network stays put
+  guideUrl: 'https://maykawacode.github.io/nodal/how-to.html',
   // Single-segment extension (UTF-8 JSON inside, matching Chora's .chora pattern)
   // so showSaveFilePicker natively enforces .nodal when users type a new filename.
   // Open still accepts legacy .nodal.json and .json files seamlessly.
@@ -14228,6 +14234,9 @@ class ChromeController {
       btnWelcomeExMovies: document.getElementById('btn-welcome-ex-movies'),
       welcomeVersion: document.getElementById('welcome-version'),
       welcomeSite: document.getElementById('welcome-site'),
+      welcomeGuide: document.getElementById('welcome-guide'),
+      fileGuide: document.getElementById('file-guide'),
+      scGuide: document.getElementById('sc-guide'),
       btnWelcomeNew: document.getElementById('btn-welcome-new'),
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
       dropOverlay: document.getElementById('drop-overlay'),
@@ -14240,6 +14249,7 @@ class ChromeController {
     if (this.els.aboutVersion) this.els.aboutVersion.textContent = versionText;
     this.els.welcomeVersion.textContent = versionText;
     this.els.welcomeSite.href = APP_CONFIG.siteUrl;
+    if (this.els.welcomeGuide) this.els.welcomeGuide.href = APP_CONFIG.guideUrl;
     this._filterRows = new Map();
     this._filterByShortcut = new Map();
     this._viewToggles = [
@@ -14613,6 +14623,11 @@ class ChromeController {
     }
   }
 
+  // The Getting started guide opens in its own tab so the open network is never navigated away from.
+  _openGuide() {
+    window.open(APP_CONFIG.guideUrl, '_blank', 'noopener');
+  }
+
   // --- Dropdown Menus & Popups ---
   _closeMenus() {
     this.els.fileMenu.classList.add('hidden');
@@ -14766,6 +14781,7 @@ class ChromeController {
     e.fileOpen.addEventListener('click', () => { this._closeMenus(); this.session.handleOpenFile(); });
     e.fileSave.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: false }); });
     e.fileSaveAs.addEventListener('click', () => { this._closeMenus(); this.session.handleSave({ forceSaveAs: true }); });
+    e.fileGuide?.addEventListener('click', () => { this._closeMenus(); this._openGuide(); });
 
     const setExamplesOpen = open => {
       e.fileExamplesMenu.classList.toggle('hidden', !open);
@@ -14861,6 +14877,7 @@ class ChromeController {
 
     // Bottom bar & Shortcuts File/Workspace controls
     e.scOpen?.addEventListener('click', () => this.session.handleOpenFile());
+    e.scGuide?.addEventListener('click', () => this._openGuide());
     e.scSave?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: false }));
     e.scSaveAs?.addEventListener('click', () => this.session.handleSave({ forceSaveAs: true }));
     e.scPrint?.addEventListener('click', () => this._printDocument());
