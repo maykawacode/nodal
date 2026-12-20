@@ -119,6 +119,7 @@ function bootApp() {
       // Fall back to Welcome screen
     }
   }
+  if (!store.doc) chrome.focusWelcome();
 }
 
 bootApp();

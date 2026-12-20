@@ -144,7 +144,10 @@ export class ChromeController {
       whisperDismiss: document.getElementById('whisper-dismiss'),
       welcomeOverlay: document.getElementById('welcome-overlay'),
       welcomeTitle: document.getElementById('welcome-title'),
-      btnLoadStarter: document.getElementById('btn-load-starter'),
+      btnWelcomeExKitchen: document.getElementById('btn-welcome-ex-kitchen'),
+      btnWelcomeExMovies: document.getElementById('btn-welcome-ex-movies'),
+      welcomeVersion: document.getElementById('welcome-version'),
+      welcomeSite: document.getElementById('welcome-site'),
       btnWelcomeNew: document.getElementById('btn-welcome-new'),
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
       dropOverlay: document.getElementById('drop-overlay'),
@@ -153,7 +156,10 @@ export class ChromeController {
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
     if (this.els.aboutTitle) this.els.aboutTitle.textContent = APP_CONFIG.name;
-    if (this.els.aboutVersion) this.els.aboutVersion.textContent = `Version ${APP_CONFIG.version}`;
+    const versionText = `Version ${APP_CONFIG.version}`;
+    if (this.els.aboutVersion) this.els.aboutVersion.textContent = versionText;
+    this.els.welcomeVersion.textContent = versionText;
+    this.els.welcomeSite.href = APP_CONFIG.siteUrl;
     this._filterRows = new Map();
     this._filterByShortcut = new Map();
     this._viewToggles = [
@@ -312,6 +318,9 @@ export class ChromeController {
   _setDocumentActionsEnabled(enabled) {
     const e = this.els;
     const off = !enabled;
+    // The sidebar stays shut on the Welcome screen; the bottom bar and help still toggle there.
+    e.btnInspector.disabled = off;
+    if (e.chkSidebar) e.chkSidebar.disabled = off;
     e.btnTable.disabled = off;
     e.btnExport.disabled = off;
     e.fileSave.disabled = off;
@@ -359,12 +368,17 @@ export class ChromeController {
     if (e.btnBarResetLayout) e.btnBarResetLayout.disabled = !hasDoc;
   }
 
+  /** Focus the Welcome screen's main action, so Enter starts a new network. */
+  focusWelcome() {
+    this.els.btnWelcomeNew.focus({ preventScroll: true });
+  }
+
   _updateTopInfoText() {
     const doc = this.store.doc;
     const e = this.els;
     if (!doc) {
       e.infoFilename.classList.add('hidden');
-      e.infoText.textContent = 'No study open — start a new map or open a file';
+      e.infoText.textContent = 'Nothing open — start a new network or open a file';
       e.infoText.classList.remove('is-editable', 'is-placeholder');
       e.infoText.removeAttribute('title');
       document.title = APP_CONFIG.name;
@@ -687,7 +701,8 @@ export class ChromeController {
     e.fileExMovies?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadMovies(); });
 
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
-    e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadKitchenDirected());
+    e.btnWelcomeExKitchen.addEventListener('click', () => this.session.handleLoadKitchenDirected());
+    e.btnWelcomeExMovies.addEventListener('click', () => this.session.handleLoadMovies());
     e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
 
     e.btnExport.addEventListener('click', ev => {

@@ -16,7 +16,7 @@
       <button id="btn-about" class="app-brand" type="button" title="About Nodal">NODAL</button>
       <span class="sep"></span>
       <span id="info-filename" class="info-filename hidden"></span>
-      <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
+      <span id="info-text" class="info-text">Nothing open — start a new network or open a file</span>
       <span id="dirty-dot" class="dirty-flag hidden" title="Unsaved changes">unsaved</span>
     </div>
 
@@ -93,7 +93,7 @@
         </div>
         <div class="help-beat">
           <strong>4. Edit directly on the graph</strong>
-          <span>Right-click any node to rename or color it, or right-click any link to set its label and direction (→ — ←).</span>
+          <span>Right-click any item to rename or color it, or right-click any link to set its label and direction (→ — ←).</span>
         </div>
       </div>
 
@@ -118,9 +118,9 @@
         </div>
 
         <div class="help-col">
-          <div class="help-section-title">Nodes</div>
+          <div class="help-section-title">Items</div>
           <div class="help-col-list">
-            <label class="help-toggle"><input id="chk-nodes-help" type="checkbox" checked /><kbd>N</kbd><span>Show nodes</span></label>
+            <label class="help-toggle"><input id="chk-nodes-help" type="checkbox" checked /><kbd>N</kbd><span>Show items</span></label>
             <label class="help-toggle"><input id="chk-labels-help" type="checkbox" checked /><kbd>L</kbd><span>Show labels</span></label>
             <label class="help-toggle"><input id="chk-colors" type="checkbox" checked /><kbd>C</kbd><span>Show colors</span></label>
             <label class="help-toggle"><input id="chk-uniform-size" type="checkbox" /><kbd>M</kbd><span>Uniform size</span></label>
@@ -175,7 +175,7 @@
           <button id="btn-bar-unpin-all" class="btn btn-pin-toggle" type="button" disabled title="Pin all items (U)">Pin all</button>
         </div>
         <span class="sep"></span>
-        <label class="check-toggle" title="Show or hide item circles (N)"><input id="chk-nodes" type="checkbox" checked /> Show Nodes</label>
+        <label class="check-toggle" title="Show or hide item circles (N)"><input id="chk-nodes" type="checkbox" checked /> Show Items</label>
         <span class="sep"></span>
         <label class="check-toggle" title="Show or hide relationship links (E)"><input id="chk-edges" type="checkbox" checked /> Show Links</label>
       </div>
@@ -209,18 +209,27 @@
   </div>
 
   <!-- Opening Window -->
-  <div id="welcome-overlay" class="welcome-overlay">
+  <!-- Opening card. It repeats the About sentences except "Start from scratch…" (a test keeps them in step) and adds the ways to start. -->
+  <div id="welcome-overlay" class="welcome-overlay" role="dialog" aria-labelledby="welcome-title" aria-describedby="welcome-copy">
     <div class="surface-card welcome-card">
       <h1 id="welcome-title">Nodal</h1>
-      <p class="welcome-copy">Explore how items relate. Score directional or symmetric links from 0 to 1, or open a table.</p>
+      <p id="welcome-version" class="about-version"></p>
+      <p id="welcome-copy" class="welcome-copy about-copy about-copy-last">A tool to create interactive force-directed graphs,<br> from simple tables to live networks.</p>
       <div class="welcome-actions">
-        <button id="btn-welcome-new" class="btn btn-primary" type="button">New Blank Map</button>
-        <button id="btn-welcome-open" class="btn" type="button">Open File…</button>
+        <button id="btn-welcome-new" class="btn btn-primary" type="button">Create new network</button>
+        <button id="btn-welcome-open" class="btn" type="button">Open file…</button>
       </div>
       <div class="welcome-links">
-        <button id="btn-load-starter" class="btn-link" type="button">Try Kitchen Staples (30)</button>
+        <span class="welcome-links-label">Examples:</span>
+        <button id="btn-welcome-ex-kitchen" class="btn-link" type="button">Kitchen Staples (30)</button>
+        <button id="btn-welcome-ex-movies" class="btn-link" type="button">Favorite Movies (100)</button>
       </div>
-      <p class="welcome-hint">Drop .nodal, .xlsx, .csv, or .tsv · Paste from spreadsheet<br />Runs 100% locally — your data stays on your device</p>
+      <p class="welcome-drop">Drop or paste a table from Excel, CSV or TSV, or a .nodal file.</p>
+      <div class="welcome-hint about-footer">
+        <p>Runs locally in your browser. Files stay on your computer.</p>
+        <p class="welcome-site"><a id="welcome-site" class="btn-link" target="_blank" rel="noopener">Visit the Nodal website</a></p>
+        <p class="about-copyright">Copyright 2026 Matt Mayfield, MIT License</p>
+      </div>
     </div>
   </div>
 

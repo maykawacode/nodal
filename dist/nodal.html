@@ -1272,7 +1272,7 @@ body.is-resizing-drawer * {
 
 .welcome-overlay {
   position: fixed;
-  inset: 36px 0 38px 0;
+  inset: 36px 0 38px 0; /* fixed: the sidebar, bottom bar and help bar open over the card without moving it */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1283,6 +1283,40 @@ body.is-resizing-drawer * {
   max-width: calc(100vw - 32px);
   padding: 20px 22px;
   text-align: center;
+}
+/* The opening card is wider and roomier than About: same sentences, plus the ways to start */
+.welcome-overlay .welcome-card {
+  width: 520px;
+  max-height: calc(100% - 24px); /* short windows scroll the card instead of clipping it */
+  overflow-y: auto;
+  padding: 36px 44px 30px;
+}
+.welcome-overlay .about-copy {
+  max-width: 380px;
+}
+/* One size for everything on the opening card but the title */
+.welcome-overlay .welcome-card :is(p, span, .btn, .btn-link) {
+  font-size: 11px;
+}
+.welcome-overlay .welcome-actions {
+  margin: 24px 0; /* same space above and below the buttons */
+}
+.welcome-overlay .welcome-links {
+  margin-bottom: 14px;
+}
+.welcome-drop {
+  margin: 0 0 32px 0; /* space above the rule */
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+.welcome-site {
+  margin-top: 10px !important;
+}
+.welcome-overlay .about-footer {
+  padding-top: 20px; /* space below the rule */
+}
+.welcome-overlay .about-copyright {
+  margin-top: 22px !important; /* !important to outrank the shared .about-copyright */
 }
 .welcome-card h1 {
   margin: 0 0 6px 0;
@@ -1314,6 +1348,9 @@ body.is-resizing-drawer * {
   flex-wrap: wrap;
   gap: 8px 14px;
   margin-bottom: 12px;
+}
+.welcome-links-label {
+  color: var(--fg-muted);
 }
 .welcome-hint {
   margin: 0;
@@ -1650,7 +1687,7 @@ body.is-resizing-drawer * {
       <button id="btn-about" class="app-brand" type="button" title="About Nodal">NODAL</button>
       <span class="sep"></span>
       <span id="info-filename" class="info-filename hidden"></span>
-      <span id="info-text" class="info-text">No study open — start a new map or open a file</span>
+      <span id="info-text" class="info-text">Nothing open — start a new network or open a file</span>
       <span id="dirty-dot" class="dirty-flag hidden" title="Unsaved changes">unsaved</span>
     </div>
 
@@ -1727,7 +1764,7 @@ body.is-resizing-drawer * {
         </div>
         <div class="help-beat">
           <strong>4. Edit directly on the graph</strong>
-          <span>Right-click any node to rename or color it, or right-click any link to set its label and direction (→ — ←).</span>
+          <span>Right-click any item to rename or color it, or right-click any link to set its label and direction (→ — ←).</span>
         </div>
       </div>
 
@@ -1752,9 +1789,9 @@ body.is-resizing-drawer * {
         </div>
 
         <div class="help-col">
-          <div class="help-section-title">Nodes</div>
+          <div class="help-section-title">Items</div>
           <div class="help-col-list">
-            <label class="help-toggle"><input id="chk-nodes-help" type="checkbox" checked /><kbd>N</kbd><span>Show nodes</span></label>
+            <label class="help-toggle"><input id="chk-nodes-help" type="checkbox" checked /><kbd>N</kbd><span>Show items</span></label>
             <label class="help-toggle"><input id="chk-labels-help" type="checkbox" checked /><kbd>L</kbd><span>Show labels</span></label>
             <label class="help-toggle"><input id="chk-colors" type="checkbox" checked /><kbd>C</kbd><span>Show colors</span></label>
             <label class="help-toggle"><input id="chk-uniform-size" type="checkbox" /><kbd>M</kbd><span>Uniform size</span></label>
@@ -1809,7 +1846,7 @@ body.is-resizing-drawer * {
           <button id="btn-bar-unpin-all" class="btn btn-pin-toggle" type="button" disabled title="Pin all items (U)">Pin all</button>
         </div>
         <span class="sep"></span>
-        <label class="check-toggle" title="Show or hide item circles (N)"><input id="chk-nodes" type="checkbox" checked /> Show Nodes</label>
+        <label class="check-toggle" title="Show or hide item circles (N)"><input id="chk-nodes" type="checkbox" checked /> Show Items</label>
         <span class="sep"></span>
         <label class="check-toggle" title="Show or hide relationship links (E)"><input id="chk-edges" type="checkbox" checked /> Show Links</label>
       </div>
@@ -1843,18 +1880,27 @@ body.is-resizing-drawer * {
   </div>
 
   <!-- Opening Window -->
-  <div id="welcome-overlay" class="welcome-overlay">
+  <!-- Opening card. It repeats the About sentences except "Start from scratch…" (a test keeps them in step) and adds the ways to start. -->
+  <div id="welcome-overlay" class="welcome-overlay" role="dialog" aria-labelledby="welcome-title" aria-describedby="welcome-copy">
     <div class="surface-card welcome-card">
       <h1 id="welcome-title">Nodal</h1>
-      <p class="welcome-copy">Explore how items relate. Score directional or symmetric links from 0 to 1, or open a table.</p>
+      <p id="welcome-version" class="about-version"></p>
+      <p id="welcome-copy" class="welcome-copy about-copy about-copy-last">A tool to create interactive force-directed graphs,<br> from simple tables to live networks.</p>
       <div class="welcome-actions">
-        <button id="btn-welcome-new" class="btn btn-primary" type="button">New Blank Map</button>
-        <button id="btn-welcome-open" class="btn" type="button">Open File…</button>
+        <button id="btn-welcome-new" class="btn btn-primary" type="button">Create new network</button>
+        <button id="btn-welcome-open" class="btn" type="button">Open file…</button>
       </div>
       <div class="welcome-links">
-        <button id="btn-load-starter" class="btn-link" type="button">Try Kitchen Staples (30)</button>
+        <span class="welcome-links-label">Examples:</span>
+        <button id="btn-welcome-ex-kitchen" class="btn-link" type="button">Kitchen Staples (30)</button>
+        <button id="btn-welcome-ex-movies" class="btn-link" type="button">Favorite Movies (100)</button>
       </div>
-      <p class="welcome-hint">Drop .nodal, .xlsx, .csv, or .tsv · Paste from spreadsheet<br />Runs 100% locally — your data stays on your device</p>
+      <p class="welcome-drop">Drop or paste a table from Excel, CSV or TSV, or a .nodal file.</p>
+      <div class="welcome-hint about-footer">
+        <p>Runs locally in your browser. Files stay on your computer.</p>
+        <p class="welcome-site"><a id="welcome-site" class="btn-link" target="_blank" rel="noopener">Visit the Nodal website</a></p>
+        <p class="about-copyright">Copyright 2026 Matt Mayfield, MIT License</p>
+      </div>
     </div>
   </div>
 
@@ -1992,6 +2038,8 @@ body.is-resizing-drawer * {
 const APP_CONFIG = {
   name: 'Nodal',
   version: '0.2.0',
+  // Public site (landing page), linked from the Welcome card
+  siteUrl: 'https://maykawacode.github.io/nodal/',
   // Single-segment extension (UTF-8 JSON inside, matching Chora's .chora pattern)
   // so showSaveFilePicker natively enforces .nodal when users type a new filename.
   // Open still accepts legacy .nodal.json and .json files seamlessly.
@@ -14126,7 +14174,10 @@ class ChromeController {
       whisperDismiss: document.getElementById('whisper-dismiss'),
       welcomeOverlay: document.getElementById('welcome-overlay'),
       welcomeTitle: document.getElementById('welcome-title'),
-      btnLoadStarter: document.getElementById('btn-load-starter'),
+      btnWelcomeExKitchen: document.getElementById('btn-welcome-ex-kitchen'),
+      btnWelcomeExMovies: document.getElementById('btn-welcome-ex-movies'),
+      welcomeVersion: document.getElementById('welcome-version'),
+      welcomeSite: document.getElementById('welcome-site'),
       btnWelcomeNew: document.getElementById('btn-welcome-new'),
       btnWelcomeOpen: document.getElementById('btn-welcome-open'),
       dropOverlay: document.getElementById('drop-overlay'),
@@ -14135,7 +14186,10 @@ class ChromeController {
 
     this.els.welcomeTitle.textContent = APP_CONFIG.name;
     if (this.els.aboutTitle) this.els.aboutTitle.textContent = APP_CONFIG.name;
-    if (this.els.aboutVersion) this.els.aboutVersion.textContent = `Version ${APP_CONFIG.version}`;
+    const versionText = `Version ${APP_CONFIG.version}`;
+    if (this.els.aboutVersion) this.els.aboutVersion.textContent = versionText;
+    this.els.welcomeVersion.textContent = versionText;
+    this.els.welcomeSite.href = APP_CONFIG.siteUrl;
     this._filterRows = new Map();
     this._filterByShortcut = new Map();
     this._viewToggles = [
@@ -14294,6 +14348,9 @@ class ChromeController {
   _setDocumentActionsEnabled(enabled) {
     const e = this.els;
     const off = !enabled;
+    // The sidebar stays shut on the Welcome screen; the bottom bar and help still toggle there.
+    e.btnInspector.disabled = off;
+    if (e.chkSidebar) e.chkSidebar.disabled = off;
     e.btnTable.disabled = off;
     e.btnExport.disabled = off;
     e.fileSave.disabled = off;
@@ -14341,12 +14398,17 @@ class ChromeController {
     if (e.btnBarResetLayout) e.btnBarResetLayout.disabled = !hasDoc;
   }
 
+  /** Focus the Welcome screen's main action, so Enter starts a new network. */
+  focusWelcome() {
+    this.els.btnWelcomeNew.focus({ preventScroll: true });
+  }
+
   _updateTopInfoText() {
     const doc = this.store.doc;
     const e = this.els;
     if (!doc) {
       e.infoFilename.classList.add('hidden');
-      e.infoText.textContent = 'No study open — start a new map or open a file';
+      e.infoText.textContent = 'Nothing open — start a new network or open a file';
       e.infoText.classList.remove('is-editable', 'is-placeholder');
       e.infoText.removeAttribute('title');
       document.title = APP_CONFIG.name;
@@ -14669,7 +14731,8 @@ class ChromeController {
     e.fileExMovies?.addEventListener('click', () => { this._closeMenus(); this.session.handleLoadMovies(); });
 
     e.btnWelcomeNew.addEventListener('click', () => this.session.startNewNetwork());
-    e.btnLoadStarter.addEventListener('click', () => this.session.handleLoadKitchenDirected());
+    e.btnWelcomeExKitchen.addEventListener('click', () => this.session.handleLoadKitchenDirected());
+    e.btnWelcomeExMovies.addEventListener('click', () => this.session.handleLoadMovies());
     e.btnWelcomeOpen.addEventListener('click', () => this.session.handleOpenFile());
 
     e.btnExport.addEventListener('click', ev => {
@@ -15241,6 +15304,7 @@ function bootApp() {
       // Fall back to Welcome screen
     }
   }
+  if (!store.doc) chrome.focusWelcome();
 }
 
 bootApp();

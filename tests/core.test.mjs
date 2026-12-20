@@ -86,6 +86,7 @@ import {
   nextSpotlightTourStep,
 } from '../src/canvas-controller.js';
 import { ScoreEditor, sanitizeMatrixScoreInput } from '../src/score-editor.js';
+import { ChromeController } from '../src/chrome.js';
 import {
   KITCHEN_DIRECTED_CSV,
   KITCHEN_DIRECTED_NAME,
@@ -2101,6 +2102,132 @@ test('themes: light and twilight define the same settings, and every label clear
     assert.ok(link >= FLOOR, `${mode} link labels ${link.toFixed(1)}:1`);
     const node = worst(theme, 1, theme.nodeLabelHaloAlpha, true);
     assert.ok(node >= FLOOR, `${mode} node labels over the canvas and their dots ${node.toFixed(1)}:1`);
+  }
+});
+
+const readSrc = file => fs.readFileSync(path.join(APP_ROOT, 'src', file), 'utf8');
+
+test('every element the app looks up by id exists in template.html', () => {
+  const html = readSrc('template.html');
+  const files = fs.readdirSync(path.join(APP_ROOT, 'src')).filter(f => f.endsWith('.js') && !f.startsWith('dev-'));
+  let count = 0;
+  for (const file of files) {
+    for (const [, id] of readSrc(file).matchAll(/getElementById\('([^']+)'\)/g)) {
+      assert.ok(html.includes(`id="${id}"`), `${file} looks up #${id}, which template.html lacks`);
+      count++;
+    }
+  }
+  assert.ok(count > 100, 'the scan found the app\'s lookups');
+});
+
+test('interface wording: network, graph, file and items (never map, study or node)', () => {
+  const html = readSrc('template.html').replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|svg)[\s\S]*?<\/\1>/g, '');
+  const visible = [
+    ...[...html.matchAll(/>([^<>]+)</g)].map(m => m[1]),
+    ...[...html.matchAll(/\s(?:title|aria-label|placeholder)="([^"]*)"/g)].map(m => m[1]),
+  ].join('\n');
+  for (const word of ['map', 'maps', 'study', 'studies', 'node', 'nodes']) {
+    assert.doesNotMatch(visible, new RegExp(`\\b${word}\\b`, 'i'), `"${word}" appears in the interface`);
+  }
+  // The top bar's empty-state text is written in both template.html and chrome.js; they must agree
+  const emptyState = /id="info-text"[^>]*>([^<]+)</.exec(html)[1];
+  assert.ok(readSrc('chrome.js').includes(`'${emptyState}'`), 'chrome.js uses the same empty-state text');
+});
+
+test('Welcome card repeats the About sentences (all but "Start from scratch…"), shows the version, and links to the site', () => {
+  const html = readSrc('template.html');
+  const block = id => {
+    const start = html.indexOf(`id="${id}"`);
+    assert.ok(start > 0, `#${id} found`);
+    return html.slice(start, html.indexOf('\n  </div>', start));
+  };
+  // Paragraph text with tags dropped, so a <br> line break doesn't change the sentence
+  const texts = part => [...part.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)]
+    .map(m => m[1].replace(/<br\s*\/?>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
+  const aboutTexts = texts(block('about-overlay'));
+  assert.ok(aboutTexts.length >= 4, 'About sentences found');
+  const welcome = block('welcome-overlay');
+  const aboutOnly = ['Start from scratch or drop in a spreadsheet of your own.'];
+  assert.ok(aboutOnly.every(t => aboutTexts.includes(t)), 'the About-only sentence is still on About');
+  for (const text of aboutTexts) {
+    // Welcome may join About lines into one paragraph ("Runs locally… Files stay…" share a line)
+    assert.equal(texts(welcome).some(p => p.includes(text)), !aboutOnly.includes(text), `Welcome ${aboutOnly.includes(text) ? 'leaves out' : 'repeats'} "${text}"`);
+  }
+  // Everything on the card but the title is 11px: one rule, no other sizes in the Welcome-only rules
+  const css = readSrc('styles.css');
+  assert.match(css, /\.welcome-overlay \.welcome-card :is\(p, span, \.btn, \.btn-link\) \{\s*font-size: 11px;/);
+  for (const sel of ['.welcome-drop', '.welcome-links-label', '.welcome-site']) {
+    const at = css.indexOf(`${sel} {`);
+    assert.ok(at > 0, `${sel} rule found`);
+    assert.doesNotMatch(css.slice(at, css.indexOf('}', at)), /font-size/, `${sel} takes the card's 11px`);
+  }
+  // Version and site address each come from APP_CONFIG, set once in chrome.js
+  const chromeSrc = readSrc('chrome.js');
+  assert.match(welcome, /id="welcome-version"/);
+  assert.match(chromeSrc, /welcomeVersion\.textContent = versionText/);
+  assert.match(chromeSrc, /welcomeSite\.href = APP_CONFIG\.siteUrl/);
+  assert.match(APP_CONFIG.siteUrl, /^https:\/\/[^/]+\.github\.io\/nodal\/$/);
+  assert.match(welcome, /id="welcome-site"[^>]*target="_blank"[^>]*rel="noopener"/);
+});
+
+test('Welcome screen: sidebar is inactive, bottom bar still toggles over the card; defaults are bar shown, sidebar hidden', () => {
+  const store = new WorkspaceStore(new VerletEngine());
+  assert.deepEqual([store.ui.sidebarOpen, store.ui.controlsVisible], [false, true], 'starts with the bottom bar shown, sidebar hidden');
+  // Sidebar controls switch off with nothing open and back on once a network loads; bottom-bar controls never do
+  const el = () => ({ disabled: false });
+  const els = {
+    btnInspector: el(), chkSidebar: el(), btnControls: el(), chkControls: el(), btnHelp: el(),
+    btnTable: el(), btnExport: el(), fileSave: el(), fileSaveAs: el(),
+  };
+  const fakeChrome = { els, _viewToggles: [], _syncPinAllButtons() {} };
+  ChromeController.prototype._setDocumentActionsEnabled.call(fakeChrome, false);
+  assert.deepEqual([els.btnInspector.disabled, els.chkSidebar.disabled], [true, true], 'sidebar inactive on Welcome');
+  assert.deepEqual([els.btnControls.disabled, els.chkControls.disabled, els.btnHelp.disabled], [false, false, false]);
+  ChromeController.prototype._setDocumentActionsEnabled.call(fakeChrome, true);
+  assert.deepEqual([els.btnInspector.disabled, els.chkSidebar.disabled], [false, false], 'sidebar active once a network is open');
+  // The D shortcut is ignored with nothing open (all single-key shortcuts but H/? are)
+  assert.match(readSrc('chrome.js'), /const doc = this\.store\.doc;\s*if \(!doc\) \{\s*if \(ev\.key\.length === 1\) ev\.preventDefault\(\);\s*return;/);
+  store.setUI({ controlsVisible: false, helpOpen: true });
+  assert.deepEqual([store.ui.controlsVisible, store.ui.helpOpen], [false, true]);
+  // Nothing repositions the card: its overlay keeps the fixed inset from styles.css
+  assert.doesNotMatch(readSrc('chrome.js'), /welcomeOverlay\.style/);
+});
+
+test('dropping a file on the Welcome screen opens it like any other drop (the load hides the card)', async t => {
+  const handlers = {};
+  globalThis.window = { addEventListener: (type, fn) => { handlers[type] = fn; } };
+  t.after(() => { delete globalThis.window; });
+  const store = new WorkspaceStore(new VerletEngine());
+  const session = new SessionController(store, { openConfirm: async () => 'ok' });
+  const events = [];
+  store.subscribe(ev => events.push(ev.type));
+  const overlayClasses = new Set(['hidden']);
+  const classList = { add: c => overlayClasses.add(c), remove: c => overlayClasses.delete(c), contains: c => overlayClasses.has(c) };
+  const chrome = { els: { dropOverlay: { classList } }, session, store, _dragDepth: 0, _isModalOpen: () => false };
+  ChromeController.prototype._bindFileDropAndPaste.call(chrome);
+
+  const csv = matrixCsv(['sift', 'whisk', 'fold'], () => 0.5);
+  const dataTransfer = { types: ['Files'], files: [new File([csv], 'Dropped.csv')], items: [] };
+  assert.equal(store.doc, null, 'Welcome screen: nothing open');
+  handlers.dragenter({ dataTransfer, preventDefault() {} });
+  assert.equal(overlayClasses.has('hidden'), false, 'drop target shows over the Welcome screen');
+  await handlers.drop({ dataTransfer, preventDefault() {} });
+  assert.equal(overlayClasses.has('hidden'), true);
+  assert.deepEqual(store.doc.nodes.map(n => n.label), ['sift', 'whisk', 'fold']);
+  assert.ok(events.includes('load'), 'the load event (which hides the Welcome card) fired');
+  assert.match(readSrc('chrome.js'), /type === 'load'\) \{\s*this\.els\.welcomeOverlay\.classList\.add\('hidden'\)/);
+});
+
+test('Welcome screen and File menu name both examples with their real item counts', () => {
+  const html = readSrc('template.html');
+  for (const [csv, name, welcomeId, menuId] of [
+    [KITCHEN_DIRECTED_CSV, KITCHEN_DIRECTED_NAME, 'btn-welcome-ex-kitchen', 'file-ex-kitchen-dir'],
+    [MOVIES_8090_CSV, MOVIES_8090_NAME, 'btn-welcome-ex-movies', 'file-ex-movies'],
+  ]) {
+    const count = createDocumentFromMatrixText(csv, name).nodes.length;
+    const stem = name.replace(/\.csv$/, '');
+    assert.match(html, new RegExp(`id="${welcomeId}"[^>]*>${stem} \\(${count}\\)<`), `Welcome: ${stem} (${count})`);
+    assert.match(html, new RegExp(`id="${menuId}"[^>]*><span>${stem}</span><span class="menu-key">${count}</span>`), `menu: ${stem} ${count}`);
   }
 });
 

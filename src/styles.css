@@ -1264,7 +1264,7 @@ body.is-resizing-drawer * {
 
 .welcome-overlay {
   position: fixed;
-  inset: 36px 0 38px 0;
+  inset: 36px 0 38px 0; /* fixed: the sidebar, bottom bar and help bar open over the card without moving it */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1275,6 +1275,40 @@ body.is-resizing-drawer * {
   max-width: calc(100vw - 32px);
   padding: 20px 22px;
   text-align: center;
+}
+/* The opening card is wider and roomier than About: same sentences, plus the ways to start */
+.welcome-overlay .welcome-card {
+  width: 520px;
+  max-height: calc(100% - 24px); /* short windows scroll the card instead of clipping it */
+  overflow-y: auto;
+  padding: 36px 44px 30px;
+}
+.welcome-overlay .about-copy {
+  max-width: 380px;
+}
+/* One size for everything on the opening card but the title */
+.welcome-overlay .welcome-card :is(p, span, .btn, .btn-link) {
+  font-size: 11px;
+}
+.welcome-overlay .welcome-actions {
+  margin: 24px 0; /* same space above and below the buttons */
+}
+.welcome-overlay .welcome-links {
+  margin-bottom: 14px;
+}
+.welcome-drop {
+  margin: 0 0 32px 0; /* space above the rule */
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+.welcome-site {
+  margin-top: 10px !important;
+}
+.welcome-overlay .about-footer {
+  padding-top: 20px; /* space below the rule */
+}
+.welcome-overlay .about-copyright {
+  margin-top: 22px !important; /* !important to outrank the shared .about-copyright */
 }
 .welcome-card h1 {
   margin: 0 0 6px 0;
@@ -1306,6 +1340,9 @@ body.is-resizing-drawer * {
   flex-wrap: wrap;
   gap: 8px 14px;
   margin-bottom: 12px;
+}
+.welcome-links-label {
+  color: var(--fg-muted);
 }
 .welcome-hint {
   margin: 0;
