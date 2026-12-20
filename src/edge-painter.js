@@ -14,6 +14,9 @@ export class EdgePainter {
     isPairEdge, isCommittedLinks, effHoverMix, effHoverIdx, stable,
   }) {
     const { showEdges, twilight: isTwilight } = view;
+    // Links that only show while hovered fade in from nothing when they are hidden at rest:
+    // links turned off, or Pinned only (which shows only links touching a pinned item)
+    const hoverFromZero = !showEdges || Boolean(view.filters?.pinnedNodes);
     const showDirection = view.showDirection !== false;
     const pad = 24 + EDGE_VISUAL_CONFIG.maxEdgeWeight * view.zoom;
     const left = (-width / 2 - view.xpan - pad) / view.zoom;
@@ -116,10 +119,10 @@ export class EdgePainter {
       const scoreAlphaScale = scoreAlphaAmt > 0
         ? (1 - scoreAlphaAmt) + scoreAlphaAmt * dispScore
         : 1;
-      const restingStrongAlpha = isHoverOnly && !showEdges
+      const restingStrongAlpha = isHoverOnly && hoverFromZero
         ? 0
         : defaultAlpha * scoreAlphaScale * bgEdgeDimScale;
-      const restingWeakAlpha = isHoverOnly && !showEdges
+      const restingWeakAlpha = isHoverOnly && hoverFromZero
         ? 0
         : edgeCfg.weakAlpha * bgEdgeDimScale;
 

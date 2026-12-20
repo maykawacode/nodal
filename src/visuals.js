@@ -243,9 +243,10 @@ export const GRAPH_FILTERS = [
     shortcut: 'I',
     isAvailable: doc => Boolean(doc && doc.nodes.some(node => node.locked)),
     disabledHint: 'Pin at least one item first',
-    // What pinning keeps bright (fillFocusKeepMask): pinned items, plus items they link to within
-    // Link strength and the other filters. Links shown are only those touching a pinned item,
-    // or the item being pointed at or dragged on the graph.
+    // Hides what pinning would dim: shows what pinning keeps bright (fillFocusKeepMask), pinned items
+    // plus items they link to within Link strength and the other filters, and only links touching a
+    // pinned item. The item pointed at or dragged on the graph acts as pinned while it is held: its
+    // links show and the renderer brings back the items they reach (see revealMask in graph.js).
     matchNode: (node, idx, doc) =>
       Boolean(node.locked) || node.links.some(l => doc.nodes[l.target].locked && visibleEdgeScore(doc, l.edge) > 0),
     matchEdge: (edge, doc, activeIdx = -1) =>
@@ -288,27 +289,27 @@ export function getActiveFilterIds(doc) {
 }
 
 /**
- * Return true when at least one active filter hides items (has `matchNode`).
+ * Return true when at least one active filter hides items (has `matchNode`), ignoring `skipId`.
  */
-export function hasActiveNodeFilter(doc) {
+export function hasActiveNodeFilter(doc, skipId = null) {
   const filters = doc?.view?.filters;
   if (!filters) return false;
   for (let i = 0; i < GRAPH_FILTERS.length; i++) {
     const f = GRAPH_FILTERS[i];
-    if (filters[f.id] && f.matchNode) return true;
+    if (f.id !== skipId && filters[f.id] && f.matchNode) return true;
   }
   return false;
 }
 
 /**
- * Evaluate every active filter's item rule for a single node.
+ * Evaluate every active filter's item rule for a single node, ignoring `skipId`.
  */
-export function nodePassesFilters(doc, node, idx = -1) {
+export function nodePassesFilters(doc, node, idx = -1, skipId = null) {
   const filters = doc?.view?.filters;
   if (!filters) return true;
   for (let i = 0; i < GRAPH_FILTERS.length; i++) {
     const f = GRAPH_FILTERS[i];
-    if (filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
+    if (f.id !== skipId && filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
       return false;
     }
   }
@@ -551,7 +552,8 @@ export function hasCommittedFocus(doc, runtime, dragVisualActive = false) {
 
 /**
  * Populate a Uint8Array keep-mask marking each focus node and its in-range connected
- * neighbors as foreground (1). Reuses outMask when supplied to avoid per-frame GC.
+ * neighbors as foreground (1). Each focus node counts as the active item for its own links,
+ * so Pinned only never hides them. Reuses outMask when supplied to avoid per-frame GC.
  */
 export function fillFocusKeepMask(doc, focusIndices, outMask = null) {
   const n = doc ? doc.nodes.length : 0;
@@ -566,7 +568,7 @@ export function fillFocusKeepMask(doc, focusIndices, outMask = null) {
     const links = doc.nodes[idx].links || [];
     for (let i = 0; i < links.length; i++) {
       const l = links[i];
-      if (visibleEdgeScore(doc, l.edge) > 0) mask[l.target] = 1;
+      if (visibleEdgeScore(doc, l.edge, null, true, idx) > 0) mask[l.target] = 1;
     }
   }
   return mask;

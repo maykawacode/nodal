@@ -65,6 +65,7 @@ export class WorkspaceStore {
       popoverEdge: null,
       movedWhilePinned: new Set(),
       visibleMask: null,
+      revealMask: null,
     };
   }
 
@@ -125,6 +126,7 @@ export class WorkspaceStore {
     if (this._preview) this._preview.doc.view = this.doc.view;
     this.model = buildInspectorModel(this.doc, this.query);
     this.runtime.visibleMask = this.model.visibleMask;
+    this.runtime.revealMask = this.model.revealMask;
 
     if (!pruneRuntime) return;
     const n = this.doc ? this.doc.nodes.length : 0;

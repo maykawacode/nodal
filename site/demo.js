@@ -251,21 +251,21 @@ if (filters[id]) active.push(id);
 }
 return active;
 }
-function hasActiveNodeFilter(doc) {
+function hasActiveNodeFilter(doc, skipId = null) {
 const filters = doc?.view?.filters;
 if (!filters) return false;
 for (let i = 0; i < GRAPH_FILTERS.length; i++) {
 const f = GRAPH_FILTERS[i];
-if (filters[f.id] && f.matchNode) return true;
+if (f.id !== skipId && filters[f.id] && f.matchNode) return true;
 }
 return false;
 }
-function nodePassesFilters(doc, node, idx = -1) {
+function nodePassesFilters(doc, node, idx = -1, skipId = null) {
 const filters = doc?.view?.filters;
 if (!filters) return true;
 for (let i = 0; i < GRAPH_FILTERS.length; i++) {
 const f = GRAPH_FILTERS[i];
-if (filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
+if (f.id !== skipId && filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
 return false;
 }
 }
@@ -441,7 +441,7 @@ mask[idx] = 1;
 const links = doc.nodes[idx].links || [];
 for (let i = 0; i < links.length; i++) {
 const l = links[i];
-if (visibleEdgeScore(doc, l.edge) > 0) mask[l.target] = 1;
+if (visibleEdgeScore(doc, l.edge, null, true, idx) > 0) mask[l.target] = 1;
 }
 }
 return mask;
@@ -602,16 +602,16 @@ const hit = text => typeof text === 'string' && text.toLowerCase().includes(q);
 return hit(edge.label) || hit(edge.labelAB) || hit(edge.labelBA)
 || hit(edge.dirMeta?.ab?.label) || hit(edge.dirMeta?.ba?.label);
 }
-function computeVisibleMask(doc, rawQuery = '') {
+function computeVisibleMask(doc, rawQuery = '', skipFilterId = null) {
 if (!doc) return null;
 const n = doc.nodes.length;
-const anyNodeFilter = hasActiveNodeFilter(doc);
+const anyNodeFilter = hasActiveNodeFilter(doc, skipFilterId);
 const q = String(rawQuery || '').trim().toLowerCase();
 if (!anyNodeFilter && !q) return null;
 const mask = new Uint8Array(n);
 for (let i = 0; i < n; i++) {
 const node = doc.nodes[i];
-if (anyNodeFilter && !nodePassesFilters(doc, node, i)) continue;
+if (anyNodeFilter && !nodePassesFilters(doc, node, i, skipFilterId)) continue;
 if (!q || node.label.toLowerCase().includes(q)) {
 mask[i] = 1;
 }
@@ -622,8 +622,8 @@ for (let k = 0; k < edges.length; k++) {
 const e = edges[k];
 if (!edgeMatchesQuery(e, q)) continue;
 if (visibleEdgeScore(doc, e, null, false) <= 0) continue;
-if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.i], e.i)) mask[e.i] = 1;
-if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.j], e.j)) mask[e.j] = 1;
+if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.i], e.i, skipFilterId)) mask[e.i] = 1;
+if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.j], e.j, skipFilterId)) mask[e.j] = 1;
 }
 }
 return mask;
@@ -633,6 +633,7 @@ if (!doc) {
 return {
 query: '',
 visibleMask: null,
+revealMask: null,
 visibleCount: 0,
 totalCount: 0,
 rows: [],
@@ -647,6 +648,10 @@ canShowScores: false,
 const query = String(rawQuery || '').trim().toLowerCase();
 const visibleMask = computeVisibleMask(doc, query);
 const n = doc.nodes.length;
+let revealMask = null;
+if (doc.view?.filters?.pinnedNodes && visibleMask) {
+revealMask = computeVisibleMask(doc, query, 'pinnedNodes') || new Uint8Array(n).fill(1);
+}
 const rows = [];
 const pinned = [];
 const pinnedSet = new Set();
@@ -673,6 +678,7 @@ const overScoreCap = rows.length > maxRows;
 return {
 query,
 visibleMask,
+revealMask,
 visibleCount: rows.length,
 totalCount: n,
 rows,
@@ -1675,6 +1681,7 @@ width, height, cull, nodeRadii, bgEdges, hoverEdges, hiEdges, bgEdgeDimScale,
 isPairEdge, isCommittedLinks, effHoverMix, effHoverIdx, stable,
 }) {
 const { showEdges, twilight: isTwilight } = view;
+const hoverFromZero = !showEdges || Boolean(view.filters?.pinnedNodes);
 const showDirection = view.showDirection !== false;
 const pad = 24 + EDGE_VISUAL_CONFIG.maxEdgeWeight * view.zoom;
 const left = (-width / 2 - view.xpan - pad) / view.zoom;
@@ -1768,10 +1775,10 @@ const scoreAlphaAmt = Math.max(0, Math.min(1, Number(edgeCfg.edgeScoreAlpha) || 
 const scoreAlphaScale = scoreAlphaAmt > 0
 ? (1 - scoreAlphaAmt) + scoreAlphaAmt * dispScore
 : 1;
-const restingStrongAlpha = isHoverOnly && !showEdges
+const restingStrongAlpha = isHoverOnly && hoverFromZero
 ? 0
 : defaultAlpha * scoreAlphaScale * bgEdgeDimScale;
-const restingWeakAlpha = isHoverOnly && !showEdges
+const restingWeakAlpha = isHoverOnly && hoverFromZero
 ? 0
 : edgeCfg.weakAlpha * bgEdgeDimScale;
 const strongSat = edgeCfg.defaultSat + (edgeCfg.focusSat - edgeCfg.defaultSat) * focusMix;
@@ -2173,6 +2180,7 @@ this._focusIndices = [];
 this._focusKeep = new Uint8Array(0);
 this._hoverKeep = new Uint8Array(0);
 this._hoverFocusArr = [0];
+this._drawMask = new Uint8Array(0);
 this._nodeRadii = new Float32Array(0);
 this._labelBoxes = new LabelBoxes(); // node + link label boxes placed this frame
 this._labelSlots = { count: 0, left: new Float32Array(0), cy: new Float32Array(0), fullChars: new Int32Array(0), priority: new Uint8Array(0) };
@@ -2362,6 +2370,19 @@ const committedFocus = hasCommittedFocus(doc, runtime, isActiveDrag);
 const effDimMix = focusDimMix !== null
 ? Math.max(0, Math.min(1, focusDimMix))
 : (committedFocus ? 1 : 0);
+const activeIdx = isActiveDrag ? draggingIdx : (effHoverMix > 0.005 ? effHoverIdx : -1);
+const revealMask = runtime.revealMask || null;
+let drawMask = visibleMask;
+if (revealMask && visibleMask && activeIdx >= 0 && visibleMask[activeIdx]) {
+if (this._drawMask.length < n) this._drawMask = new Uint8Array(n);
+drawMask = this._drawMask;
+drawMask.set(visibleMask.subarray(0, n));
+for (const l of doc.nodes[activeIdx].links) {
+if (revealMask[l.target] && visibleEdgeScore(doc, l.edge, null, true, activeIdx) > 0) drawMask[l.target] = 1;
+}
+}
+const revealMix = isActiveDrag ? 1 : effHoverMix;
+const isRevealed = idx => drawMask !== visibleMask && drawMask[idx] === 1 && !visibleMask[idx];
 if (effDimMix > 0.005) {
 const focusList = this._focusIndices;
 focusList.length = 0;
@@ -2418,10 +2439,9 @@ bgEdges.length = 0;
 hiEdges.length = 0;
 hoverEdges.length = 0;
 for (const layer of labelLayers) layer.length = 0;
-const activeIdx = isActiveDrag ? draggingIdx : (effHoverMix > 0.005 ? effHoverIdx : -1);
 for (let k = 0; k < edges.length; k++) {
 const e = edges[k];
-const dispScore = visibleEdgeScore(doc, e, visibleMask, true, activeIdx);
+const dispScore = visibleEdgeScore(doc, e, drawMask, true, activeIdx);
 if (!dispScore) continue;
 const hiA = isCommittedLinks(e.i);
 const hiB = isCommittedLinks(e.j);
@@ -2469,7 +2489,7 @@ const selectedStroke = `rgba(${theme.selectedBorderRgb},${theme.selectedBorderAl
 ctx.lineWidth = borderWidth;
 for (let k = 0; k < doc.drawOrder.length; k++) {
 const idx = doc.drawOrder[k];
-if (visibleMask && !visibleMask[idx]) continue;
+if (drawMask && !drawMask[idx]) continue;
 visibleCount++;
 const node = doc.nodes[idx];
 const nx = physics.x[idx];
@@ -2487,21 +2507,24 @@ fillAlpha = hasHoverKeep && this._hoverKeep[idx] === 1
 ? mutedNodeFillAlpha + (theme.nodeAlpha - mutedNodeFillAlpha) * effHoverMix
 : mutedNodeFillAlpha;
 }
+const revealed = isRevealed(idx);
+if (revealed) ctx.globalAlpha = revealMix;
 ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha.toFixed(3)})`;
 ctx.beginPath();
 ctx.arc(nx, ny, radius, 0, Math.PI * 2);
 ctx.fill();
 ctx.strokeStyle = selected ? selectedStroke : defaultStroke;
 ctx.stroke();
+if (revealed) ctx.globalAlpha = 1;
 }
 } else {
 for (let k = 0; k < doc.drawOrder.length; k++) {
-if (!visibleMask || visibleMask[doc.drawOrder[k]]) visibleCount++;
+if (!drawMask || drawMask[doc.drawOrder[k]]) visibleCount++;
 }
 }
 this._drawLabels(ctx, doc, physics, view, {
-width, height, cull, theme, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
-effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
+width, height, cull, theme, nodeRadii, visibleCount, drawMask, hasSelectedBorder,
+effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix, isRevealed, revealMix,
 });
 ctx.restore();
 }
@@ -2532,8 +2555,8 @@ entry.text = truncateLabel(label, chars, 'end');
 return entry.text;
 }
 _drawLabels(ctx, doc, physics, view, {
-width, height, cull, theme, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
-effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
+width, height, cull, theme, nodeRadii, visibleCount, drawMask, hasSelectedBorder,
+effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix, isRevealed, revealMix,
 }) {
 const edgeCfg = EDGE_VISUAL_CONFIG;
 const rim = this._rimScratch;
@@ -2563,7 +2586,7 @@ let count = 0;
 for (let pass = 0; pass < 2; pass++) {
 for (let k = 0; k < doc.drawOrder.length; k++) {
 const idx = doc.drawOrder[k];
-if (visibleMask && !visibleMask[idx]) continue;
+if (drawMask && !drawMask[idx]) continue;
 const isPriority = isPriorityLabel(idx);
 if (isPriority !== (pass === 0)) continue;
 const sx = physics.x[idx] * view.zoom + width * 0.5 + view.xpan;
@@ -2581,10 +2604,13 @@ count++;
 slots.count = count;
 layoutNodeLabels(labelBoxes, slots, this._labelChars, { charW, halfH, allowHide });
 const labelAlpha = idx => {
-if (effDimMix <= 0.005 || this._focusKeep[idx] || hasSelectedBorder(idx)) return 1;
-const alpha = hasHoverKeep && this._hoverKeep[idx] === 1
+let alpha = 1;
+if (effDimMix > 0.005 && !this._focusKeep[idx] && !hasSelectedBorder(idx)) {
+alpha = hasHoverKeep && this._hoverKeep[idx] === 1
 ? bgEdgeDimScale + (1 - bgEdgeDimScale) * effHoverMix
 : bgEdgeDimScale;
+}
+if (isRevealed(idx)) alpha *= revealMix;
 return Math.round(alpha * 1000) / 1000;
 };
 ctx.save();

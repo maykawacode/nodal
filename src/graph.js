@@ -200,17 +200,17 @@ function edgeMatchesQuery(edge, q) {
  *   links whose relationship labels match the query.
  * - Returns null when neither filter is active (all items visible — zero-cost fast path).
  */
-export function computeVisibleMask(doc, rawQuery = '') {
+export function computeVisibleMask(doc, rawQuery = '', skipFilterId = null) {
   if (!doc) return null;
   const n = doc.nodes.length;
-  const anyNodeFilter = hasActiveNodeFilter(doc);
+  const anyNodeFilter = hasActiveNodeFilter(doc, skipFilterId);
   const q = String(rawQuery || '').trim().toLowerCase();
   if (!anyNodeFilter && !q) return null;
 
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const node = doc.nodes[i];
-    if (anyNodeFilter && !nodePassesFilters(doc, node, i)) continue;
+    if (anyNodeFilter && !nodePassesFilters(doc, node, i, skipFilterId)) continue;
     if (!q || node.label.toLowerCase().includes(q)) {
       mask[i] = 1;
     }
@@ -222,8 +222,8 @@ export function computeVisibleMask(doc, rawQuery = '') {
       const e = edges[k];
       if (!edgeMatchesQuery(e, q)) continue;
       if (visibleEdgeScore(doc, e, null, false) <= 0) continue;
-      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.i], e.i)) mask[e.i] = 1;
-      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.j], e.j)) mask[e.j] = 1;
+      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.i], e.i, skipFilterId)) mask[e.i] = 1;
+      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.j], e.j, skipFilterId)) mask[e.j] = 1;
     }
   }
 
@@ -240,6 +240,7 @@ export function buildInspectorModel(doc, rawQuery = '') {
     return {
       query: '',
       visibleMask: null,
+      revealMask: null,
       visibleCount: 0,
       totalCount: 0,
       rows: [],
@@ -255,6 +256,12 @@ export function buildInspectorModel(doc, rawQuery = '') {
   const query = String(rawQuery || '').trim().toLowerCase();
   const visibleMask = computeVisibleMask(doc, query);
   const n = doc.nodes.length;
+  // Items Pinned only hides that pointing at an item may bring back: visible without that one rule
+  // (search and other filters still apply). Null when Pinned only is off.
+  let revealMask = null;
+  if (doc.view?.filters?.pinnedNodes && visibleMask) {
+    revealMask = computeVisibleMask(doc, query, 'pinnedNodes') || new Uint8Array(n).fill(1);
+  }
 
   const rows = [];
   const pinned = [];
@@ -286,6 +293,7 @@ export function buildInspectorModel(doc, rawQuery = '') {
   return {
     query,
     visibleMask,
+    revealMask,
     visibleCount: rows.length,
     totalCount: n,
     rows,

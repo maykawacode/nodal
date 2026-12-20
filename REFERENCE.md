@@ -84,7 +84,7 @@ WorkspaceStore (store.js) ◀──▶ HistoryStack (history.js)
 - **`ui`:** `{ sidebarOpen, scoresOpen, controlsVisible, helpOpen }`
 - **`runtime`:** `{ draggingIndex, hoveredIndex, animating, animateIndex, editorFocusIndex, editorPairIndex, popoverNodeIndex, popoverEdge, movedWhilePinned: Set, visibleMask: Uint8Array | null }`
 - **Visibility rule:** `visibleMask` (`null` fast-path when unfiltered) intersects every active filter's item rule (`GRAPH_FILTERS` in `visuals.js`) and case-insensitive substring `query` on `node.label`. Shared identically across Canvas, hit-testing, Spotlight, Sidebar, Scrubber histogram, and SVG/PNG export.
-- **Pinned only:** shows what pinning keeps bright: pinned items plus the items they link to within Link strength and the other filters, and only the links that touch a pinned item, plus, on the graph, the links of the item being pointed at or dragged (`activeIdx`, passed by the renderer only). While the Link strength scrubber is dragged, linked items update on release.
+- **Pinned only:** hides what pinning would dim. It shows pinned items plus the items they link to within Link strength and the other filters, and only the links that touch a pinned item. On the graph, the item being pointed at or dragged acts as pinned while held: all its links show (`activeIdx`, passed by the renderer only) and the hidden items they reach fade in with the hover (`revealMask` from `buildInspectorModel`, the visibility without Pinned only, so search still applies). Link strength and Show Directed only always apply. While the Link strength scrubber is dragged, linked items update on release.
 
 ---
 

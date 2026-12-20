@@ -207,6 +207,7 @@ export class CanvasRenderer {
     this._focusKeep = new Uint8Array(0);
     this._hoverKeep = new Uint8Array(0);
     this._hoverFocusArr = [0];
+    this._drawMask = new Uint8Array(0);
     this._nodeRadii = new Float32Array(0);
     this._labelBoxes = new LabelBoxes(); // node + link label boxes placed this frame
     this._labelSlots = { count: 0, left: new Float32Array(0), cy: new Float32Array(0), fullChars: new Int32Array(0), priority: new Uint8Array(0) };
@@ -435,6 +436,23 @@ export class CanvasRenderer {
       ? Math.max(0, Math.min(1, focusDimMix))
       : (committedFocus ? 1 : 0);
 
+    // The item being dragged or pointed at acts as pinned while held. Under Pinned only that shows its
+    // links (visibleEdgeScore) and brings back the hidden items they reach (drawMask), fading in with
+    // the hover the way hovering brightens dimmed items. Link strength and the other filters still apply.
+    const activeIdx = isActiveDrag ? draggingIdx : (effHoverMix > 0.005 ? effHoverIdx : -1);
+    const revealMask = runtime.revealMask || null;
+    let drawMask = visibleMask;
+    if (revealMask && visibleMask && activeIdx >= 0 && visibleMask[activeIdx]) {
+      if (this._drawMask.length < n) this._drawMask = new Uint8Array(n);
+      drawMask = this._drawMask;
+      drawMask.set(visibleMask.subarray(0, n));
+      for (const l of doc.nodes[activeIdx].links) {
+        if (revealMask[l.target] && visibleEdgeScore(doc, l.edge, null, true, activeIdx) > 0) drawMask[l.target] = 1;
+      }
+    }
+    const revealMix = isActiveDrag ? 1 : effHoverMix;
+    const isRevealed = idx => drawMask !== visibleMask && drawMask[idx] === 1 && !visibleMask[idx];
+
     // Build O(degree) keep mask for nodes that stay at full clarity
     if (effDimMix > 0.005) {
       const focusList = this._focusIndices;
@@ -506,11 +524,9 @@ export class CanvasRenderer {
     hoverEdges.length = 0;
     for (const layer of labelLayers) layer.length = 0;
 
-    // The item being dragged or pointed at: filters may show its links (Pinned only does)
-    const activeIdx = isActiveDrag ? draggingIdx : (effHoverMix > 0.005 ? effHoverIdx : -1);
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
-      const dispScore = visibleEdgeScore(doc, e, visibleMask, true, activeIdx);
+      const dispScore = visibleEdgeScore(doc, e, drawMask, true, activeIdx);
       if (!dispScore) continue;
 
       const hiA = isCommittedLinks(e.i);
@@ -568,7 +584,7 @@ export class CanvasRenderer {
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
-        if (visibleMask && !visibleMask[idx]) continue;
+        if (drawMask && !drawMask[idx]) continue;
         visibleCount++;
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
@@ -587,6 +603,8 @@ export class CanvasRenderer {
             : mutedNodeFillAlpha;
         }
 
+        const revealed = isRevealed(idx);
+        if (revealed) ctx.globalAlpha = revealMix;
         ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(nx, ny, radius, 0, Math.PI * 2);
@@ -594,16 +612,17 @@ export class CanvasRenderer {
 
         ctx.strokeStyle = selected ? selectedStroke : defaultStroke;
         ctx.stroke();
+        if (revealed) ctx.globalAlpha = 1;
       }
     } else {
       for (let k = 0; k < doc.drawOrder.length; k++) {
-        if (!visibleMask || visibleMask[doc.drawOrder[k]]) visibleCount++;
+        if (!drawMask || drawMask[doc.drawOrder[k]]) visibleCount++;
       }
     }
 
     this._drawLabels(ctx, doc, physics, view, {
-      width, height, cull, theme, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
-      effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
+      width, height, cull, theme, nodeRadii, visibleCount, drawMask, hasSelectedBorder,
+      effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix, isRevealed, revealMix,
     });
     ctx.restore();
   }
@@ -639,8 +658,8 @@ export class CanvasRenderer {
   }
 
   _drawLabels(ctx, doc, physics, view, {
-    width, height, cull, theme, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
-    effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
+    width, height, cull, theme, nodeRadii, visibleCount, drawMask, hasSelectedBorder,
+    effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix, isRevealed, revealMix,
   }) {
     const edgeCfg = EDGE_VISUAL_CONFIG;
     const rim = this._rimScratch;
@@ -682,7 +701,7 @@ export class CanvasRenderer {
       for (let pass = 0; pass < 2; pass++) {
         for (let k = 0; k < doc.drawOrder.length; k++) {
           const idx = doc.drawOrder[k];
-          if (visibleMask && !visibleMask[idx]) continue;
+          if (drawMask && !drawMask[idx]) continue;
           const isPriority = isPriorityLabel(idx);
           if (isPriority !== (pass === 0)) continue;
           const sx = physics.x[idx] * view.zoom + width * 0.5 + view.xpan;
@@ -703,10 +722,13 @@ export class CanvasRenderer {
       // Unconnected labels fade by the same ratio as their dots and links while something is focused;
       // hovering a neighbor brightens its label along with its dot.
       const labelAlpha = idx => {
-        if (effDimMix <= 0.005 || this._focusKeep[idx] || hasSelectedBorder(idx)) return 1;
-        const alpha = hasHoverKeep && this._hoverKeep[idx] === 1
-          ? bgEdgeDimScale + (1 - bgEdgeDimScale) * effHoverMix
-          : bgEdgeDimScale;
+        let alpha = 1;
+        if (effDimMix > 0.005 && !this._focusKeep[idx] && !hasSelectedBorder(idx)) {
+          alpha = hasHoverKeep && this._hoverKeep[idx] === 1
+            ? bgEdgeDimScale + (1 - bgEdgeDimScale) * effHoverMix
+            : bgEdgeDimScale;
+        }
+        if (isRevealed(idx)) alpha *= revealMix;
         return Math.round(alpha * 1000) / 1000;
       };
 

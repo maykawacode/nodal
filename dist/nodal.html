@@ -2369,9 +2369,10 @@ const GRAPH_FILTERS = [
     shortcut: 'I',
     isAvailable: doc => Boolean(doc && doc.nodes.some(node => node.locked)),
     disabledHint: 'Pin at least one item first',
-    // What pinning keeps bright (fillFocusKeepMask): pinned items, plus items they link to within
-    // Link strength and the other filters. Links shown are only those touching a pinned item,
-    // or the item being pointed at or dragged on the graph.
+    // Hides what pinning would dim: shows what pinning keeps bright (fillFocusKeepMask), pinned items
+    // plus items they link to within Link strength and the other filters, and only links touching a
+    // pinned item. The item pointed at or dragged on the graph acts as pinned while it is held: its
+    // links show and the renderer brings back the items they reach (see revealMask in graph.js).
     matchNode: (node, idx, doc) =>
       Boolean(node.locked) || node.links.some(l => doc.nodes[l.target].locked && visibleEdgeScore(doc, l.edge) > 0),
     matchEdge: (edge, doc, activeIdx = -1) =>
@@ -2414,27 +2415,27 @@ function getActiveFilterIds(doc) {
 }
 
 /**
- * Return true when at least one active filter hides items (has `matchNode`).
+ * Return true when at least one active filter hides items (has `matchNode`), ignoring `skipId`.
  */
-function hasActiveNodeFilter(doc) {
+function hasActiveNodeFilter(doc, skipId = null) {
   const filters = doc?.view?.filters;
   if (!filters) return false;
   for (let i = 0; i < GRAPH_FILTERS.length; i++) {
     const f = GRAPH_FILTERS[i];
-    if (filters[f.id] && f.matchNode) return true;
+    if (f.id !== skipId && filters[f.id] && f.matchNode) return true;
   }
   return false;
 }
 
 /**
- * Evaluate every active filter's item rule for a single node.
+ * Evaluate every active filter's item rule for a single node, ignoring `skipId`.
  */
-function nodePassesFilters(doc, node, idx = -1) {
+function nodePassesFilters(doc, node, idx = -1, skipId = null) {
   const filters = doc?.view?.filters;
   if (!filters) return true;
   for (let i = 0; i < GRAPH_FILTERS.length; i++) {
     const f = GRAPH_FILTERS[i];
-    if (filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
+    if (f.id !== skipId && filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
       return false;
     }
   }
@@ -2677,7 +2678,8 @@ function hasCommittedFocus(doc, runtime, dragVisualActive = false) {
 
 /**
  * Populate a Uint8Array keep-mask marking each focus node and its in-range connected
- * neighbors as foreground (1). Reuses outMask when supplied to avoid per-frame GC.
+ * neighbors as foreground (1). Each focus node counts as the active item for its own links,
+ * so Pinned only never hides them. Reuses outMask when supplied to avoid per-frame GC.
  */
 function fillFocusKeepMask(doc, focusIndices, outMask = null) {
   const n = doc ? doc.nodes.length : 0;
@@ -2692,7 +2694,7 @@ function fillFocusKeepMask(doc, focusIndices, outMask = null) {
     const links = doc.nodes[idx].links || [];
     for (let i = 0; i < links.length; i++) {
       const l = links[i];
-      if (visibleEdgeScore(doc, l.edge) > 0) mask[l.target] = 1;
+      if (visibleEdgeScore(doc, l.edge, null, true, idx) > 0) mask[l.target] = 1;
     }
   }
   return mask;
@@ -5314,17 +5316,17 @@ function edgeMatchesQuery(edge, q) {
  *   links whose relationship labels match the query.
  * - Returns null when neither filter is active (all items visible — zero-cost fast path).
  */
-function computeVisibleMask(doc, rawQuery = '') {
+function computeVisibleMask(doc, rawQuery = '', skipFilterId = null) {
   if (!doc) return null;
   const n = doc.nodes.length;
-  const anyNodeFilter = hasActiveNodeFilter(doc);
+  const anyNodeFilter = hasActiveNodeFilter(doc, skipFilterId);
   const q = String(rawQuery || '').trim().toLowerCase();
   if (!anyNodeFilter && !q) return null;
 
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const node = doc.nodes[i];
-    if (anyNodeFilter && !nodePassesFilters(doc, node, i)) continue;
+    if (anyNodeFilter && !nodePassesFilters(doc, node, i, skipFilterId)) continue;
     if (!q || node.label.toLowerCase().includes(q)) {
       mask[i] = 1;
     }
@@ -5336,8 +5338,8 @@ function computeVisibleMask(doc, rawQuery = '') {
       const e = edges[k];
       if (!edgeMatchesQuery(e, q)) continue;
       if (visibleEdgeScore(doc, e, null, false) <= 0) continue;
-      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.i], e.i)) mask[e.i] = 1;
-      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.j], e.j)) mask[e.j] = 1;
+      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.i], e.i, skipFilterId)) mask[e.i] = 1;
+      if (!anyNodeFilter || nodePassesFilters(doc, doc.nodes[e.j], e.j, skipFilterId)) mask[e.j] = 1;
     }
   }
 
@@ -5354,6 +5356,7 @@ function buildInspectorModel(doc, rawQuery = '') {
     return {
       query: '',
       visibleMask: null,
+      revealMask: null,
       visibleCount: 0,
       totalCount: 0,
       rows: [],
@@ -5369,6 +5372,12 @@ function buildInspectorModel(doc, rawQuery = '') {
   const query = String(rawQuery || '').trim().toLowerCase();
   const visibleMask = computeVisibleMask(doc, query);
   const n = doc.nodes.length;
+  // Items Pinned only hides that pointing at an item may bring back: visible without that one rule
+  // (search and other filters still apply). Null when Pinned only is off.
+  let revealMask = null;
+  if (doc.view?.filters?.pinnedNodes && visibleMask) {
+    revealMask = computeVisibleMask(doc, query, 'pinnedNodes') || new Uint8Array(n).fill(1);
+  }
 
   const rows = [];
   const pinned = [];
@@ -5400,6 +5409,7 @@ function buildInspectorModel(doc, rawQuery = '') {
   return {
     query,
     visibleMask,
+    revealMask,
     visibleCount: rows.length,
     totalCount: n,
     rows,
@@ -7371,6 +7381,7 @@ class WorkspaceStore {
       popoverEdge: null,
       movedWhilePinned: new Set(),
       visibleMask: null,
+      revealMask: null,
     };
   }
 
@@ -7431,6 +7442,7 @@ class WorkspaceStore {
     if (this._preview) this._preview.doc.view = this.doc.view;
     this.model = buildInspectorModel(this.doc, this.query);
     this.runtime.visibleMask = this.model.visibleMask;
+    this.runtime.revealMask = this.model.revealMask;
 
     if (!pruneRuntime) return;
     const n = this.doc ? this.doc.nodes.length : 0;
@@ -8641,6 +8653,9 @@ class EdgePainter {
     isPairEdge, isCommittedLinks, effHoverMix, effHoverIdx, stable,
   }) {
     const { showEdges, twilight: isTwilight } = view;
+    // Links that only show while hovered fade in from nothing when they are hidden at rest:
+    // links turned off, or Pinned only (which shows only links touching a pinned item)
+    const hoverFromZero = !showEdges || Boolean(view.filters?.pinnedNodes);
     const showDirection = view.showDirection !== false;
     const pad = 24 + EDGE_VISUAL_CONFIG.maxEdgeWeight * view.zoom;
     const left = (-width / 2 - view.xpan - pad) / view.zoom;
@@ -8743,10 +8758,10 @@ class EdgePainter {
       const scoreAlphaScale = scoreAlphaAmt > 0
         ? (1 - scoreAlphaAmt) + scoreAlphaAmt * dispScore
         : 1;
-      const restingStrongAlpha = isHoverOnly && !showEdges
+      const restingStrongAlpha = isHoverOnly && hoverFromZero
         ? 0
         : defaultAlpha * scoreAlphaScale * bgEdgeDimScale;
-      const restingWeakAlpha = isHoverOnly && !showEdges
+      const restingWeakAlpha = isHoverOnly && hoverFromZero
         ? 0
         : edgeCfg.weakAlpha * bgEdgeDimScale;
 
@@ -9271,6 +9286,7 @@ class CanvasRenderer {
     this._focusKeep = new Uint8Array(0);
     this._hoverKeep = new Uint8Array(0);
     this._hoverFocusArr = [0];
+    this._drawMask = new Uint8Array(0);
     this._nodeRadii = new Float32Array(0);
     this._labelBoxes = new LabelBoxes(); // node + link label boxes placed this frame
     this._labelSlots = { count: 0, left: new Float32Array(0), cy: new Float32Array(0), fullChars: new Int32Array(0), priority: new Uint8Array(0) };
@@ -9499,6 +9515,23 @@ class CanvasRenderer {
       ? Math.max(0, Math.min(1, focusDimMix))
       : (committedFocus ? 1 : 0);
 
+    // The item being dragged or pointed at acts as pinned while held. Under Pinned only that shows its
+    // links (visibleEdgeScore) and brings back the hidden items they reach (drawMask), fading in with
+    // the hover the way hovering brightens dimmed items. Link strength and the other filters still apply.
+    const activeIdx = isActiveDrag ? draggingIdx : (effHoverMix > 0.005 ? effHoverIdx : -1);
+    const revealMask = runtime.revealMask || null;
+    let drawMask = visibleMask;
+    if (revealMask && visibleMask && activeIdx >= 0 && visibleMask[activeIdx]) {
+      if (this._drawMask.length < n) this._drawMask = new Uint8Array(n);
+      drawMask = this._drawMask;
+      drawMask.set(visibleMask.subarray(0, n));
+      for (const l of doc.nodes[activeIdx].links) {
+        if (revealMask[l.target] && visibleEdgeScore(doc, l.edge, null, true, activeIdx) > 0) drawMask[l.target] = 1;
+      }
+    }
+    const revealMix = isActiveDrag ? 1 : effHoverMix;
+    const isRevealed = idx => drawMask !== visibleMask && drawMask[idx] === 1 && !visibleMask[idx];
+
     // Build O(degree) keep mask for nodes that stay at full clarity
     if (effDimMix > 0.005) {
       const focusList = this._focusIndices;
@@ -9570,11 +9603,9 @@ class CanvasRenderer {
     hoverEdges.length = 0;
     for (const layer of labelLayers) layer.length = 0;
 
-    // The item being dragged or pointed at: filters may show its links (Pinned only does)
-    const activeIdx = isActiveDrag ? draggingIdx : (effHoverMix > 0.005 ? effHoverIdx : -1);
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
-      const dispScore = visibleEdgeScore(doc, e, visibleMask, true, activeIdx);
+      const dispScore = visibleEdgeScore(doc, e, drawMask, true, activeIdx);
       if (!dispScore) continue;
 
       const hiA = isCommittedLinks(e.i);
@@ -9632,7 +9663,7 @@ class CanvasRenderer {
 
       for (let k = 0; k < doc.drawOrder.length; k++) {
         const idx = doc.drawOrder[k];
-        if (visibleMask && !visibleMask[idx]) continue;
+        if (drawMask && !drawMask[idx]) continue;
         visibleCount++;
         const node = doc.nodes[idx];
         const nx = physics.x[idx];
@@ -9651,6 +9682,8 @@ class CanvasRenderer {
             : mutedNodeFillAlpha;
         }
 
+        const revealed = isRevealed(idx);
+        if (revealed) ctx.globalAlpha = revealMix;
         ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${fillAlpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(nx, ny, radius, 0, Math.PI * 2);
@@ -9658,16 +9691,17 @@ class CanvasRenderer {
 
         ctx.strokeStyle = selected ? selectedStroke : defaultStroke;
         ctx.stroke();
+        if (revealed) ctx.globalAlpha = 1;
       }
     } else {
       for (let k = 0; k < doc.drawOrder.length; k++) {
-        if (!visibleMask || visibleMask[doc.drawOrder[k]]) visibleCount++;
+        if (!drawMask || drawMask[doc.drawOrder[k]]) visibleCount++;
       }
     }
 
     this._drawLabels(ctx, doc, physics, view, {
-      width, height, cull, theme, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
-      effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
+      width, height, cull, theme, nodeRadii, visibleCount, drawMask, hasSelectedBorder,
+      effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix, isRevealed, revealMix,
     });
     ctx.restore();
   }
@@ -9703,8 +9737,8 @@ class CanvasRenderer {
   }
 
   _drawLabels(ctx, doc, physics, view, {
-    width, height, cull, theme, nodeRadii, visibleCount, visibleMask, hasSelectedBorder,
-    effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix,
+    width, height, cull, theme, nodeRadii, visibleCount, drawMask, hasSelectedBorder,
+    effDimMix, hasHoverKeep, isPairEdge, bgEdgeDimScale, effHoverMix, isRevealed, revealMix,
   }) {
     const edgeCfg = EDGE_VISUAL_CONFIG;
     const rim = this._rimScratch;
@@ -9746,7 +9780,7 @@ class CanvasRenderer {
       for (let pass = 0; pass < 2; pass++) {
         for (let k = 0; k < doc.drawOrder.length; k++) {
           const idx = doc.drawOrder[k];
-          if (visibleMask && !visibleMask[idx]) continue;
+          if (drawMask && !drawMask[idx]) continue;
           const isPriority = isPriorityLabel(idx);
           if (isPriority !== (pass === 0)) continue;
           const sx = physics.x[idx] * view.zoom + width * 0.5 + view.xpan;
@@ -9767,10 +9801,13 @@ class CanvasRenderer {
       // Unconnected labels fade by the same ratio as their dots and links while something is focused;
       // hovering a neighbor brightens its label along with its dot.
       const labelAlpha = idx => {
-        if (effDimMix <= 0.005 || this._focusKeep[idx] || hasSelectedBorder(idx)) return 1;
-        const alpha = hasHoverKeep && this._hoverKeep[idx] === 1
-          ? bgEdgeDimScale + (1 - bgEdgeDimScale) * effHoverMix
-          : bgEdgeDimScale;
+        let alpha = 1;
+        if (effDimMix > 0.005 && !this._focusKeep[idx] && !hasSelectedBorder(idx)) {
+          alpha = hasHoverKeep && this._hoverKeep[idx] === 1
+            ? bgEdgeDimScale + (1 - bgEdgeDimScale) * effHoverMix
+            : bgEdgeDimScale;
+        }
+        if (isRevealed(idx)) alpha *= revealMix;
         return Math.round(alpha * 1000) / 1000;
       };
 

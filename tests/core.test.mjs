@@ -644,13 +644,13 @@ test('computeVisibleMask matches sidebar visibility strictly and SVG honors it',
   assert.equal(computeVisibleMask(doc, ''), null);
 });
 
-test('Pinned only: pointing at or dragging an item on the graph shows its links to the other items on screen', () => {
+test('Pinned only: pointing at or dragging an item on the graph shows all its links and the items they reach', () => {
   const doc = createBlankDocument('', ['Honey', 'Milk', 'Butter', 'Salt']);
-  const link = (a, b, label) => setDirectedEdge(doc, a, b, { score: 0.8, label, mirror: true });
+  const link = (a, b, label, score = 0.8) => setDirectedEdge(doc, a, b, { score, label, mirror: true });
   link(0, 1, 'warm');
   link(0, 2, 'spread');
   link(1, 2, 'creamy'); // between two items linked to the pinned Honey
-  link(2, 3, 'salted'); // Salt has no link to Honey, so it stays hidden
+  link(2, 3, 'salted', 0.5); // Salt has no link to Honey, so Pinned only hides it
   setDirectedEdge(doc, 1, 0, { score: 0.3 }); // one one-way link, so Show Directed only can turn on
   const physics = new VerletEngine();
   const store = new WorkspaceStore(physics);
@@ -671,17 +671,31 @@ test('Pinned only: pointing at or dragging an item on the graph shows its links 
   renderer.width = 800;
   renderer.height = 600;
   const draw = (opts = {}) => { texts = []; renderer.draw(store.doc, physics, store.runtime, opts); return texts; };
+  const pointAtButter = () => draw({ hoverNodeIdx: 2, hoverMix: 1 });
 
-  assert.deepEqual(['warm', 'spread', 'creamy'].filter(t => draw().includes(t)), ['warm', 'spread'], 'at rest: only links touching the pin');
+  const atRest = draw();
+  assert.deepEqual(['warm', 'spread', 'creamy'].filter(t => atRest.includes(t)), ['warm', 'spread'], 'at rest: only links touching the pin');
+  assert.ok(!atRest.includes('Salt') && !atRest.includes('salted'), 'at rest: Salt is hidden');
   assert.ok(draw({ hoverNodeIdx: 1, hoverMix: 1 }).includes('creamy'), 'pointing at Milk shows its link to Butter');
-  store.runtime.draggingIndex = 2;
-  assert.ok(draw().includes('creamy'), 'dragging Butter shows its link to Milk');
-  assert.ok(!texts.includes('salted') && !texts.includes('Salt'), 'items Pinned only hides stay hidden');
-  store.runtime.draggingIndex = -1;
+  assert.equal(fillFocusKeepMask(store.doc, [1])[2], 1, 'pointing at Milk keeps Butter bright');
 
-  // Only Pinned only yields: Show Directed only still hides a symmetric link under the pointer
+  // Pointing at Butter acts like pinning it for the moment: Salt and its link come back
+  assert.ok(['creamy', 'salted', 'Salt'].every(t => pointAtButter().includes(t)), 'pointing at Butter shows all its links and Salt');
+  store.runtime.draggingIndex = 2;
+  assert.ok(['creamy', 'salted', 'Salt'].every(t => draw({ dragVisualActive: true }).includes(t)), 'dragging Butter does the same');
+  store.runtime.draggingIndex = -1;
+  assert.ok(!draw().includes('Salt'), 'Salt hides again once the pointer leaves');
+
+  // Link strength, search and Show Directed only still apply to what the pointer shows
+  store.setEdgeRange(0.6, 1);
+  assert.ok(!pointAtButter().includes('Salt') && pointAtButter().includes('creamy'), 'a link below Link strength brings nothing back');
+  store.setEdgeRange(0, 1);
+  store.setQuery('u'); // Butter only
+  assert.ok(!pointAtButter().includes('Salt'), 'an item the search hides stays hidden');
+  store.setQuery('');
   assert.ok(store.setFilter('directedLinks', true));
   assert.equal(visibleEdgeScore(store.doc, getEdgePair(store.doc, 1, 2), null, true, 1), 0);
+  assert.ok(!pointAtButter().includes('Salt'), 'a symmetric link under Show Directed only brings nothing back');
 });
 
 test('search matches link relationship labels as well as node names while respecting active filters', () => {
