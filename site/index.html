@@ -42,48 +42,47 @@
         <p class="note">Runs in your browser.<br>No account.<br>Files stay on your computer.</p>
       </div>
 
-      <!-- Live demo: everything inside is owned by demo.js (built from the app's renderer and physics). -->
-      <figure class="stage">
-        <div class="stage-frame">
-          <canvas id="demo" class="stage-canvas" role="img"
-            aria-label="Live Nodal network of 12 kitchen staples. A short loop shows Link strength hiding weaker links, then two pinned items and a stretch. Drag any item to try it, or double-click to pin it."></canvas>
-          <div class="demo-scrubber" hidden>
-            <span>Link strength</span>
-            <div id="demo-strength" class="demo-track" role="slider" tabindex="0" aria-label="Link strength"
-              aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span class="demo-handle"></span></div>
-            <span class="demo-value">0.00</span>
+      <div class="demo-column">
+        <!-- Live demo: everything inside is owned by demo.js (built from the app's renderer and physics). -->
+        <figure class="stage">
+          <div class="stage-frame">
+            <canvas id="demo" class="stage-canvas" role="img"
+              aria-label="Live Nodal network of 12 kitchen staples. A short loop shows Link strength hiding weaker links, then two pinned items and a stretch. Drag any item to try it, or double-click to pin it."></canvas>
+            <div class="demo-scrubber" hidden>
+              <span>Link strength</span>
+              <div id="demo-strength" class="demo-track" role="slider" tabindex="0" aria-label="Link strength"
+                aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span class="demo-handle"></span></div>
+              <span class="demo-value">0.00</span>
+            </div>
+            <svg id="demo-cursor" class="demo-cursor" width="22" height="26" viewBox="-11 -11 22 26" aria-hidden="true" hidden>
+              <circle class="demo-press" r="9" />
+              <path d="M0 0 L0 13.5 L3.4 10.4 L5.8 15.6 L8 14.6 L5.7 9.5 L10.2 9.5 Z" />
+            </svg>
           </div>
-          <svg id="demo-cursor" class="demo-cursor" width="22" height="26" viewBox="-11 -11 22 26" aria-hidden="true" hidden>
-            <circle class="demo-press" r="9" />
-            <path d="M0 0 L0 13.5 L3.4 10.4 L5.8 15.6 L8 14.6 L5.7 9.5 L10.2 9.5 Z" />
-          </svg>
+          <figcaption id="demo-caption" class="stage-hint" aria-live="polite">Click and drag items to explore the network.</figcaption>
+        </figure>
+
+        <div class="more-text">
+          <h2>Why I made it</h2>
+          <p>I'm not good at reading tables. When I have a set of things and some idea of how they relate, I want to
+            look at them from different angles. Drawing it by hand helps, but once it's drawn it's hard to see it any
+            other way. Nodal lets you work with the network while you're still figuring it out.</p>
+
+          <h2>Who it's for</h2>
+          <p>Designers, researchers, students: anyone with a small set of things and a hunch about how they relate.</p>
+
+          <h2>Getting started</h2>
+          <p>Open one of the examples, Kitchen Staples or Favorite Movies, and play with it. To try your own, list your
+            items, score how strongly each pair is related from 0 to 1, and type the scores into Nodal or paste a
+            table from a spreadsheet. Opening the help bar with <kbd>?</kbd> or <kbd>H</kbd> shows all the ways you can
+            control the graph.</p>
+
+          <h2>Two things to try</h2>
+          <p><em>Link strength.</em> Slide it up and the weaker links drop away, so you can see what is holding
+            the set together.</p>
+          <p><em>Pin and stretch.</em> Pin an item, drag it out, and watch the rest of the network stretch with
+            it. You can pin multiple items to isolate their links.</p>
         </div>
-        <figcaption id="demo-caption" class="stage-hint" aria-live="polite">Click and drag items to explore the network.</figcaption>
-      </figure>
-    </section>
-
-    <!-- Sits in the demo's column: same grid as the hero, content in column 2. -->
-    <section class="more">
-      <div class="more-text">
-        <h2>Why I made it</h2>
-        <p>I'm not good at reading tables. When I have a set of things and some idea of how they relate, I want to
-          look at them from different angles. Drawing it by hand helps, but once it's drawn it's hard to see it any
-          other way. Nodal lets you work with the network while you're still figuring it out.</p>
-
-        <h2>Who it's for</h2>
-        <p>Designers, researchers, students: anyone with a small set of things and a hunch about how they relate.</p>
-
-        <h2>Getting started</h2>
-        <p>Open one of the examples, Kitchen Staples or Favorite Movies, and play with it. To try your own, list your
-          items, score how strongly each pair is related from 0 to 1, and type the scores into Nodal or paste a
-          table from a spreadsheet. Opening the help bar with <kbd>?</kbd> or <kbd>H</kbd> shows all the ways you can
-          control the graph.</p>
-
-        <h2>Two things to try</h2>
-        <p><em>Link strength.</em> Slide it up and the weaker links drop away, so you can see what is holding
-          the set together.</p>
-        <p><em>Pin and stretch.</em> Pin an item, drag it out, and watch the rest of the network stretch with
-          it. You can pin multiple items to isolate their links.</p>
       </div>
     </section>
 
