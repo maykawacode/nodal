@@ -3,7 +3,7 @@
 'use strict';
 const APP_CONFIG = {
 name: 'Nodal',
-version: '0.3.0',
+version: '0.4.0',
 siteUrl: 'https://maykawacode.github.io/nodal/',
 guideUrl: 'https://maykawacode.github.io/nodal/how-to.html',
 fileExtension: '.nodal',
