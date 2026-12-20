@@ -1185,6 +1185,29 @@ test('landing site pages enforce local CSP, relative asset links, and Pages vers
   }
 });
 
+test('how-to site page keeps the local CSP, relative links and app wording', () => {
+  const html = fs.readFileSync(path.join(APP_ROOT, 'site', 'how-to.html'), 'utf8');
+  assert.match(html, /http-equiv="Content-Security-Policy"/);
+  assert.match(html, /connect-src 'none'/);
+  assert.match(html, /href="site\.css"/);
+  assert.match(html, /href="app\/"/);
+  assert.match(html, /href="index\.html"/);
+  assert.doesNotMatch(html, /<(?:script|link|img)[^>]+(?:src|href)="https?:\/\//i);
+  const visible = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|head)[\s\S]*?<\/\1>/g, '')
+    .replace(/<[^>]*aria-label="([^"]*)"[^>]*>/g, ' $1 ').replace(/<[^>]+>/g, ' ');
+  assert.doesNotMatch(visible, /\b(maps?|study|studies|nodes?)\b/i);
+  assert.ok(html.includes(KITCHEN_DIRECTED_NAME.replace(/\.csv$/, '')), 'guide names the Kitchen Staples example');
+  // Every screenshot the guide shows is a local file with alt text
+  const imgs = [...html.matchAll(/<img\b[^>]*>/g)].map(m => m[0]);
+  assert.ok(imgs.length > 0, 'guide has screenshots');
+  for (const tag of imgs) {
+    const src = tag.match(/src="([^"]+)"/)?.[1];
+    assert.ok(src && !/^https?:/i.test(src), `local image: ${src}`);
+    assert.ok(fs.existsSync(path.join(APP_ROOT, 'site', src)), `image exists: ${src}`);
+    assert.match(tag, /alt="[^"]+"/, `alt text: ${src}`);
+  }
+});
+
 test('landing demo builds its Kitchen Staples slice: every row names a real item', () => {
   const doc = buildDemoDocument();
   const rows = readSrc('site-demo.js').match(/const ROWS = `([^`]*)`/)[1].split(/[|\n]/);

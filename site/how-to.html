@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Same spirit as the app's CSP: nothing loads from another host. -->
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Getting started with Nodal</title>
+  <meta name="description"
+    content="A short guide to Nodal: try the built-in example, then score a small set of your own and explore the graph.">
+  <link rel="stylesheet" href="site.css">
+</head>
+
+<body>
+  <main class="guide">
+    <header class="masthead">
+      <div class="brand-group">
+        <a class="wordmark" href="index.html">Nodal</a>
+      </div>
+      <nav class="guide-nav" aria-label="Site">
+        <a href="index.html">Home</a>
+        <a href="app/">Open Nodal</a>
+      </nav>
+    </header>
+
+    <section class="guide-intro">
+      <h1>Getting started with Nodal</h1>
+      <p class="sub">About fifteen minutes from a first look to a graph of your own. Start with a built-in example, then
+        score a small set of your own and see what it shows you.</p>
+      <div class="cta-row">
+        <a class="btn primary" href="app/">Open Nodal <span aria-hidden="true">→</span></a>
+      </div>
+      <p class="note">Tip: keep this page open beside the app.</p>
+      <nav class="guide-toc" aria-label="On this page">
+        <a href="#first-five">Your first five minutes</a>
+        <a href="#your-own">Graph your own set</a>
+        <a href="#further">Going further</a>
+        <a href="#reference">Saving, fixes &amp; shortcuts</a>
+      </nav>
+    </section>
+
+    <!-- Screenshots: img/how-to/, captured from the app on 2026-12-20. Steps marked "Still for now" could later become short looping recordings. -->
+
+    <section id="first-five" class="guide-part">
+      <h2>Your first five minutes</h2>
+      <p class="lead">Open Nodal and click <strong>Kitchen Staples (30)</strong>: thirty ingredients, scored on how often
+        they're used together. Nothing to prepare.</p>
+
+      <div class="step">
+        <div class="step-text">
+          <h3>Watch it draw itself</h3>
+          <p>The items spread out and settle into groups: breakfast, baking, Mediterranean, East Asian. Nobody arranged
+            them. The shape comes from the scores alone.</p>
+          <p>Related items sit closer together. Bigger, warmer-coloured items are the most connected, and thicker links
+            are higher scores.</p>
+        </div>
+        <!-- Still for now; loop: Kitchen Staples settling from a spiral into its groups -->
+        <figure class="shot-img"><img src="img/how-to/01-kitchen-staples.jpg" width="1211" height="908" loading="lazy" alt="Kitchen Staples settled into groups: Mediterranean and savoury at the top, East Asian on the right, baking on the left, breakfast at the bottom."></figure>
+      </div>
+
+      <div class="step">
+        <div class="step-text">
+          <h3>See what holds it together</h3>
+          <p>Drag the left handle of <strong>Link strength</strong>, at the bottom of the screen, slowly to the right.
+            Weaker links fade out and the groups stand apart. What's left is the spine of the set.</p>
+          <p>Drag the handle back to the left when you're done.</p>
+        </div>
+        <!-- Still for now; loop: the Link strength handle moving right as weaker links fade out -->
+        <figure class="shot-img"><img src="img/how-to/02-link-strength.jpg" width="1211" height="908" loading="lazy" alt="Link strength raised to 0.64: weaker links are hidden and the groups stand apart."></figure>
+      </div>
+
+      <div class="step">
+        <div class="step-text">
+          <h3>Test where things belong</h3>
+          <p>Drag any item out and let go. It springs back to where its scores place it.</p>
+          <p>Now double-click <strong>Espresso</strong> to pin it and drag it to the left edge. Pin
+            <strong>Pasta</strong> and drag it to the right. The rest of the graph dims while the other items choose
+            sides: breakfast and sweet toward Espresso, savoury toward Pasta.</p>
+          <p>Press <kbd>0</kbd> to reset. Everything you just did works on your own set too.</p>
+        </div>
+        <!-- Still for now; loop: Espresso and Pasta being pinned and pulled apart -->
+        <figure class="shot-img"><img src="img/how-to/03-pinned-split.jpg" width="1211" height="908" loading="lazy" alt="Espresso pinned at the left edge and Pasta at the right; breakfast items gather near Espresso and savoury items near Pasta."></figure>
+      </div>
+    </section>
+
+    <section id="your-own" class="guide-part">
+      <h2>Graph your own set</h2>
+      <p class="lead">Start small. Six items means fifteen pairs to score, about five minutes of work.</p>
+
+      <div class="step">
+        <div class="step-text">
+          <h3>Pick six items and one question</h3>
+          <p>Choose six things of the same kind: courses, ideas, people, features. Then write one question that says
+            what a score means, such as <em>“How often are these used together?”</em></p>
+          <p>The question matters more than it looks. Ask a different one and the same items make a different graph.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-text">
+          <h3>Set it up</h3>
+          <p>Choose <strong>File → New</strong>, or <strong>Create new network</strong> on the opening screen. A score
+            table opens with three starter items. Double-click each one to rename it, then type the rest into
+            <strong>+ Add item…</strong>, pressing Enter after each.</p>
+          <p>Click <strong>Add subtitle…</strong> in the top bar and type your question.</p>
+        </div>
+        <figure class="shot-img"><img src="img/how-to/04-set-up.jpg" width="700" height="345" loading="lazy" alt="The score table with six items, Flour, Eggs, Butter, Sugar, Salt and Rice, and the question “used together in baking” as the subtitle in the top bar."></figure>
+      </div>
+
+      <div class="step">
+        <div class="step-text">
+          <h3>Score the pairs</h3>
+          <p>Press <kbd>R</kbd> first. The table shows <strong>SIMPLE</strong>, which means each score counts both
+            ways. Without it, every cell counts one way only and your scores come out weaker than you typed.</p>
+          <p>Fill each cell above the diagonal with a number from 0 (unrelated) to 1 (strongly related). Rough guesses
+            are fine. The graph builds as you type.</p>
+        </div>
+        <!-- Still for now; loop: scores typed into the table while the graph builds -->
+        <figure class="shot-img"><img src="img/how-to/05-scoring.jpg" width="1211" height="908" loading="lazy" alt="The score table in SIMPLE mode with most pairs scored and the graph built beside it."></figure>
+      </div>
+
+      <div class="step">
+        <div class="step-text">
+          <h3>Explore, and change your mind</h3>
+          <p>Use the moves from the example: raise Link strength, pin and pull, and hover over an item to see its
+            links. Look for groups that pull together, an item caught between two groups, and places where the scores
+            can't all be met and something has to give.</p>
+          <p>When a score looks wrong, change it in the table, and by a lot (0.2 to 0.9, say). The graph moves from
+            where it is to show what that one judgement changes. Second thoughts are part of the work.</p>
+        </div>
+        <!-- Still for now; loop: one score changing and the graph shifting in response -->
+        <figure class="shot-img"><img src="img/how-to/06-change-a-score.jpg" width="1190" height="922" loading="lazy" alt="The same graph before and after changing Flour and Rice from 0.2 to 0.9: Flour moves up toward Rice."></figure>
+      </div>
+    </section>
+
+    <section id="further" class="guide-part">
+      <h2>Going further</h2>
+
+      <div class="step">
+        <div class="step-text">
+          <h3>Bigger sets</h3>
+          <p>The score table handles up to 30 items. For more, drop a spreadsheet onto Nodal, open it with
+            <strong>File → Open…</strong>, or copy a table and paste it in. Excel, CSV and TSV all work, and sets of
+            200 items have been tested.</p>
+          <p>Put your question in cell A1, item names along the first row and down the first column, and scores in the
+            grid. To see a working example, open Kitchen Staples and choose <strong>Export → Export Excel
+            (.xlsx)</strong>. A plain list of pairs with <em>From</em>, <em>To</em> and <em>Weight</em> columns works
+            too.</p>
+        </div>
+        <figure class="shot-img"><img src="img/how-to/07-spreadsheet-layout.jpg" width="1076" height="424" loading="lazy" alt="A spreadsheet laid out for Nodal: the question in cell A1, item names along row 1 and down column A, scores in the grid."></figure>
+      </div>
+
+      <div class="step">
+        <div class="step-text">
+          <h3>Direction and labels</h3>
+          <p>Some relationships aren't mutual. Press <kbd>R</kbd> again to score each direction separately, and arrows
+            will mark one-way links. Right-click any link to label it with a few words or adjust its strength, then
+            click <strong>Done</strong>.</p>
+
+          <h3>Focusing</h3>
+          <p>With something pinned, press <kbd>I</kbd> for <strong>Pinned only</strong> to see just the pinned items
+            and what they link to. Press <kbd>D</kbd> to search by name, or <kbd>A</kbd> for a
+            <strong>Spotlight tour</strong> that steps through the items one at a time (<kbd>←</kbd> <kbd>→</kbd>).</p>
+
+          <h3>Scoring well</h3>
+          <p>Use the whole scale: roughly 0 for none, 0.5 for moderate, 1 for strong. Score in one sitting if you can,
+            so your sense of the scale stays steady. And treat changing a score as part of the work, not a
+            correction.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="reference" class="guide-part">
+      <h2>Saving, fixes &amp; shortcuts</h2>
+
+      <div class="step">
+        <div class="step-text">
+          <h3>Saving and sharing</h3>
+          <p>Nodal saves your work as a <code>.nodal</code> file on your computer. In Chrome, Edge and Arc, later saves
+            overwrite that file. Firefox and Safari don't allow that, so each save downloads a fresh copy. If the page
+            reloads before you save, Nodal brings your work back for up to 12 hours.</p>
+          <p>The <strong>Export</strong> menu makes an SVG for documents and slides (it matches what's on screen), a PNG,
+            a print or PDF copy, an Excel workbook with all the data, or a <code>.zip</code> of CSV files.</p>
+
+          <h3>If something looks off</h3>
+          <p><strong>Everything is one tight clump.</strong> Your scores are too alike. Use more of the scale, or raise
+            Link strength.</p>
+          <p><strong>Too many crossing links.</strong> Raise Link strength, pin a few anchors, or split the set in
+            two.</p>
+          <p><strong>Scores look weaker than you typed.</strong> Direction is on. Press <kbd>R</kbd> before
+            scoring.</p>
+          <p><strong>An item drifts to the edge.</strong> It has mostly zero scores. Check that's what you meant.</p>
+          <p><strong>The graph settled in an awkward shape.</strong> Press <kbd>0</kbd> to reset it.</p>
+          <p><strong>On a touch screen.</strong> Pinning and right-click editing are limited for now.</p>
+        </div>
+      </div>
+
+      <div class="shortcuts">
+        <h3>Keyboard shortcuts</h3>
+        <table>
+          <tbody>
+            <tr>
+              <th scope="row">File</th>
+              <td><kbd>Cmd/Ctrl</kbd> + <kbd>O</kbd> open, <kbd>S</kbd> save, <kbd>Shift</kbd>+<kbd>S</kbd> save as,
+                <kbd>P</kbd> print, <kbd>Z</kbd> undo</td>
+            </tr>
+            <tr>
+              <th scope="row">Panels</th>
+              <td><kbd>T</kbd> score table, <kbd>D</kbd> sidebar, <kbd>B</kbd> bottom bar, <kbd>?</kbd> or <kbd>H</kbd>
+                help</td>
+            </tr>
+            <tr>
+              <th scope="row">View</th>
+              <td><kbd>N</kbd> items, <kbd>L</kbd> labels, <kbd>C</kbd> colours, <kbd>M</kbd> uniform size,
+                <kbd>E</kbd> links, <kbd>K</kbd> link labels, <kbd>R</kbd> direction, <kbd>F</kbd> directed only,
+                <kbd>I</kbd> pinned only, <kbd>V</kbd> Twilight</td>
+            </tr>
+            <tr>
+              <th scope="row">Layout</th>
+              <td><kbd>0</kbd> reset, <kbd>=</kbd> fit, <kbd>↑</kbd> <kbd>↓</kbd> zoom, <kbd>U</kbd> pin or unpin all</td>
+            </tr>
+            <tr>
+              <th scope="row">Spotlight</th>
+              <td><kbd>A</kbd> tour, <kbd>←</kbd> <kbd>→</kbd> step</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="guide-help">Questions or examples to share? Post them in
+        <a href="https://github.com/maykawacode/nodal/discussions">Discussions</a>. Found a bug? Report it in
+        <a href="https://github.com/maykawacode/nodal/issues">Issues</a>.</p>
+    </section>
+
+    <footer class="site-footer">
+      <p>Copyright 2026 <a href="https://www.linkedin.com/in/mayfield/">Matt Mayfield</a></p>
+      <p><a href="index.html">Back to the Nodal home page</a></p>
+    </footer>
+  </main>
+</body>
+
+</html>
