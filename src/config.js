@@ -2,7 +2,7 @@
 
 export const APP_CONFIG = {
   name: 'Nodal',
-  version: '0.2.0',
+  version: '0.3.0',
   // Public site (landing page), linked from the Welcome card
   siteUrl: 'https://maykawacode.github.io/nodal/',
   // Single-segment extension (UTF-8 JSON inside, matching Chora's .chora pattern)

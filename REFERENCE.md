@@ -4,7 +4,7 @@
 
 ## 1. System Overview
 
-**Nodal** (`v0.2.0`) is a zero-dependency, local-first browser SPA for force-directed exploration and inline authoring of directed and symmetric item-relationship networks (scores in `[0, 1]`).
+**Nodal** (`v0.3.0`) is a zero-dependency, local-first browser SPA for force-directed exploration and inline authoring of directed and symmetric item-relationship networks (scores in `[0, 1]`).
 
 - **Runtime:** Vanilla ES modules in `src/`, assembled by `build.py` into a single standalone file (`dist/nodal.html`) runnable via `file://` or HTTP(S).
 - **Security / Network:** CSP-locked (`default-src 'none'; connect-src 'none'`). Zero network calls, telemetry, or external assets.
