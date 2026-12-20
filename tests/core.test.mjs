@@ -1109,7 +1109,7 @@ test('landing site pages enforce local CSP, relative asset links, and Pages vers
 test('landing demo builds its Kitchen Staples slice: every row names a real item', () => {
   const doc = buildDemoDocument();
   const rows = readSrc('site-demo.js').match(/const ROWS = `([^`]*)`/)[1].split(/[|\n]/);
-  assert.equal(doc.nodes.length, 17);
+  assert.equal(doc.nodes.length, 12);
   for (const row of rows) {
     const [from, to, score] = row.split(',');
     const i = doc.nodes.findIndex(n => n.label === from);

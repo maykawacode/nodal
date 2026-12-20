@@ -46,7 +46,17 @@
       <figure class="stage">
         <div class="stage-frame">
           <canvas id="demo" class="stage-canvas" role="img"
-            aria-label="Live Nodal network of 17 kitchen staples. A short loop shows Link strength hiding weaker links, then two pinned items and a stretch. Drag any item to try it."></canvas>
+            aria-label="Live Nodal network of 12 kitchen staples. A short loop shows Link strength hiding weaker links, then two pinned items and a stretch. Drag any item to try it, or double-click to pin it."></canvas>
+          <div class="demo-scrubber" hidden>
+            <span>Link strength</span>
+            <div id="demo-strength" class="demo-track" role="slider" tabindex="0" aria-label="Link strength"
+              aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span class="demo-handle"></span></div>
+            <span class="demo-value">0.00</span>
+          </div>
+          <svg id="demo-cursor" class="demo-cursor" width="22" height="26" viewBox="-11 -11 22 26" aria-hidden="true" hidden>
+            <circle class="demo-press" r="9" />
+            <path d="M0 0 L0 13.5 L3.4 10.4 L5.8 15.6 L8 14.6 L5.7 9.5 L10.2 9.5 Z" />
+          </svg>
         </div>
         <figcaption id="demo-caption" class="stage-hint" aria-live="polite">Click and drag items to explore the network.</figcaption>
       </figure>

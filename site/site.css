@@ -166,6 +166,7 @@ h1 {
 }
 
 .stage-frame {
+  position: relative;
   background: var(--bg-canvas);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -184,6 +185,87 @@ h1 {
 }
 .stage-canvas.is-dragging {
   cursor: grabbing;
+}
+
+/* Demo Link strength scrubber, after the app's (thin rail, square handle), a little larger for the card */
+.demo-scrubber {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.86);
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+.demo-scrubber[hidden] {
+  display: none;
+}
+.demo-track {
+  position: relative;
+  width: 150px;
+  height: 22px;
+  cursor: pointer;
+  touch-action: none;
+}
+.demo-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px solid var(--fg);
+}
+.demo-handle {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 10px;
+  margin-left: -5px;
+  background: var(--border-strong);
+  border: 1px solid var(--fg);
+  border-radius: 1px;
+}
+.demo-track:hover .demo-handle {
+  background: var(--active-bg);
+}
+.demo-value {
+  min-width: 2.4em;
+  font-family: var(--font-mono);
+  color: var(--fg);
+}
+
+/* The tour's pointer: tip at its origin, a ring while the button is down */
+.demo-cursor {
+  position: absolute;
+  left: -11px;
+  top: -11px;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0; /* the tour fades it in */
+}
+.demo-cursor[hidden] {
+  display: none; /* browsers ignore the hidden attribute on SVG without this */
+}
+.demo-cursor path {
+  fill: var(--fg);
+  stroke: #FFFFFF;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+.demo-press {
+  fill: rgba(78, 147, 184, 0.22);
+  stroke: var(--accent-pin);
+  stroke-width: 1.5;
+  opacity: 0;
+}
+.demo-cursor.is-pressed .demo-press {
+  opacity: 1;
 }
 
 .stage-hint {
