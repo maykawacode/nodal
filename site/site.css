@@ -265,8 +265,8 @@ h1 {
   stroke-linejoin: round;
 }
 .demo-press {
-  fill: rgba(78, 147, 184, 0.22);
-  stroke: var(--accent-pin);
+  fill: rgba(255, 40, 40, 0.25);
+  stroke: #FF2828;
   stroke-width: 1.5;
   opacity: 0;
 }
