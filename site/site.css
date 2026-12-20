@@ -172,18 +172,17 @@ h1 {
   overflow: hidden;
 }
 
-.stage-svg {
+.stage-canvas {
   display: block;
   width: 100%;
-  height: auto;
+  aspect-ratio: 760 / 500;
   user-select: none;
   touch-action: none;
 }
-
-.stage-svg .node-hit {
+.stage-canvas.is-over {
   cursor: grab;
 }
-.stage-svg.is-dragging .node-hit {
+.stage-canvas.is-dragging {
   cursor: grabbing;
 }
 

@@ -15,7 +15,7 @@
   <meta property="og:description"
     content="Nodal turns a simple table of relationships into a live network you can work with directly. Runs in your browser.">
   <link rel="stylesheet" href="site.css">
-  <script src="site.js" defer></script>
+  <script src="demo.js" defer></script>
 </head>
 
 <body>
@@ -42,12 +42,13 @@
         <p class="note">Runs in your browser.<br>No account.<br>Files stay on your computer.</p>
       </div>
 
+      <!-- Live demo: everything inside is owned by demo.js (built from the app's renderer and physics). -->
       <figure class="stage">
         <div class="stage-frame">
-          <svg id="stage" class="stage-svg" viewBox="0 0 760 500" role="img"
-            aria-label="Interactive Nodal network of 17 kitchen ingredients showing varied item sizes, directional links, and live spring motion"></svg>
+          <canvas id="demo" class="stage-canvas" role="img"
+            aria-label="Live Nodal network of 17 kitchen staples. A short loop shows Link strength hiding weaker links, then two pinned items and a stretch. Drag any item to try it."></canvas>
         </div>
-        <figcaption class="stage-hint">Click and drag items to explore the network.</figcaption>
+        <figcaption id="demo-caption" class="stage-hint" aria-live="polite">Click and drag items to explore the network.</figcaption>
       </figure>
     </section>
 

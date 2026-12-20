@@ -12,3 +12,7 @@ python3 -m http.server -d App/site 8080
 
 Then open `http://localhost:8080/`.
 *(Note: `Open Nodal →` links to `app/`, which the GitHub Pages workflow populates from `dist/nodal.html` as `app/index.html`.)*
+
+## Live demo
+
+`demo.js` is generated: `python3 build.py` bundles `src/site-demo.js` with the app's renderer and physics modules. Edit `src/site-demo.js`, never `demo.js`; `build.py --check` fails if it is out of date.

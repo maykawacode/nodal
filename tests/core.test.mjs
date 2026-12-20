@@ -87,6 +87,7 @@ import {
 } from '../src/canvas-controller.js';
 import { ScoreEditor, sanitizeMatrixScoreInput } from '../src/score-editor.js';
 import { ChromeController } from '../src/chrome.js';
+import { buildDemoDocument } from '../src/site-demo.js';
 import {
   KITCHEN_DIRECTED_CSV,
   KITCHEN_DIRECTED_NAME,
@@ -1085,12 +1086,12 @@ test('landing site pages enforce local CSP, relative asset links, and Pages vers
   const siteDir = path.join(APP_ROOT, 'site');
   const indexHtml = fs.readFileSync(path.join(siteDir, 'index.html'), 'utf8');
   assert.ok(fs.existsSync(path.join(siteDir, 'site.css')), 'site/site.css should exist');
-  assert.ok(fs.existsSync(path.join(siteDir, 'site.js')), 'site/site.js should exist');
-  assert.doesNotThrow(() => new Function(fs.readFileSync(path.join(siteDir, 'site.js'), 'utf8')));
+  // demo.js is generated from src/site-demo.js; build.py --check (production HTML test) keeps it current
+  assert.doesNotThrow(() => new Function(fs.readFileSync(path.join(siteDir, 'demo.js'), 'utf8')));
   assert.match(indexHtml, /http-equiv="Content-Security-Policy"/);
   assert.match(indexHtml, /connect-src 'none'/);
   assert.match(indexHtml, /href="site\.css"/);
-  assert.match(indexHtml, /src="site\.js"/);
+  assert.match(indexHtml, /src="demo\.js"/);
   assert.match(indexHtml, /href="app\/"/);
   assert.match(indexHtml, /<p class="version">[^<]+<\/p>/);
   assert.doesNotMatch(indexHtml, /<(?:script|link|img)[^>]+(?:src|href)="https?:\/\//i);
@@ -1102,6 +1103,19 @@ test('landing site pages enforce local CSP, relative asset links, and Pages vers
   for (const file of [KITCHEN_DIRECTED_NAME, MOVIES_8090_NAME]) {
     const name = file.replace(/\.csv$/, '');
     assert.ok(indexHtml.includes(name), `site names "${name}"`);
+  }
+});
+
+test('landing demo builds its Kitchen Staples slice: every row names a real item', () => {
+  const doc = buildDemoDocument();
+  const rows = readSrc('site-demo.js').match(/const ROWS = `([^`]*)`/)[1].split(/[|\n]/);
+  assert.equal(doc.nodes.length, 17);
+  for (const row of rows) {
+    const [from, to, score] = row.split(',');
+    const i = doc.nodes.findIndex(n => n.label === from);
+    const j = doc.nodes.findIndex(n => n.label === to);
+    assert.ok(i >= 0 && j >= 0, `"${row}" names two demo items`);
+    assert.equal(getDirectedEdgeScore(doc, i, j), Number(score));
   }
 });
 
@@ -2120,9 +2134,12 @@ test('every element the app looks up by id exists in template.html', () => {
   const html = readSrc('template.html');
   const files = fs.readdirSync(path.join(APP_ROOT, 'src')).filter(f => f.endsWith('.js') && !f.startsWith('dev-'));
   let count = 0;
+  const siteHtml = fs.readFileSync(path.join(APP_ROOT, 'site', 'index.html'), 'utf8');
   for (const file of files) {
+    // The landing demo lives on the site page, not in the app
+    const [page, pageName] = file === 'site-demo.js' ? [siteHtml, 'site/index.html'] : [html, 'template.html'];
     for (const [, id] of readSrc(file).matchAll(/getElementById\('([^']+)'\)/g)) {
-      assert.ok(html.includes(`id="${id}"`), `${file} looks up #${id}, which template.html lacks`);
+      assert.ok(page.includes(`id="${id}"`), `${file} looks up #${id}, which ${pageName} lacks`);
       count++;
     }
   }
