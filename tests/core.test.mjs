@@ -25,6 +25,9 @@ import {
   computeRimSegment,
   GRAPH_FILTERS,
   edgePassesFilters,
+  blockingEdgeFilter,
+  fillFocusKeepMask,
+  visibleEdgeScore,
   getActiveFilterIds,
   hasCommittedFocus,
   LABEL_ZOOM_CONFIG,
@@ -602,26 +605,83 @@ test('computeVisibleMask matches sidebar visibility strictly and SVG honors it',
   assert.ok(!svg.includes('Espresso'), 'non-matching pinned node excluded from filtered SVG');
   assert.ok(!svg.includes('Basil'), 'hidden node excluded from filtered SVG');
 
-  // pinnedOnly restricts both map and sidebar strictly to pinned items (intersected with query)
-  doc.view.pinnedOnly = true;
+  // Pinned only shows what pinning keeps bright: pinned Espresso plus the items it links to.
+  // Olive Oil has no link to Espresso, so it hides.
+  setEdgeScore(doc, 0, oliveIdx, 0);
+  doc.view.filters.pinnedNodes = true;
   const pinnedOnlyAll = computeVisibleMask(doc, '');
-  assert.ok(pinnedOnlyAll instanceof Uint8Array);
-  assert.equal(pinnedOnlyAll[0], 1, 'pinned Espresso stays visible in pinnedOnly mode');
-  assert.equal(pinnedOnlyAll[oliveIdx], 0, 'unpinned Olive Oil hidden in pinnedOnly mode');
+  const shown = mask => doc.nodes.filter((_, i) => mask[i]).map(n => n.label);
+  assert.deepEqual(shown(pinnedOnlyAll), ['Espresso', 'Milk', 'Garlic', 'Basil']);
+  const keep = fillFocusKeepMask(doc, [0]);
+  assert.deepEqual(shown(pinnedOnlyAll), shown(keep), 'Pinned only hides exactly what pinning fades');
+
+  // Only links touching a pinned item show; a link between two linked items hides (and says why)
+  const milk = doc.nodes.findIndex(n => n.label === 'Milk');
+  const garlic = doc.nodes.findIndex(n => n.label === 'Garlic');
+  assert.ok(visibleEdgeScore(doc, getEdgePair(doc, 0, milk), pinnedOnlyAll) > 0);
+  assert.equal(visibleEdgeScore(doc, getEdgePair(doc, milk, garlic), pinnedOnlyAll), 0);
+  assert.equal(blockingEdgeFilter(doc, getEdgePair(doc, milk, garlic))?.id, 'pinnedNodes');
+  assert.equal(blockingEdgeFilter(doc, getEdgePair(doc, 0, milk)), null);
+
+  // Link strength decides who counts as linked, as it does for the fading
+  doc.view.edgeLower = 0.6;
+  assert.deepEqual(shown(computeVisibleMask(doc, '')), ['Espresso']);
+  doc.view.edgeLower = 0;
 
   const pinnedModel = buildInspectorModel(doc, '');
-  assert.deepEqual(pinnedModel.rows, [0], 'sidebar rows match pinnedOnly map exactly');
+  assert.deepEqual(pinnedModel.rows, [0, milk, garlic, 4], 'sidebar rows match the Pinned only map exactly');
 
   const pinnedFiltered = buildInspectorModel(doc, 'OLIVE');
-  assert.deepEqual(pinnedFiltered.rows, [], 'pinnedOnly + non-matching query collapses both');
+  assert.deepEqual(pinnedFiltered.rows, [], 'Pinned only + a query for a hidden item collapses both');
 
   const pinnedSvg = buildSvgString(doc, physics, 800, 600, pinnedOnlyAll);
-  assert.ok(pinnedSvg.includes('Espresso'), 'pinned node exported in pinnedOnly SVG');
-  assert.ok(!pinnedSvg.includes('Olive Oil'), 'unpinned node excluded in pinnedOnly SVG');
+  assert.ok(pinnedSvg.includes('Espresso') && pinnedSvg.includes('Milk'), 'pinned and linked items exported');
+  assert.ok(!pinnedSvg.includes('Olive Oil'), 'unlinked item excluded from the Pinned only SVG');
 
-  // With 0 pinned items, pinnedOnly is inactive and falls back to normal full-map visibility
+  // With 0 pinned items, Pinned only is inactive and falls back to normal full-map visibility
   doc.nodes[0].locked = false;
+  normalizeViewState(doc);
   assert.equal(computeVisibleMask(doc, ''), null);
+});
+
+test('Pinned only: pointing at or dragging an item on the graph shows its links to the other items on screen', () => {
+  const doc = createBlankDocument('', ['Honey', 'Milk', 'Butter', 'Salt']);
+  const link = (a, b, label) => setDirectedEdge(doc, a, b, { score: 0.8, label, mirror: true });
+  link(0, 1, 'warm');
+  link(0, 2, 'spread');
+  link(1, 2, 'creamy'); // between two items linked to the pinned Honey
+  link(2, 3, 'salted'); // Salt has no link to Honey, so it stays hidden
+  setDirectedEdge(doc, 1, 0, { score: 0.3 }); // one one-way link, so Show Directed only can turn on
+  const physics = new VerletEngine();
+  const store = new WorkspaceStore(physics);
+  store.loadDocument(doc, 'pins.nodal', { warmStart: false });
+  [[0, 0], [-300, 200], [300, 200], [300, -250]].forEach(([x, y], i) => physics.setNodePosition(i, x, y));
+  store.setItemPinned(0, true);
+  store.setFilter('pinnedNodes', true);
+
+  let texts = [];
+  const ctx = {
+    save() {}, restore() {}, setTransform() {}, clearRect() {}, translate() {}, scale() {}, rotate() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, quadraticCurveTo() {}, closePath() {},
+    strokeText() {}, fillText(text) { texts.push(text); },
+    createLinearGradient() { return { addColorStop() {} }; },
+    measureText(text) { return { width: text.length * 6 }; },
+  };
+  const renderer = new CanvasRenderer({ getContext: () => ctx });
+  renderer.width = 800;
+  renderer.height = 600;
+  const draw = (opts = {}) => { texts = []; renderer.draw(store.doc, physics, store.runtime, opts); return texts; };
+
+  assert.deepEqual(['warm', 'spread', 'creamy'].filter(t => draw().includes(t)), ['warm', 'spread'], 'at rest: only links touching the pin');
+  assert.ok(draw({ hoverNodeIdx: 1, hoverMix: 1 }).includes('creamy'), 'pointing at Milk shows its link to Butter');
+  store.runtime.draggingIndex = 2;
+  assert.ok(draw().includes('creamy'), 'dragging Butter shows its link to Milk');
+  assert.ok(!texts.includes('salted') && !texts.includes('Salt'), 'items Pinned only hides stay hidden');
+  store.runtime.draggingIndex = -1;
+
+  // Only Pinned only yields: Show Directed only still hides a symmetric link under the pointer
+  assert.ok(store.setFilter('directedLinks', true));
+  assert.equal(visibleEdgeScore(store.doc, getEdgePair(store.doc, 1, 2), null, true, 1), 0);
 });
 
 test('search matches link relationship labels as well as node names while respecting active filters', () => {
@@ -662,11 +722,11 @@ test('search matches link relationship labels as well as node names while respec
   );
   doc.view.filters.directedLinks = false;
 
-  // Pinned only still constrains link-label matches to pinned nodes
+  // Pinned only constrains link-label matches to pinned items and the items they link to
   doc.nodes[idx('Basil')].locked = true;
   doc.view.filters.pinnedNodes = true;
-  doc.view.pinnedOnly = true;
-  assert.deepEqual(buildInspectorModel(doc, 'acidity').rows.map(i => doc.nodes[i].label), ['Basil']);
+  assert.deepEqual(buildInspectorModel(doc, 'acidity').rows.map(i => doc.nodes[i].label), ['Basil', 'Tomatoes']);
+  assert.deepEqual(buildInspectorModel(doc, 'vinaigrette').rows, [], 'links away from the pinned item stay hidden');
 });
 
 test('buildInspectorModel keeps stable row order, highlights pinned/related in place, and unlocks scores at <=30 filtered rows', () => {
@@ -767,10 +827,10 @@ test('computeFitView fits only displayed items comfortably and respects open chr
   const fitBarHidden = computeFitView(doc, physics, { width: vw, height: vh, insets: chromeInsets({ bottomBar: false }) });
   assert.ok(fitBarHidden.ypan > fitAllClosed.ypan, 'hiding bottom bar shifts vertical center downward');
 
-  // 4. Pinned Only (only nodes 0 & 1 visible): zooms in significantly on just A & B and centers them
+  // 4. Pinned Only (only nodes 0 & 1 visible; no links): zooms in significantly on just A & B and centers them
   doc.nodes[0].locked = true;
   doc.nodes[1].locked = true;
-  doc.view.pinnedOnly = true;
+  doc.view.filters.pinnedNodes = true;
   const pinnedMask = computeVisibleMask(doc, '');
   const fitPinned = computeFitView(
     doc,

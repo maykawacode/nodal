@@ -219,7 +219,10 @@ label: 'Pinned only',
 shortcut: 'I',
 isAvailable: doc => Boolean(doc && doc.nodes.some(node => node.locked)),
 disabledHint: 'Pin at least one item first',
-matchNode: node => Boolean(node.locked),
+matchNode: (node, idx, doc) =>
+Boolean(node.locked) || node.links.some(l => doc.nodes[l.target].locked && visibleEdgeScore(doc, l.edge) > 0),
+matchEdge: (edge, doc, activeIdx = -1) =>
+Boolean(doc.nodes[edge.i].locked || doc.nodes[edge.j].locked) || edge.i === activeIdx || edge.j === activeIdx,
 },
 {
 id: 'directedLinks',
@@ -250,40 +253,35 @@ return active;
 }
 function hasActiveNodeFilter(doc) {
 const filters = doc?.view?.filters;
-if (doc?.view?.pinnedOnly && Array.isArray(doc.nodes) && doc.nodes.some(n => n.locked)) {
-return true;
-}
 if (!filters) return false;
 for (let i = 0; i < GRAPH_FILTERS.length; i++) {
 const f = GRAPH_FILTERS[i];
-if (f.scope === 'node' && filters[f.id]) return true;
+if (filters[f.id] && f.matchNode) return true;
 }
 return false;
 }
 function nodePassesFilters(doc, node, idx = -1) {
 const filters = doc?.view?.filters;
-if (doc?.view?.pinnedOnly && Array.isArray(doc.nodes) && doc.nodes.some(n => n.locked) && !node.locked) {
-return false;
-}
 if (!filters) return true;
 for (let i = 0; i < GRAPH_FILTERS.length; i++) {
 const f = GRAPH_FILTERS[i];
-if (f.scope === 'node' && filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
+if (filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
 return false;
 }
 }
 return true;
 }
-function edgePassesFilters(doc, edge) {
+function edgePassesFilters(doc, edge, activeIdx = -1) {
+return !blockingEdgeFilter(doc, edge, activeIdx);
+}
+function blockingEdgeFilter(doc, edge, activeIdx = -1) {
 const filters = doc?.view?.filters;
-if (!filters) return true;
+if (!filters) return null;
 for (let i = 0; i < GRAPH_FILTERS.length; i++) {
 const f = GRAPH_FILTERS[i];
-if (f.scope === 'edge' && filters[f.id] && f.matchEdge && !f.matchEdge(edge, doc)) {
-return false;
+if (filters[f.id] && f.matchEdge && !f.matchEdge(edge, doc, activeIdx)) return f;
 }
-}
-return true;
+return null;
 }
 function isDirectionalEdge(edge) {
 if (!edge) return false;
@@ -301,9 +299,9 @@ return (ab + ba) * 0.5;
 }
 return Math.max(ab, ba);
 }
-function visibleEdgeScore(doc, edge, mask = null, useRange = true) {
+function visibleEdgeScore(doc, edge, mask = null, useRange = true, activeIdx = -1) {
 if (mask && (!mask[edge.i] || !mask[edge.j])) return 0;
-if (!edgePassesFilters(doc, edge)) return 0;
+if (!edgePassesFilters(doc, edge, activeIdx)) return 0;
 const { showDirection, edgeLower, edgeUpper } = doc.view;
 const score = getEdgeDisplayScore(edge, showDirection !== false);
 return useRange && (score < edgeLower || score > edgeUpper) ? 0 : score;
@@ -2420,9 +2418,10 @@ bgEdges.length = 0;
 hiEdges.length = 0;
 hoverEdges.length = 0;
 for (const layer of labelLayers) layer.length = 0;
+const activeIdx = isActiveDrag ? draggingIdx : (effHoverMix > 0.005 ? effHoverIdx : -1);
 for (let k = 0; k < edges.length; k++) {
 const e = edges[k];
-const dispScore = visibleEdgeScore(doc, e, visibleMask);
+const dispScore = visibleEdgeScore(doc, e, visibleMask, true, activeIdx);
 if (!dispScore) continue;
 const hiA = isCommittedLinks(e.i);
 const hiB = isCommittedLinks(e.j);

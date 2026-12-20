@@ -6,7 +6,7 @@
 import { NODE_COLOR_SWATCHES } from './config.js';
 import { computeEdgeHistogram } from './graph.js';
 import { getDirectedEdgeScore, getDirectedEdgeLabel, getEdgePair } from './document.js';
-import { GRAPH_FILTERS, getEdgeDisplayScore } from './visuals.js';
+import { blockingEdgeFilter, getEdgeDisplayScore } from './visuals.js';
 
 const SCRUBBER_HIST_BINS = 16;
 
@@ -462,7 +462,7 @@ export class EdgePopover {
       const dispScore = pair ? getEdgeDisplayScore(pair, showDir) : 0;
       const { edgeLower, edgeUpper } = doc.view;
       const blockingFilter = pair && dispScore > 0
-        ? GRAPH_FILTERS.find(f => f.scope === 'edge' && doc.view?.filters?.[f.id] && f.matchEdge && !f.matchEdge(pair, doc))
+        ? blockingEdgeFilter(doc, pair)
         : null;
       if (blockingFilter) {
         e.noticeText.textContent = `Hidden by "${blockingFilter.label}"`;

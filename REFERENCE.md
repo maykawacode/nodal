@@ -75,7 +75,7 @@ WorkspaceStore (store.js) ◀──▶ HistoryStack (history.js)
 | `edgeLower`, `edgeUpper` | `0.0`, `1.0` | Clamped `[0, 1]`; `edgeLower <= edgeUpper` |
 | `showNodes`, `showEdges`, `showLabels`, `showColors`, `showEdgeLabels`, `showDirection` | `true` | Boolean |
 | `uniformSize`, `twilight` | `false` | Boolean |
-| `pinnedOnly` | `false` | Forced `false` when zero nodes have `locked === true` |
+| `filters.pinnedNodes` (mirrored as `pinnedOnly` for older files) | `false` | Forced `false` when zero nodes have `locked === true` |
 | `minNodeSize`, `maxNodeSize` | `12`, `120` | Integers clamped `[6, 48]` and `[minNodeSize, 240]` |
 | `zoom` | `1.0` | Clamped to `MIN_ZOOM` and `MAX_ZOOM` from `config.js` |
 | `xpan`, `ypan` | `0.0`, `0.0` | Finite numbers (screen px offset from viewport center) |
@@ -83,7 +83,8 @@ WorkspaceStore (store.js) ◀──▶ HistoryStack (history.js)
 ### Ephemeral Workspace State (`WorkspaceStore`)
 - **`ui`:** `{ sidebarOpen, scoresOpen, controlsVisible, helpOpen }`
 - **`runtime`:** `{ draggingIndex, hoveredIndex, animating, animateIndex, editorFocusIndex, editorPairIndex, popoverNodeIndex, popoverEdge, movedWhilePinned: Set, visibleMask: Uint8Array | null }`
-- **Visibility rule:** `visibleMask` (`null` fast-path when unfiltered) intersects `pinnedOnly` (if active) and case-insensitive substring `query` on `node.label`. Shared identically across Canvas, hit-testing, Spotlight, Sidebar, Scrubber histogram, and SVG/PNG export.
+- **Visibility rule:** `visibleMask` (`null` fast-path when unfiltered) intersects every active filter's item rule (`GRAPH_FILTERS` in `visuals.js`) and case-insensitive substring `query` on `node.label`. Shared identically across Canvas, hit-testing, Spotlight, Sidebar, Scrubber histogram, and SVG/PNG export.
+- **Pinned only:** shows what pinning keeps bright: pinned items plus the items they link to within Link strength and the other filters, and only the links that touch a pinned item, plus, on the graph, the links of the item being pointed at or dragged (`activeIdx`, passed by the renderer only). While the Link strength scrubber is dragged, linked items update on release.
 
 ---
 

@@ -506,9 +506,11 @@ export class CanvasRenderer {
     hoverEdges.length = 0;
     for (const layer of labelLayers) layer.length = 0;
 
+    // The item being dragged or pointed at: filters may show its links (Pinned only does)
+    const activeIdx = isActiveDrag ? draggingIdx : (effHoverMix > 0.005 ? effHoverIdx : -1);
     for (let k = 0; k < edges.length; k++) {
       const e = edges[k];
-      const dispScore = visibleEdgeScore(doc, e, visibleMask);
+      const dispScore = visibleEdgeScore(doc, e, visibleMask, true, activeIdx);
       if (!dispScore) continue;
 
       const hiA = isCommittedLinks(e.i);

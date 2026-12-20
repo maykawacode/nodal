@@ -227,10 +227,13 @@ export const EDGE_VISUAL_CONFIG = {
 };
 
 /**
- * Declarative registry of composable map filters (node-scoped and edge-scoped).
+ * Declarative registry of composable map filters.
  * Adding a new filter later only requires registering an entry here — the Filter UI,
  * active-count badge, auto-clearing invariants, Canvas, Histogram, Sidebar, and SVG
  * all pick it up automatically.
+ * A filter hides items with `matchNode`, links with `matchEdge`, or both; `scope` only picks
+ * the help-bar list its toggle appears in. `matchEdge(edge, doc, activeIdx)` also receives the item
+ * being pointed at or dragged on the graph (-1 elsewhere).
  */
 export const GRAPH_FILTERS = [
   {
@@ -240,7 +243,13 @@ export const GRAPH_FILTERS = [
     shortcut: 'I',
     isAvailable: doc => Boolean(doc && doc.nodes.some(node => node.locked)),
     disabledHint: 'Pin at least one item first',
-    matchNode: node => Boolean(node.locked),
+    // What pinning keeps bright (fillFocusKeepMask): pinned items, plus items they link to within
+    // Link strength and the other filters. Links shown are only those touching a pinned item,
+    // or the item being pointed at or dragged on the graph.
+    matchNode: (node, idx, doc) =>
+      Boolean(node.locked) || node.links.some(l => doc.nodes[l.target].locked && visibleEdgeScore(doc, l.edge) > 0),
+    matchEdge: (edge, doc, activeIdx = -1) =>
+      Boolean(doc.nodes[edge.i].locked || doc.nodes[edge.j].locked) || edge.i === activeIdx || edge.j === activeIdx,
   },
   {
     id: 'directedLinks',
@@ -279,33 +288,27 @@ export function getActiveFilterIds(doc) {
 }
 
 /**
- * Return true when at least one node-scope filter is active on doc.
+ * Return true when at least one active filter hides items (has `matchNode`).
  */
 export function hasActiveNodeFilter(doc) {
   const filters = doc?.view?.filters;
-  if (doc?.view?.pinnedOnly && Array.isArray(doc.nodes) && doc.nodes.some(n => n.locked)) {
-    return true;
-  }
   if (!filters) return false;
   for (let i = 0; i < GRAPH_FILTERS.length; i++) {
     const f = GRAPH_FILTERS[i];
-    if (f.scope === 'node' && filters[f.id]) return true;
+    if (filters[f.id] && f.matchNode) return true;
   }
   return false;
 }
 
 /**
- * Evaluate all active node-scope filters for a single node.
+ * Evaluate every active filter's item rule for a single node.
  */
 export function nodePassesFilters(doc, node, idx = -1) {
   const filters = doc?.view?.filters;
-  if (doc?.view?.pinnedOnly && Array.isArray(doc.nodes) && doc.nodes.some(n => n.locked) && !node.locked) {
-    return false;
-  }
   if (!filters) return true;
   for (let i = 0; i < GRAPH_FILTERS.length; i++) {
     const f = GRAPH_FILTERS[i];
-    if (f.scope === 'node' && filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
+    if (filters[f.id] && f.matchNode && !f.matchNode(node, idx, doc)) {
       return false;
     }
   }
@@ -313,18 +316,23 @@ export function nodePassesFilters(doc, node, idx = -1) {
 }
 
 /**
- * Evaluate all active edge-scope filters for a single edge (independent of strength range).
+ * Evaluate every active filter's link rule for a single edge (independent of strength range).
  */
-export function edgePassesFilters(doc, edge) {
+export function edgePassesFilters(doc, edge, activeIdx = -1) {
+  return !blockingEdgeFilter(doc, edge, activeIdx);
+}
+
+/**
+ * The first active filter whose link rule hides this edge, or null.
+ */
+export function blockingEdgeFilter(doc, edge, activeIdx = -1) {
   const filters = doc?.view?.filters;
-  if (!filters) return true;
+  if (!filters) return null;
   for (let i = 0; i < GRAPH_FILTERS.length; i++) {
     const f = GRAPH_FILTERS[i];
-    if (f.scope === 'edge' && filters[f.id] && f.matchEdge && !f.matchEdge(edge, doc)) {
-      return false;
-    }
+    if (filters[f.id] && f.matchEdge && !f.matchEdge(edge, doc, activeIdx)) return f;
   }
-  return true;
+  return null;
 }
 
 /**
@@ -353,9 +361,10 @@ export function getEdgeDisplayScore(edge, showDirection = true) {
   return Math.max(ab, ba);
 }
 
-export function visibleEdgeScore(doc, edge, mask = null, useRange = true) {
+// activeIdx: the item being pointed at or dragged on the graph (renderer only), passed to filter link rules
+export function visibleEdgeScore(doc, edge, mask = null, useRange = true, activeIdx = -1) {
   if (mask && (!mask[edge.i] || !mask[edge.j])) return 0;
-  if (!edgePassesFilters(doc, edge)) return 0;
+  if (!edgePassesFilters(doc, edge, activeIdx)) return 0;
   const { showDirection, edgeLower, edgeUpper } = doc.view;
   const score = getEdgeDisplayScore(edge, showDirection !== false);
   return useRange && (score < edgeLower || score > edgeUpper) ? 0 : score;
