@@ -436,10 +436,12 @@ export class CanvasRenderer {
       ? Math.max(0, Math.min(1, focusDimMix))
       : (committedFocus ? 1 : 0);
 
-    // The item being dragged or pointed at acts as pinned while held. Under Pinned only that shows its
-    // links (visibleEdgeScore) and brings back the hidden items they reach (drawMask), fading in with
-    // the hover the way hovering brightens dimmed items. Link strength and the other filters still apply.
-    const activeIdx = isActiveDrag ? draggingIdx : (effHoverMix > 0.005 ? effHoverIdx : -1);
+    // The Spotlight item, or the item being dragged or pointed at, acts as pinned while held. Under Pinned
+    // only that shows its links (visibleEdgeScore) and brings back the hidden items they reach (drawMask);
+    // on hover they fade in the way hovering brightens dimmed items. Link strength and the other filters still apply.
+    const activeIdx = isSpotlightActive ? animateIdx
+      : isActiveDrag ? draggingIdx
+      : (effHoverMix > 0.005 ? effHoverIdx : -1);
     const revealMask = runtime.revealMask || null;
     let drawMask = visibleMask;
     if (revealMask && visibleMask && activeIdx >= 0 && visibleMask[activeIdx]) {
@@ -450,7 +452,7 @@ export class CanvasRenderer {
         if (revealMask[l.target] && visibleEdgeScore(doc, l.edge, null, true, activeIdx) > 0) drawMask[l.target] = 1;
       }
     }
-    const revealMix = isActiveDrag ? 1 : effHoverMix;
+    const revealMix = isSpotlightActive || isActiveDrag ? 1 : effHoverMix;
     const isRevealed = idx => drawMask !== visibleMask && drawMask[idx] === 1 && !visibleMask[idx];
 
     // Build O(degree) keep mask for nodes that stay at full clarity

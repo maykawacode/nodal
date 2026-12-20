@@ -644,7 +644,7 @@ test('computeVisibleMask matches sidebar visibility strictly and SVG honors it',
   assert.equal(computeVisibleMask(doc, ''), null);
 });
 
-test('Pinned only: pointing at or dragging an item on the graph shows all its links and the items they reach', () => {
+test('Pinned only: the item pointed at, dragged or in the Spotlight shows all its links and the items they reach', () => {
   const doc = createBlankDocument('', ['Honey', 'Milk', 'Butter', 'Salt']);
   const link = (a, b, label, score = 0.8) => setDirectedEdge(doc, a, b, { score, label, mirror: true });
   link(0, 1, 'warm');
@@ -685,6 +685,11 @@ test('Pinned only: pointing at or dragging an item on the graph shows all its li
   assert.ok(['creamy', 'salted', 'Salt'].every(t => draw({ dragVisualActive: true }).includes(t)), 'dragging Butter does the same');
   store.runtime.draggingIndex = -1;
   assert.ok(!draw().includes('Salt'), 'Salt hides again once the pointer leaves');
+  store.runtime.animateIndex = 2;
+  assert.ok(['creamy', 'salted', 'Salt'].every(t => draw().includes(t)), 'the Spotlight tour landing on Butter does the same');
+  store.runtime.animateIndex = 1;
+  assert.ok(draw().includes('creamy') && !texts.includes('Salt'), 'moving on to Milk shows its links and hides Salt again');
+  store.runtime.animateIndex = -1;
 
   // Link strength, search and Show Directed only still apply to what the pointer shows
   store.setEdgeRange(0.6, 1);
