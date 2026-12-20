@@ -1094,6 +1094,15 @@ test('landing site pages enforce local CSP, relative asset links, and Pages vers
   assert.match(indexHtml, /href="app\/"/);
   assert.match(indexHtml, /<p class="version">[^<]+<\/p>/);
   assert.doesNotMatch(indexHtml, /<(?:script|link|img)[^>]+(?:src|href)="https?:\/\//i);
+  // Same wording as the app: network / graph / items, never map, study or node (visible text and aria-labels)
+  const visible = indexHtml.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|head)[\s\S]*?<\/\1>/g, '')
+    .replace(/<[^>]*aria-label="([^"]*)"[^>]*>/g, ' $1 ').replace(/<[^>]+>/g, ' ');
+  assert.doesNotMatch(visible, /\b(maps?|study|studies|nodes?)\b/i);
+  // The examples the site names are the app's examples
+  for (const file of [KITCHEN_DIRECTED_NAME, MOVIES_8090_NAME]) {
+    const name = file.replace(/\.csv$/, '');
+    assert.ok(indexHtml.includes(name), `site names "${name}"`);
+  }
 });
 
 test('CSV parser auto-detects 2/3-column edge lists, detects >1 scales, normalizes cleanly, and trims summary rows', () => {
